@@ -295,7 +295,10 @@ and a **Copy install command** button. Successful copy shows a check icon for
 
 The centre column supports Inline and Side by side layouts. Shiki highlights
 source lines. Added lines use the new side, deleted lines use the old side, and
-line numbers are retained for both sides. Binary files show a stat line only.
+line numbers are retained for both sides. Changed lines have a faded background;
+when a removed line and an added line in the same block are similar, the words
+that differ get a stronger background. Pure additions, pure deletions, and
+rewritten lines stay faded only. Binary files show a stat line only.
 A file with no patch (including a stat-only ignored file), or with more than
 `largeFileLineThreshold` diff lines (default `800`), starts collapsed with an
 Expand diff control. Modified text-file diffs also expose `Whole file` and

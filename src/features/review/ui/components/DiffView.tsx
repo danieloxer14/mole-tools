@@ -28,12 +28,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import {
-	type BundledLanguage,
-	codeToHtml,
-	codeToTokens,
-	type ThemedToken,
-} from "shiki";
+import { type BundledLanguage, codeToTokens, type ThemedToken } from "shiki";
 import type { HostDiscussion } from "../../../../ports/git-host";
 import {
 	CONTEXT_CHUNK_SIZE,
@@ -59,6 +54,7 @@ import {
 	indexedDiffLineImportance,
 	lineImportanceMap,
 } from "../importance";
+import { hunkWordChanges, type TextRange } from "../word-diff";
 import { CommentDraft, type CommentDraftProps } from "./CommentDraft";
 import { CommentMarkdown } from "./CommentMarkdown";
 import {
@@ -212,6 +208,15 @@ interface CodeHighlightProps {
 	language: string;
 	tokens?: readonly ThemedToken[];
 	tokenized?: boolean;
+	changes?: readonly TextRange[];
+}
+
+type CodeToken = Pick<ThemedToken, "content" | "htmlStyle">;
+
+interface CodeSegment {
+	changed: boolean;
+	start: number;
+	pieces: (CodeToken & { start: number })[];
 }
 
 interface HighlightSource {
@@ -320,60 +325,95 @@ function lineHighlight(
 	};
 }
 
+/** Split syntax tokens at changed-range edges, grouped into changed/unchanged runs. */
+function codeSegments(
+	tokens: readonly CodeToken[],
+	changes: readonly TextRange[],
+): CodeSegment[] {
+	const segments: CodeSegment[] = [];
+	let changeIndex = 0;
+	let start = 0;
+	for (const { content, htmlStyle } of tokens) {
+		const tokenStart = start;
+		const tokenEnd = tokenStart + content.length;
+		while (start < tokenEnd) {
+			let change = changes[changeIndex];
+			if (change && change.end <= start) change = changes[++changeIndex];
+			const changed = change !== undefined && change.start <= start;
+			const boundary = changed ? change?.end : change?.start;
+			const end = Math.min(tokenEnd, boundary ?? tokenEnd);
+			const piece = {
+				start,
+				content: content.slice(start - tokenStart, end - tokenStart),
+				htmlStyle,
+			};
+			const segment = segments.at(-1);
+			if (segment?.changed === changed) segment.pieces.push(piece);
+			else segments.push({ changed, start, pieces: [piece] });
+			start = end;
+		}
+	}
+	return segments;
+}
+
+const NO_CHANGES: readonly TextRange[] = [];
+
 function CodeHighlight({
 	text,
 	language,
 	tokens,
 	tokenized = false,
+	changes = NO_CHANGES,
 }: CodeHighlightProps) {
-	const [html, setHtml] = useState<string | null>(null);
+	const [lineTokens, setLineTokens] = useState<readonly CodeToken[] | null>(
+		null,
+	);
 	useEffect(() => {
 		if (tokenized) {
-			setHtml(null);
+			setLineTokens(null);
 			return;
 		}
 		let active = true;
-		void codeToHtml(text, {
-			lang: language || "text",
-			structure: "inline",
+		void codeToTokens(text, {
+			lang: (language || "text") as BundledLanguage,
 			themes: SHIKI_THEMES,
 			defaultColor: "dark",
 		})
 			.then((result) => {
-				if (active) setHtml(result);
+				if (!active) return;
+				setLineTokens(
+					result.tokens.flatMap((line, index) =>
+						index === 0 ? line : [{ content: "\n" }, ...line],
+					),
+				);
 			})
 			.catch(() => {
-				if (active) setHtml(null);
+				if (active) setLineTokens(null);
 			});
 		return () => {
 			active = false;
 		};
 	}, [language, text, tokenized]);
 
-	if (tokenized) {
-		return tokens ? (
-			<span className="shiki">
-				{tokens.map((token) => (
-					<span key={token.offset} style={token.htmlStyle}>
-						{token.content}
-					</span>
-				))}
-			</span>
-		) : (
-			text
-		);
-	}
-	if (html) {
-		// Shiki returns escaped HTML; this is the only rendering path for its output.
-		return (
-			<span
-				className="shiki"
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: Shiki escapes highlighted source.
-				dangerouslySetInnerHTML={{ __html: html }}
-			/>
-		);
-	}
-	return <>{text}</>;
+	const highlighted = tokenized ? tokens : lineTokens;
+	if (!highlighted && changes.length === 0) return <>{text}</>;
+	const content = codeSegments(highlighted ?? [{ content: text }], changes).map(
+		(segment) => {
+			const pieces = segment.pieces.map((piece) => (
+				<span key={piece.start} style={piece.htmlStyle}>
+					{piece.content}
+				</span>
+			));
+			return segment.changed ? (
+				<span key={segment.start} className="diff-word">
+					{pieces}
+				</span>
+			) : (
+				<Fragment key={segment.start}>{pieces}</Fragment>
+			);
+		},
+	);
+	return highlighted ? <span className="shiki">{content}</span> : content;
 }
 const FILE_POLICY: MarkdownRenderPolicy = { kind: "file" };
 
@@ -960,6 +1000,7 @@ function ImportanceStrip({
 
 function DiffLineRow({
 	line,
+	changes,
 	mode,
 	language,
 	highlightedCode,
@@ -976,6 +1017,7 @@ function DiffLineRow({
 	onContestImportance,
 }: {
 	line: DiffLine;
+	changes?: readonly TextRange[];
 	mode: DiffMode;
 	language: string;
 	highlightedCode: HighlightedCode;
@@ -1091,6 +1133,7 @@ function DiffLineRow({
 				<CodeHighlight
 					text={line.text}
 					language={language}
+					changes={changes}
 					{...inlineHighlight}
 				/>
 				<LineActions
@@ -1125,6 +1168,7 @@ function DiffLineRow({
 						<CodeHighlight
 							text={line.text}
 							language={language}
+							changes={changes}
 							{...oldHighlight}
 						/>
 						{commentSide === "old" ? (
@@ -1155,6 +1199,7 @@ function DiffLineRow({
 						<CodeHighlight
 							text={line.text}
 							language={language}
+							changes={changes}
 							{...newHighlight}
 						/>
 						{commentSide === "new" ? (
@@ -1368,6 +1413,7 @@ function HunkRows({
 }) {
 	const selectedRange =
 		rangeSelection?.hunk === hunk.header ? rangeSelection : null;
+	const wordChanges = useMemo(() => hunkWordChanges(hunk.lines), [hunk.lines]);
 	return (
 		<>
 			{showHeader ? (
@@ -1401,6 +1447,7 @@ function HunkRows({
 						<DiffLineRow
 							highlightedCode={highlightedCode}
 							line={line}
+							changes={wordChanges.get(line)}
 							mode={mode}
 							language={language}
 							find={find}

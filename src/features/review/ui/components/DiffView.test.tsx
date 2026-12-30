@@ -201,6 +201,58 @@ test("renders line actions without hunk actions", () => {
 	expect(markup).toContain('aria-label="Full file"');
 	expect(markup).toContain('aria-label="Diff only"');
 });
+for (const mode of ["inline", "side-by-side"] as const) {
+	test(`marks changed words across syntax tokens in ${mode} mode`, async () => {
+		const removed = 'const label = "old name";';
+		const added = 'const title = "new name";';
+		const { container, root } = mountDiff({
+			mode,
+			file: {
+				...file,
+				deletions: 1,
+				hunks: [
+					{
+						header: "@@ -1 +1 @@",
+						oldStart: 1,
+						oldLines: 1,
+						newStart: 1,
+						newLines: 1,
+						lines: [
+							{ kind: "del", oldLine: 1, newLine: null, text: removed },
+							{ kind: "add", oldLine: null, newLine: 1, text: added },
+						],
+					},
+				],
+			},
+		});
+		const code = (kind: "add" | "del") =>
+			container.querySelector(`.diff-line-${kind} .shiki`);
+		const words = (kind: "add" | "del") =>
+			Array.from(
+				container.querySelectorAll(`.diff-line-${kind} .diff-word`),
+				(word) => word.textContent,
+			);
+
+		try {
+			expect(words("del")).toEqual(["label", "old"]);
+			expect(words("add")).toEqual(["title", "new"]);
+			for (
+				let attempt = 0;
+				attempt < 500 && !(code("add") && code("del"));
+				attempt++
+			) {
+				await act(() => Bun.sleep(10));
+			}
+			expect(code("del")?.textContent).toBe(removed);
+			expect(code("add")?.textContent).toBe(added);
+			expect(words("del")).toEqual(["label", "old"]);
+			expect(words("add")).toEqual(["title", "new"]);
+		} finally {
+			act(() => root.unmount());
+			container.remove();
+		}
+	}, 30_000);
+}
 test("defines fixed equal side-by-side diff columns", () => {
 	const markup = renderDiff({ mode: "side-by-side" });
 	const table = markup.match(/<table.*?>/)?.[0];
