@@ -23,9 +23,13 @@ const modified = parsed(
 	1,
 );
 
-const renamed = parsed(
-	"new-name.ts",
-	[
+const renamed = parseFileDiff({
+	path: "new-name.ts",
+	oldPath: "old-name.ts",
+	statOnly: false,
+	insertions: 0,
+	deletions: 0,
+	patch: [
 		"diff --git a/old-name.ts b/new-name.ts",
 		"similarity index 100%",
 		"rename from old-name.ts",
@@ -35,7 +39,7 @@ const renamed = parsed(
 		"@@ -1 +1 @@",
 		" context",
 	].join("\n"),
-);
+});
 
 describe("selectDiffLines", () => {
 	test("returns one selected line", () => {

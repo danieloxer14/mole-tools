@@ -127,6 +127,11 @@ function instruction(result: ReportResult): { emoji: string; text: string } {
 				emoji: "⚠️",
 				text: "Not eligible for auto-approval: diff cannot be safely evaluated.",
 			};
+		case "block_renamed_file":
+			return {
+				emoji: "⚠️",
+				text: `Not eligible for auto-approval: this MR has a renamed or copied file: ${escapeSlackText(safeText(result.oldPath))} → ${escapeSlackText(safeText(result.path))}.`,
+			};
 		case "block_change_limit":
 			return {
 				emoji: "⚠️",

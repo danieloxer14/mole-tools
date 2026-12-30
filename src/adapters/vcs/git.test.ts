@@ -112,7 +112,7 @@ describe("GitAdapter", () => {
 		const git = new GitAdapter(
 			scriptedExec(
 				{
-					"diff --staged --numstat": ok("1\t1\tsrc/a.ts\n"),
+					"diff --staged --numstat -z": ok("1\t1\tsrc/a.ts\0"),
 					"diff --staged": ok(patch),
 				},
 				[],
@@ -141,7 +141,7 @@ describe("GitAdapter", () => {
 		const git = new GitAdapter(
 			scriptedExec(
 				{
-					"diff origin/main...HEAD --numstat": ok("1\t1\tsrc/a.ts\n"),
+					"diff origin/main...HEAD --numstat -z": ok("1\t1\tsrc/a.ts\0"),
 					"diff origin/main...HEAD": ok(patch),
 				},
 				calls,
@@ -152,7 +152,7 @@ describe("GitAdapter", () => {
 
 		expect(diffs[0]?.path).toBe("src/a.ts");
 		expect(calls).toEqual([
-			["diff", "origin/main...HEAD", "--numstat"],
+			["diff", "origin/main...HEAD", "--numstat", "-z"],
 			["diff", "origin/main...HEAD"],
 		]);
 	});
@@ -255,7 +255,7 @@ describe("GitAdapter", () => {
 		const git = new GitAdapter(
 			scriptedExec(
 				{
-					"diff main..HEAD --numstat": ok("2\t0\tsrc/b.ts\n"),
+					"diff main..HEAD --numstat -z": ok("2\t0\tsrc/b.ts\0"),
 					"diff main..HEAD": ok(""),
 				},
 				[],
@@ -277,7 +277,7 @@ describe("GitAdapter", () => {
 		const git = new GitAdapter(
 			scriptedExec(
 				{
-					"diff base-sha head-sha --numstat": ok("1\t1\tsrc/file.ts\n"),
+					"diff base-sha head-sha --numstat -z": ok("1\t1\tsrc/file.ts\0"),
 					"diff base-sha head-sha": ok(""),
 				},
 				calls,
@@ -296,7 +296,7 @@ describe("GitAdapter", () => {
 			},
 		]);
 		expect(calls).toEqual([
-			["diff", "base-sha", "head-sha", "--numstat"],
+			["diff", "base-sha", "head-sha", "--numstat", "-z"],
 			["diff", "base-sha", "head-sha"],
 		]);
 	});
@@ -306,8 +306,8 @@ describe("GitAdapter", () => {
 		const git = new GitAdapter(
 			scriptedExec(
 				{
-					"diff base-sha head-sha --ignore-all-space --numstat": ok(
-						"1\t1\tsrc/file.ts\n",
+					"diff base-sha head-sha --ignore-all-space --numstat -z": ok(
+						"1\t1\tsrc/file.ts\0",
 					),
 					"diff base-sha head-sha --ignore-all-space": ok(""),
 				},
@@ -321,7 +321,7 @@ describe("GitAdapter", () => {
 
 		expect(diffs).toHaveLength(1);
 		expect(calls).toEqual([
-			["diff", "base-sha", "head-sha", "--ignore-all-space", "--numstat"],
+			["diff", "base-sha", "head-sha", "--ignore-all-space", "--numstat", "-z"],
 			["diff", "base-sha", "head-sha", "--ignore-all-space"],
 		]);
 	});

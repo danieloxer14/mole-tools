@@ -30,31 +30,6 @@ export interface ParsedFileDiff {
 	hunks: DiffHunk[];
 }
 
-function normalizePath(value: string): string | null {
-	let path = value.trim();
-	if (path === "/dev/null") return null;
-	if (path.startsWith('"') && path.endsWith('"')) {
-		path = path.slice(1, -1).replace(/\\([\\"])/g, "$1");
-	}
-	if (path.startsWith("a/") || path.startsWith("b/")) {
-		path = path.slice(2);
-	}
-	return path || null;
-}
-
-function parseDiffHeader(line: string): [string | null, string | null] | null {
-	const prefix = "diff --git ";
-	if (!line.startsWith(prefix)) return null;
-	const body = line.slice(prefix.length);
-	if (!body.startsWith("a/")) return null;
-	const separator = body.indexOf(" b/", 2);
-	if (separator < 0) return null;
-	return [
-		normalizePath(body.slice(0, separator)),
-		normalizePath(body.slice(separator + 1)),
-	];
-}
-
 function parseHunkHeader(line: string): Omit<DiffHunk, "lines"> | null {
 	const match = line.match(
 		/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/,
@@ -72,25 +47,45 @@ function parseHunkHeader(line: string): Omit<DiffHunk, "lines"> | null {
 function statusForPaths(
 	oldPath: string | null,
 	newPath: string | null,
-	renamed: boolean,
 ): FileStatus {
-	if (
-		renamed ||
-		(oldPath !== null && newPath !== null && oldPath !== newPath)
-	) {
-		return "renamed";
-	}
 	if (oldPath === null) return "added";
 	if (newPath === null) return "deleted";
-	return "modified";
+	return oldPath === newPath ? "modified" : "renamed";
 }
 
+/** The file's path on one side of the diff. */
+export function sidePath(
+	file: Pick<ParsedFileDiff, "oldPath" | "newPath">,
+	side: "new" | "old",
+): string | null {
+	return side === "new" ? file.newPath : file.oldPath;
+}
+
+/**
+ * Whether a host position belongs to `file`. New paths decide when both sides
+ * have one, because GitHub reports only the new path of a renamed file.
+ */
+export function positionInFile(
+	position: { oldPath: string | null; newPath: string | null },
+	file: Pick<ParsedFileDiff, "oldPath" | "newPath">,
+): boolean {
+	return position.newPath !== null && file.newPath !== null
+		? position.newPath === file.newPath
+		: position.oldPath !== null && position.oldPath === file.oldPath;
+}
+
+/**
+ * Paths come from `file`, not from the patch text: patch headers quote unusual
+ * names and are ambiguous when a name contains ` b/`.
+ */
 export function parseFileDiff(file: FileDiff): ParsedFileDiff {
+	let oldPath: string | null = file.oldPath ?? file.path;
+	let newPath: string | null = file.path;
 	if (file.statOnly || file.patch === null) {
 		return {
-			oldPath: file.path,
-			newPath: file.path,
-			status: "modified",
+			oldPath,
+			newPath,
+			status: statusForPaths(oldPath, newPath),
 			binary: false,
 			insertions: file.insertions,
 			deletions: file.deletions,
@@ -99,9 +94,6 @@ export function parseFileDiff(file: FileDiff): ParsedFileDiff {
 	}
 
 	const lines = file.patch.replace(/\r\n?/g, "\n").split("\n");
-	let oldPath: string | null = file.path;
-	let newPath: string | null = file.path;
-	let renamed = false;
 	let binary = false;
 	const hunks: DiffHunk[] = [];
 	let currentHunk: DiffHunk | null = null;
@@ -109,31 +101,16 @@ export function parseFileDiff(file: FileDiff): ParsedFileDiff {
 	let newCursor = 0;
 
 	for (const line of lines) {
-		const headerPaths = parseDiffHeader(line);
-		if (headerPaths) {
-			[oldPath, newPath] = headerPaths;
-			continue;
-		}
-		if (line.startsWith("rename from ")) {
-			oldPath = normalizePath(line.slice("rename from ".length));
-			renamed = true;
-			continue;
-		}
-		if (line.startsWith("rename to ")) {
-			newPath = normalizePath(line.slice("rename to ".length));
-			renamed = true;
-			continue;
-		}
 		if (/^Binary files? .* differ$/.test(line)) {
 			binary = true;
 			continue;
 		}
-		if (!currentHunk && line.startsWith("--- ")) {
-			oldPath = normalizePath(line.slice(4).split("\t", 1)[0] ?? "");
+		if (!currentHunk && line === "--- /dev/null") {
+			oldPath = null;
 			continue;
 		}
-		if (!currentHunk && line.startsWith("+++ ")) {
-			newPath = normalizePath(line.slice(4).split("\t", 1)[0] ?? "");
+		if (!currentHunk && line === "+++ /dev/null") {
+			newPath = null;
 			continue;
 		}
 
@@ -187,7 +164,7 @@ export function parseFileDiff(file: FileDiff): ParsedFileDiff {
 	return {
 		oldPath,
 		newPath,
-		status: statusForPaths(oldPath, newPath, renamed),
+		status: statusForPaths(oldPath, newPath),
 		binary,
 		insertions: file.insertions,
 		deletions: file.deletions,

@@ -39,10 +39,12 @@ import {
 	revealedContextLines,
 	splitSourceLines,
 } from "../../../../shared/diff-context";
-import type {
-	DiffHunk,
-	DiffLine,
-	ParsedFileDiff,
+import {
+	type DiffHunk,
+	type DiffLine,
+	type ParsedFileDiff,
+	positionInFile,
+	sidePath,
 } from "../../../../shared/diff-parse";
 import { type Draft, isMarkdownSelection } from "../../state";
 import type { FromChatContext } from "../from-chat";
@@ -675,7 +677,7 @@ function discussionMatchesLine(
 		(position.newPath === file.newPath &&
 			position.newLine !== null &&
 			position.newLine === line.newLine) ||
-		(position.oldPath === file.oldPath &&
+		(positionInFile(position, file) &&
 			position.oldLine !== null &&
 			position.oldLine === line.oldLine)
 	);
@@ -1435,7 +1437,7 @@ function HunkRows({
 					: undefined;
 				const lineSelection = point
 					? {
-							path,
+							path: sidePath(file, point.side) ?? path,
 							side: point.side,
 							startLine: point.line,
 							endLine: point.line,
@@ -1594,7 +1596,7 @@ function DiffTable({
 			if (hunkHeader === undefined) return;
 			const { startLine, endLine } = diffDragRange(origin, end);
 			const selection: DiffLineSelection = {
-				path,
+				path: sidePath(file, origin.side) ?? path,
 				side: origin.side,
 				startLine,
 				endLine,
@@ -1631,7 +1633,7 @@ function DiffTable({
 			(event.shiftKey || anchor.line !== point.line)
 		) {
 			const selection: DiffLineSelection = {
-				path,
+				path: sidePath(file, point.side) ?? path,
 				side: point.side,
 				startLine: Math.min(anchor.line, point.line),
 				endLine: Math.max(anchor.line, point.line),

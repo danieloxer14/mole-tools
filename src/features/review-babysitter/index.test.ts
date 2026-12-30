@@ -212,6 +212,15 @@ describe("report formatter", () => {
 			"<https://gitlab.example.com/group/api/-/merge_requests/42|Improve API> — @alice, @bob\n⚠️ Not eligible for auto-approval: diff cannot be safely evaluated.",
 		],
 		[
+			"renamed file",
+			{
+				kind: "block_renamed_file",
+				path: "src/new.ts",
+				oldPath: "src/<old>.ts",
+			},
+			"<https://gitlab.example.com/group/api/-/merge_requests/42|Improve API> — @alice, @bob\n⚠️ Not eligible for auto-approval: this MR has a renamed or copied file: src/&lt;old&gt;.ts → src/new.ts.",
+		],
+		[
 			"line limit",
 			{ kind: "block_change_limit", changedLines: 251, maxChangedLines: 250 },
 			"<https://gitlab.example.com/group/api/-/merge_requests/42|Improve API> — @alice, @bob\n⚠️ Not eligible for auto-approval: total changes exceed 250.",
@@ -690,6 +699,18 @@ describe("runOneLoop", () => {
 				expected: { kind: "block_diff_unreadable" },
 				discussions: [completeDiscussion],
 				diffs: [badDiff],
+				throwsAt: ["assess", "approve"],
+				expectedCalls: ["list", "state", "approval", "discussions", "diff"],
+			},
+			{
+				name: "11b renamed file",
+				expected: {
+					kind: "block_renamed_file",
+					path: "src/new.ts",
+					oldPath: "src/old.ts",
+				},
+				discussions: [completeDiscussion],
+				diffs: [{ ...diff, path: "src/new.ts", oldPath: "src/old.ts" }],
 				throwsAt: ["assess", "approve"],
 				expectedCalls: ["list", "state", "approval", "discussions", "diff"],
 			},

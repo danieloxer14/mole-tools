@@ -41,6 +41,7 @@ export type PolicyResult =
 	| { kind: "skip_merge_dependency" }
 	| { kind: "block_discussion" }
 	| { kind: "block_diff_unreadable" }
+	| { kind: "block_renamed_file"; path: string; oldPath: string }
 	| {
 			kind: "block_change_limit";
 			changedLines: number;
@@ -264,6 +265,14 @@ export function evaluatePolicy(input: PolicyInput): PolicyResult {
 	// ignore semantics and can turn a complete diff into stat-only data.
 	if (!readableDiffs(input.diffs)) {
 		return { kind: "block_diff_unreadable" };
+	}
+
+	// 11b: a human must check moved files. Git reports copies the same way, and
+	// they get the same result.
+	for (const { path, oldPath } of input.diffs) {
+		if (oldPath !== undefined) {
+			return { kind: "block_renamed_file", path, oldPath };
+		}
 	}
 
 	let changedLines = 0;

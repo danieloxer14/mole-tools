@@ -230,6 +230,21 @@ describe("discussionDiffExcerpt", () => {
 		).toBeNull();
 	});
 
+	test("finds an old-side thread on a renamed file by its new path", () => {
+		const renamed = fileDiff({ oldPath: "src/old.ts", newPath: "src/a.ts" });
+		const githubLeft = discussion({
+			position: {
+				newPath: "src/a.ts",
+				oldPath: "src/a.ts",
+				newLine: null,
+				oldLine: 7,
+			},
+		});
+		expect(discussionDiffExcerpt(githubLeft, [[renamed]])).toContain(
+			"> 7\t7\t line 7",
+		);
+	});
+
 	test("prefers the first diff set and falls back through later ones", () => {
 		const expanded = fileDiff({}, "expanded");
 		const compact = fileDiff({}, "compact");

@@ -1421,6 +1421,81 @@ test("matches old-side and renamed scalar positions only on their corresponding 
 	}
 });
 
+test("shows an old-side thread on a renamed file when the host knows only its new path", () => {
+	const { container, root } = mountDiff({
+		file: placementFile,
+		discussions: [
+			discussion("github-left", {
+				newPath: placementFile.newPath,
+				oldPath: placementFile.newPath,
+				newLine: null,
+				oldLine: 149,
+			}),
+		],
+	});
+	try {
+		expect(
+			lineRow(container, "149", "")?.nextElementSibling?.querySelector(
+				'article[data-discussion-id="github-left"]',
+			),
+		).not.toBeNull();
+	} finally {
+		act(() => root.unmount());
+		container.remove();
+	}
+});
+
+test("anchors selections on a renamed file to the path of the selected side", () => {
+	const commented: [string, string][] = [];
+	// jsdom has no animation frames; the drag auto-scroll loop asks for them.
+	const frames = {
+		requestAnimationFrame: window.requestAnimationFrame,
+		cancelAnimationFrame: window.cancelAnimationFrame,
+	};
+	Object.assign(window, {
+		requestAnimationFrame: () => 0,
+		cancelAnimationFrame: () => {},
+	});
+	const { container, root } = mountDiff({
+		file: placementFile,
+		onCommentSelection: ({ side, path }) => commented.push([side, path]),
+	});
+	const commentOn = (row: HTMLTableRowElement | null) => {
+		const button = Array.from(row?.querySelectorAll("button") ?? []).find(
+			(candidate) => candidate.textContent?.includes("Comment"),
+		);
+		if (!button) throw new Error("missing comment button");
+		// Keyboard activation, then a mouse press and release on one line.
+		act(() => {
+			button.dispatchEvent(
+				new window.KeyboardEvent("keydown", { bubbles: true, key: "Enter" }),
+			);
+		});
+		act(() => {
+			button.dispatchEvent(
+				new window.MouseEvent("mousedown", { bubbles: true, button: 0 }),
+			);
+		});
+		act(() => {
+			window.dispatchEvent(new window.MouseEvent("mouseup", { bubbles: true }));
+		});
+	};
+	try {
+		commentOn(lineRow(container, "149", ""));
+		commentOn(lineRow(container, "", "150"));
+		expect(commented).toEqual([
+			["old", "src/old-name.ts"],
+			["old", "src/old-name.ts"],
+			["new", "src/new-name.ts"],
+			["new", "src/new-name.ts"],
+		]);
+	} finally {
+		act(() => root.unmount());
+		container.remove();
+		Object.assign(window, frames);
+	}
+});
+
 test("matches two-coordinate scalar context only on one row with both paths and coordinates", () => {
 	const sameRow = discussion("same-row", {
 		newPath: placementFile.newPath,
