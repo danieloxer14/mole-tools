@@ -2612,6 +2612,28 @@ describe("review routes", () => {
 		expect((await expanded.json()).hunks).toEqual(fullFile.hunks);
 	});
 
+	test("expands the requested file and not a copy made from it", async () => {
+		const original = diff[0];
+		if (!original?.newPath) throw new Error("Expected parsed diff fixture");
+		const copy: ParsedFileDiff = {
+			...original,
+			oldPath: original.newPath,
+			newPath: "src/a-copy.ts",
+			status: "renamed",
+		};
+		const routes = createReviewRoutes({
+			token,
+			state: state(),
+			diff: [copy, original],
+		});
+		const response = await routes(
+			request(
+				`/api/diff?path=${encodeURIComponent(original.newPath)}&t=${token}`,
+			),
+		);
+		expect((await response.json()).newPath).toBe(original.newPath);
+	});
+
 	test("only expands paths present in the initial parsed diff", async () => {
 		const baseDiff = diff[0];
 		if (!baseDiff) throw new Error("Expected parsed diff fixture");

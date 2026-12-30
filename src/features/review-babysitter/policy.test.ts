@@ -361,6 +361,39 @@ describe("evaluatePolicy", () => {
 	});
 
 	test.each([
+		[
+			"pure rename",
+			{
+				patch:
+					"diff --git a/src/old.ts b/src/new.ts\nsimilarity index 100%\nrename from src/old.ts\nrename to src/new.ts",
+				insertions: 0,
+				deletions: 0,
+			},
+		],
+		[
+			"rename with edits",
+			{
+				patch:
+					"diff --git a/src/old.ts b/src/new.ts\nsimilarity index 90%\nrename from src/old.ts\nrename to src/new.ts\n@@ -1 +1 @@\n-old\n+new",
+			},
+		],
+		[
+			"copy",
+			{
+				patch:
+					"diff --git a/src/old.ts b/src/new.ts\nsimilarity index 100%\ncopy from src/old.ts\ncopy to src/new.ts",
+				insertions: 0,
+				deletions: 0,
+			},
+		],
+	] as const)("leaves a merge request with a %s for a human", (_name, change) => {
+		const moved = { path: "src/new.ts", oldPath: "src/old.ts" };
+		expect(
+			evaluatePolicy(base({ diffs: [diff(), diff({ ...moved, ...change })] })),
+		).toEqual({ kind: "block_renamed_file", ...moved });
+	});
+
+	test.each([
 		["default equality", 250, 250, "assess"],
 		["default one over", 251, 250, "block_change_limit"],
 		["zero equality", 0, 0, "assess"],
@@ -480,6 +513,7 @@ describe("evaluatePolicy", () => {
 			],
 			["skip_already_approved", { approval: { ...approval, approved: true } }],
 			["block_diff_unreadable", { diffs: [diff({ patch: null })] }],
+			["block_renamed_file", { diffs: [diff({ oldPath: "src/old.ts" })] }],
 			[
 				"block_change_limit",
 				{ diffs: [diff({ insertions: 251, deletions: 0 })] },

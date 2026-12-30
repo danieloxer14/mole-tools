@@ -158,9 +158,13 @@ describe("buildPosition", () => {
 	});
 
 	test("maps renamed files using new path for line codes", () => {
-		const file = parsed(
-			"new-name.ts",
-			[
+		const file = parseFileDiff({
+			path: "new-name.ts",
+			oldPath: "old-name.ts",
+			statOnly: false,
+			insertions: 1,
+			deletions: 1,
+			patch: [
 				"diff --git a/old-name.ts b/new-name.ts",
 				"similarity index 80%",
 				"rename from old-name.ts",
@@ -169,9 +173,7 @@ describe("buildPosition", () => {
 				"-old",
 				"+new",
 			].join("\n"),
-			1,
-			1,
-		);
+		});
 		expect(file.status).toBe("renamed");
 		expect(
 			buildPosition(

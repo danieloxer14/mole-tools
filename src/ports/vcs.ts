@@ -5,6 +5,8 @@ export interface WorktreeInfo {
 
 export interface FileDiff {
 	path: string;
+	/** Path before the change. Set only when git reports a rename or a copy. */
+	oldPath?: string;
 	statOnly: boolean;
 	patch: string | null;
 	insertions: number;

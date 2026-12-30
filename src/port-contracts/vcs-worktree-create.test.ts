@@ -20,8 +20,8 @@ describe("Vcs review worktree contract", () => {
 			if (args[0] === "merge-base") return ok("base\n");
 			if (args[0] === "remote")
 				return ok("https://gitlab.example.com/group/api.git\n");
-			if (args[0] === "diff" && args.at(-1) === "--numstat") {
-				return ok("1\t1\tsrc/app.ts\n");
+			if (args[0] === "diff" && args.includes("--numstat")) {
+				return ok("1\t1\tsrc/app.ts\0");
 			}
 			return ok();
 		};

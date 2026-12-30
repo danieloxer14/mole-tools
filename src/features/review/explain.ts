@@ -1,5 +1,9 @@
 import type { HostDiscussion } from "../../ports/git-host";
-import type { DiffLine, ParsedFileDiff } from "../../shared/diff-parse";
+import {
+	type DiffLine,
+	type ParsedFileDiff,
+	positionInFile,
+} from "../../shared/diff-parse";
 import type { LineSelection } from "./state";
 import { deriveChatTitle } from "./state";
 
@@ -68,7 +72,7 @@ export function discussionDiffExcerpt(
 		const file = set.find((candidate) =>
 			anchor.side === "new"
 				? candidate.newPath === position.newPath
-				: candidate.oldPath === position.oldPath,
+				: positionInFile(position, candidate),
 		);
 		if (!file) continue;
 		const rows: string[] = [];

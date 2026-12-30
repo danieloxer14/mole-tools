@@ -3518,17 +3518,13 @@ export function createReviewRoutes(
 		if (!requestedPath) return jsonResponse({ error: "Missing path" }, 400);
 		const state = await currentState();
 		const variants = await diffVariants(state);
-		const known = variants.display.find(
-			(candidate) =>
-				candidate.oldPath === requestedPath ||
-				candidate.newPath === requestedPath,
-		);
+		// The old path of a copied file is also the path of another file, so match
+		// only the path that the file list shows.
+		const isRequested = (candidate: ParsedFileDiff) =>
+			(candidate.newPath ?? candidate.oldPath) === requestedPath;
+		const known = variants.display.find(isRequested);
 		if (!known) return jsonResponse({ error: "File not found" }, 404);
-		const expanded = variants.full.find(
-			(candidate) =>
-				candidate.oldPath === requestedPath ||
-				candidate.newPath === requestedPath,
-		);
+		const expanded = variants.full.find(isRequested);
 		return jsonResponse(expanded ?? known);
 	}
 	return async function reviewRoutes(request: Request): Promise<Response> {

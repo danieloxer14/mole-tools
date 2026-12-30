@@ -98,9 +98,10 @@ describe("parseFileDiff", () => {
 	});
 
 	test("recognizes renames without requiring a hunk", async () => {
-		const parsed = parseFileDiff(
-			file("new-name.ts", await patch("renamed.patch")),
-		);
+		const parsed = parseFileDiff({
+			...file("new-name.ts", await patch("renamed.patch")),
+			oldPath: "old-name.ts",
+		});
 		expect(parsed).toMatchObject({
 			oldPath: "old-name.ts",
 			newPath: "new-name.ts",

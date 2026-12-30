@@ -47,32 +47,85 @@ async function defaultExec(
 
 const SEP = "\x1f";
 
-function parseNumstat(
-	text: string,
-): Map<string, { insertions: number; deletions: number }> {
-	const map = new Map<string, { insertions: number; deletions: number }>();
-	for (const line of text.split("\n")) {
-		if (!line.trim()) continue;
-		const [insertions, deletions, path] = line.split("\t");
-		if (!path) continue;
-		map.set(path, {
+interface NumstatEntry {
+	path: string;
+	oldPath?: string;
+	insertions: number;
+	deletions: number;
+}
+
+/**
+ * Parses `git diff --numstat -z`. Paths are verbatim. A moved file has an empty
+ * path column, followed by its old and new paths as separate NUL fields.
+ */
+function parseNumstat(text: string): NumstatEntry[] {
+	const entries: NumstatEntry[] = [];
+	const fields = text.split("\0");
+	for (let i = 0; i < fields.length; i++) {
+		const [insertions, deletions, ...rest] = (fields[i] ?? "").split("\t");
+		if (rest.length === 0) continue;
+		const stat = {
 			insertions: Number(insertions) || 0,
 			deletions: Number(deletions) || 0,
-		});
+		};
+		const path = rest.join("\t");
+		if (path) {
+			entries.push({ path, ...stat });
+			continue;
+		}
+		const oldPath = fields[++i];
+		const newPath = fields[++i];
+		if (oldPath && newPath) entries.push({ path: newPath, oldPath, ...stat });
+	}
+	return entries;
+}
+
+const PATH_ESCAPES: Record<string, string> = {
+	"\x07": "\\a",
+	"\b": "\\b",
+	"\t": "\\t",
+	"\n": "\\n",
+	"\v": "\\v",
+	"\f": "\\f",
+	"\r": "\\r",
+	'"': '\\"',
+	"\\": "\\\\",
+};
+
+/** Quotes a path as git does in patch headers with `core.quotePath=false`. */
+function quotePath(path: string): string {
+	const escaped = path.replace(/["\\]|\p{Cc}/gu, (char) => {
+		const code = char.charCodeAt(0);
+		if (code >= 0x80) return char;
+		return PATH_ESCAPES[char] ?? `\\${code.toString(8).padStart(3, "0")}`;
+	});
+	return escaped === path ? path : `"${escaped}"`;
+}
+
+function patchHeader(oldPath: string, newPath: string): string {
+	return `diff --git ${quotePath(`a/${oldPath}`)} ${quotePath(`b/${newPath}`)}`;
+}
+
+/** Splits a multi-file patch into one patch per file, keyed by header line. */
+function parseUnifiedDiff(text: string): Map<string, string> {
+	const map = new Map<string, string>();
+	// Every content line has a prefix, so only a header can start this way.
+	for (const part of `\n${text}`.split("\ndiff --git ").slice(1)) {
+		const patch = `diff --git ${part}`.trimEnd();
+		const end = patch.indexOf("\n");
+		map.set(end < 0 ? patch : patch.slice(0, end), patch);
 	}
 	return map;
 }
 
-function parseUnifiedDiff(text: string): Map<string, string> {
-	const map = new Map<string, string>();
-	const parts = text.split(/^diff --git a\/(.+?) b\/.+$/m);
-	for (let i = 1; i < parts.length; i += 2) {
-		const path = parts[i];
-		const body = parts[i + 1];
-		if (path && body !== undefined)
-			map.set(path, `diff --git a/${path} b/${path}${body}`.trimEnd());
-	}
-	return map;
+function toFileDiffs(numstat: string, patch: string): FileDiff[] {
+	const patches = parseUnifiedDiff(patch);
+	return parseNumstat(numstat).map((entry) => ({
+		...entry,
+		statOnly: false,
+		patch:
+			patches.get(patchHeader(entry.oldPath ?? entry.path, entry.path)) ?? null,
+	}));
 }
 
 export function parseWorktreePorcelain(
@@ -241,18 +294,10 @@ export class GitAdapter implements Vcs {
 
 	private async diffBetween(range: string[]): Promise<FileDiff[]> {
 		const [numstat, patch] = await Promise.all([
-			this.run(["diff", ...range, "--numstat"]),
+			this.run(["diff", ...range, "--numstat", "-z"]),
 			this.run(["diff", ...range]),
 		]);
-		const stats = parseNumstat(numstat);
-		const patches = parseUnifiedDiff(patch);
-		return [...stats.entries()].map(([path, stat]) => ({
-			path,
-			statOnly: false,
-			patch: patches.get(path) ?? null,
-			insertions: stat.insertions,
-			deletions: stat.deletions,
-		}));
+		return toFileDiffs(numstat, patch);
 	}
 	private async diffBetweenIn(
 		range: string[],
@@ -265,18 +310,10 @@ export class GitAdapter implements Vcs {
 			...(options?.ignoreWhitespace === true ? ["--ignore-all-space"] : []),
 		];
 		const [numstat, patch] = await Promise.all([
-			this.runIn([...diffArgs, "--numstat"], cwd),
+			this.runIn([...diffArgs, "--numstat", "-z"], cwd),
 			this.runIn(diffArgs, cwd),
 		]);
-		const stats = parseNumstat(numstat);
-		const patches = parseUnifiedDiff(patch);
-		return [...stats.entries()].map(([path, stat]) => ({
-			path,
-			statOnly: false,
-			patch: patches.get(path) ?? null,
-			insertions: stat.insertions,
-			deletions: stat.deletions,
-		}));
+		return toFileDiffs(numstat, patch);
 	}
 
 	async commit(message: string): Promise<{ sha: string }> {

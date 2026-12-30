@@ -694,9 +694,10 @@ approved while dependency-blocked. Standalone global MR notes (`individual_note`
 do not count as open threads; only unresolved threaded discussions with
 non-system notes block approval. Draft requests, conflicts, unsafe mergeability,
 failed/pending/manual/unknown pipelines,
-unreadable diffs, configured change/file limits, missing deny-list entries, or
-denied paths block approval. An MR with no configured pipeline is not treated
-as a failing or pending pipeline. Limits default to `250` changed lines and
+unreadable diffs, renamed or copied files, configured change/file limits,
+missing deny-list entries, or denied paths block approval. An MR with no
+configured pipeline is not treated as a failing or pending pipeline. Limits
+default to `250` changed lines and
 `10` files, and equality is allowed. Every project needs an exact
 `denyPathsByProject` entry; use `[]` to explicitly deny no paths.
 `diff.ignore` does not weaken these checks. If authenticated auto-approver
@@ -739,7 +740,8 @@ order; only the first matching row is rendered.
 | 9 | Unresolved non-system threaded discussion | `💬 Open discussion needs resolution.` |
 | 10 | Author is authenticated approver | `⏭️ Authenticated approver is MR author.` |
 | 11 | Existing approval state | `⏳ <count> required approvals remain before merge.` or `✅ Required approvals are satisfied; no auto-approval needed.` |
-| 12 | Binary/unknown diff stats, malformed path, or unreadable diff | `⚠️ Not eligible for auto-approval: diff cannot be safely evaluated.` |
+| 12a | Binary/unknown diff stats, malformed path, or unreadable diff | `⚠️ Not eligible for auto-approval: diff cannot be safely evaluated.` |
+| 12b | File that git reports as renamed or copied, with or without edits | `⚠️ Not eligible for auto-approval: this MR has a renamed or copied file: <old path> → <new path>.` |
 | 13 | Total changes exceed limit | `⚠️ Not eligible for auto-approval: total changes exceed <maxChangedLines>.` |
 | 14 | File count exceeds limit | `⚠️ Not eligible for auto-approval: changed files exceed <maxChangedFiles>.` |
 | 15 | No deny-list entry for project | `⚠️ Not eligible for auto-approval: no deny-list config exists for this project.` |
