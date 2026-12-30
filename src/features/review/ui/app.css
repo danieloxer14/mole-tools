@@ -53,8 +53,10 @@
 	--color-warning: var(--warning);
 	--color-warning-foreground: var(--warning-foreground);
 	--color-diff-add-bg: var(--diff-add-bg);
+	--color-diff-add-word-bg: var(--diff-add-word-bg);
 	--color-diff-add-fg: var(--diff-add-fg);
 	--color-diff-del-bg: var(--diff-del-bg);
+	--color-diff-del-word-bg: var(--diff-del-word-bg);
 	--color-diff-del-fg: var(--diff-del-fg);
 	--color-diff-hunk-bg: var(--diff-hunk-bg);
 	--color-find-match: var(--find-match);
@@ -105,9 +107,11 @@
 	--success-foreground: oklch(0.98 0.02 150);
 	--warning: oklch(0.7 0.16 75);
 	--warning-foreground: oklch(0.2 0.05 75);
-	--diff-add-bg: oklch(0.72 0.17 150 / 18%);
+	--diff-add-bg: oklch(0.72 0.17 150 / 10%);
+	--diff-add-word-bg: oklch(0.72 0.17 150 / 35%);
 	--diff-add-fg: oklch(0.4 0.14 150);
-	--diff-del-bg: oklch(0.65 0.2 25 / 18%);
+	--diff-del-bg: oklch(0.65 0.2 25 / 9%);
+	--diff-del-word-bg: oklch(0.65 0.2 25 / 28%);
 	--diff-del-fg: oklch(0.45 0.18 25);
 	--diff-hunk-bg: oklch(0.55 0.15 250 / 12%);
 	--find-match: oklch(0.85 0.16 90 / 50%);
@@ -156,9 +160,11 @@
 	--success-foreground: oklch(0.2 0.05 150);
 	--warning: oklch(0.8 0.16 80);
 	--warning-foreground: oklch(0.25 0.06 80);
-	--diff-add-bg: oklch(0.72 0.17 150 / 14%);
+	--diff-add-bg: oklch(0.72 0.17 150 / 9%);
+	--diff-add-word-bg: oklch(0.72 0.17 150 / 36%);
 	--diff-add-fg: oklch(0.85 0.14 150);
-	--diff-del-bg: oklch(0.65 0.2 25 / 16%);
+	--diff-del-bg: oklch(0.65 0.2 25 / 11%);
+	--diff-del-word-bg: oklch(0.65 0.2 25 / 42%);
 	--diff-del-fg: oklch(0.85 0.1 25);
 	--diff-hunk-bg: oklch(0.55 0.15 250 / 12%);
 	--find-match: oklch(0.85 0.16 90 / 35%);
@@ -265,6 +271,9 @@
 	.diff-table .line-prefix { color: var(--color-muted-foreground); display: inline-block; width: --spacing(4); }
 	.diff-table .diff-line-add, .diff-table .side-line.added { background: var(--color-diff-add-bg); color: var(--color-diff-add-fg); }
 	.diff-table .diff-line-del, .diff-table .side-line.removed { background: var(--color-diff-del-bg); color: var(--color-diff-del-fg); }
+	.diff-table .diff-word { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+	.diff-table .diff-line-add .diff-word { background: var(--color-diff-add-word-bg); }
+	.diff-table .diff-line-del .diff-word { background: var(--color-diff-del-word-bg); }
 	.diff-table .hunk-header { background: var(--color-diff-hunk-bg); color: var(--color-muted-foreground); font-size: var(--text-xs); }
 	.diff-table .hunk-header td, .diff-table .expand-context-row td, .diff-table .inter-hunk-context td { padding: --spacing(2); }
 	.diff-table .diff-line[role="button"] { cursor: pointer; }
