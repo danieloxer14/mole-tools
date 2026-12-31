@@ -80,7 +80,7 @@ export interface ReviewLayerConfig {
 }
 
 const DEFAULT_MAX_LAYER_PROMPT_BYTES = 100_000;
-const MAX_LAYER_DESCRIPTION_CHARS = 12_000;
+export const MAX_LAYER_DESCRIPTION_CHARS = 12_000;
 const MAX_LAYER_COMMIT_SUBJECT_CHARS = 1_000;
 const MAX_LAYER_NOTE_CHARS = 2_000;
 const MAX_LAYER_DISCUSSIONS = 20;
@@ -192,7 +192,7 @@ function fileStats(
 	});
 }
 
-function truncateText(value: string, maxChars: number): string {
+export function truncateText(value: string, maxChars: number): string {
 	if (value.length <= maxChars) return value;
 	return `${value.slice(0, maxChars)}\n[truncated]`;
 }

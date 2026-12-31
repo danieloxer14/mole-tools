@@ -374,24 +374,38 @@ The header also offers a `Viewed` checkbox for the selected file, mirroring the
 
 As the last row of the sticky file header, the selected file shows a one-line
 title of its change. The title is a disclosure button, usable with the
-keyboard, that shows a description of one to three sentences. It starts closed;
-the open or closed choice then applies to every file until the page reloads. The
-row is the same in Inline, Side by side, and rendered Markdown. A title without a
-description is plain text.
+keyboard, that shows up to three labelled parts in this order:
 
-The title, and the description when it is open, stay visible while the diff
-scrolls. Opening or closing the description moves the code by at most the change
-in height of the row. A description taller than 10rem or 20% of the window
-height scrolls inside itself, so the diff keeps most of the space. A find result
-or a control that receives focus scrolls to a place below the whole header.
+- **Why**: one sentence on why the file needs to change for this merge request.
+- **Before and after**: one to three bullets on what the code does differently.
+  Each says what happens now, then, muted, what happened before. Something that is
+  entirely new, such as a new file, has no before side.
+- **Not obvious**: zero to two bullets on what a quick read of the diff misses.
 
-The importance run writes both texts, so there is no additional agent run. Its
+An empty part is not shown, and neither is its label. The row starts closed; the
+open or closed choice then applies to every file until the page reloads. The row
+is the same in Inline, Side by side, and rendered Markdown. A title without any
+part is plain text.
+
+The title, and the parts when they are open, stay visible while the diff
+scrolls. Opening or closing them moves the code by at most the change in height
+of the row. Parts taller than the limit, which is 16rem or less in a low window,
+scroll inside the row, so the diff keeps most of the space. A find result or a
+control that receives focus scrolls to a place below the whole header.
+
+The importance run writes all texts, so there is no additional agent run. Its
 system prompt is the active `review-importance` text, then the active
 `review-file-summary` text, then the fixed output rules. The two prompts are
 separate so that a user's own importance prompt stays unchanged and still
-produces titles. `title` and `description` are optional fields of each file in
-the importance result. A missing or unusable value is dropped; it never fails
-the run or causes a retry, because the scores do not depend on it.
+produces titles. The run's input has the title and the description of the merge
+request, bounded like the layer input, as the source for **Why**. The fixed rules
+tell the agent to treat them as data, and to work through the files in batches of
+at most eight, because an agent that writes all files at once repeats itself.
+`title`, `why`, `beforeAfter`, and
+`notObvious` are separate optional fields of each file in the importance result.
+A `beforeAfter` bullet is an object with `after` and an optional `before`. A
+missing or unusable value or bullet is dropped alone; it never fails the run or
+causes a retry, because the scores do not depend on it.
 
 Loading, failure, Retry, and new commits follow file importance: the row appears
 only when the result for the current revision is ready, and the scoring status

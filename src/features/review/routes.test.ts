@@ -7402,7 +7402,9 @@ describe("importance API", () => {
 								},
 							],
 							title: "Validate requests",
-							description: "Requests are now checked first.",
+							why: "Invalid requests reached the handler.",
+							beforeAfter: [{ after: "Requests are now checked first." }],
+							notObvious: [],
 						},
 					],
 				}),
@@ -7418,7 +7420,9 @@ describe("importance API", () => {
 		files: Array<{
 			path: string;
 			title?: string;
-			description?: string;
+			why?: string;
+			beforeAfter?: Array<{ before?: string; after: string }>;
+			notObvious?: string[];
 			spans: Array<{
 				side: "new" | "old";
 				startLine: number;
@@ -7702,7 +7706,8 @@ describe("importance API", () => {
 			expect(result.snapshot.files[0]?.spans[0]).toEqual(contestedSpan);
 			expect(result.snapshot.files[0]).toMatchObject({
 				title: "Validate requests",
-				description: "Requests are now checked first.",
+				why: "Invalid requests reached the handler.",
+				beforeAfter: [{ after: "Requests are now checked first." }],
 			});
 			expect(result.report).toContain("### System prompt");
 			const persisted = JSON.parse(

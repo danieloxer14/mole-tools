@@ -1,5 +1,7 @@
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
+import type { ReactNode } from "react";
+import type { FileDifference } from "../../importance";
 import { Button } from "./ui/button";
 import {
 	Collapsible,
@@ -8,9 +10,14 @@ import {
 } from "./ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-interface FileSummaryProps {
+export interface FileSummaryTexts {
 	title: string;
-	description?: string;
+	why?: string;
+	beforeAfter?: readonly FileDifference[];
+	notObvious?: readonly string[];
+}
+
+interface FileSummaryProps extends FileSummaryTexts {
 	open: boolean;
 	onOpenChange?: (open: boolean) => void;
 }
@@ -19,14 +26,29 @@ interface FileSummaryProps {
 const ROW_CLASS_NAME =
 	"-mx-4 -mb-2 min-w-0 basis-[calc(100%+2rem)] border-t px-4";
 
+function Part({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<>
+			<dt className="text-xs leading-5 font-medium text-muted-foreground">
+				{label}
+			</dt>
+			<dd className="mb-2 min-w-0 max-w-prose last:mb-0">{children}</dd>
+		</>
+	);
+}
+
+const LIST_CLASS_NAME = "list-disc space-y-1 pl-4";
+
 /** Belongs inside the sticky file header, so it stays visible with it. */
 export function FileSummary({
 	title,
-	description,
+	why,
+	beforeAfter = [],
+	notObvious = [],
 	open,
 	onOpenChange,
 }: FileSummaryProps) {
-	if (!description) {
+	if (!why && beforeAfter.length === 0 && notObvious.length === 0) {
 		return (
 			<h3
 				data-file-summary=""
@@ -68,14 +90,37 @@ export function FileSummary({
 						</span>
 					</TooltipTrigger>
 					<TooltipContent side="bottom">
-						{open ? "Hide description" : "Show description"}
+						{open ? "Hide details" : "Show details"}
 					</TooltipContent>
 				</Tooltip>
 			</h3>
 			<CollapsibleContent>
-				<p className="mt-1 mb-2 ml-6 max-h-[min(10rem,20dvh)] max-w-prose overflow-y-auto text-sm break-words">
-					{description}
-				</p>
+				<dl className="mt-1 mb-2 ml-6 grid max-h-[clamp(4rem,40dvh-6rem,16rem)] grid-cols-[auto_minmax(0,1fr)] gap-x-4 overflow-y-auto text-sm leading-5 break-words">
+					{why ? <Part label="Why">{why}</Part> : null}
+					{beforeAfter.length > 0 ? (
+						<Part label="Before and after">
+							<ul className={LIST_CLASS_NAME}>
+								{beforeAfter.map(({ before, after }) => (
+									<li key={after}>
+										{after}
+										{before ? (
+											<span className="text-muted-foreground"> {before}</span>
+										) : null}
+									</li>
+								))}
+							</ul>
+						</Part>
+					) : null}
+					{notObvious.length > 0 ? (
+						<Part label="Not obvious">
+							<ul className={LIST_CLASS_NAME}>
+								{notObvious.map((fact) => (
+									<li key={fact}>{fact}</li>
+								))}
+							</ul>
+						</Part>
+					) : null}
+				</dl>
 			</CollapsibleContent>
 		</Collapsible>
 	);

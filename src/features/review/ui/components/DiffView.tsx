@@ -59,7 +59,7 @@ import {
 import { hunkWordChanges, type TextRange } from "../word-diff";
 import { CommentDraft, type CommentDraftProps } from "./CommentDraft";
 import { CommentMarkdown } from "./CommentMarkdown";
-import { FileSummary } from "./FileSummary";
+import { FileSummary, type FileSummaryTexts } from "./FileSummary";
 import {
 	contextLineId,
 	diffLineId,
@@ -150,7 +150,7 @@ interface DiffViewProps {
 	drafts?: readonly Draft[];
 	importance?: readonly ContestableImportanceSpan[];
 	onContestImportance?: ContestImportanceHandler;
-	summary?: { title?: string; description?: string };
+	summary?: Partial<FileSummaryTexts>;
 	summaryOpen?: boolean;
 	onSummaryOpenChange?: (open: boolean) => void;
 	onExplainDiscussion?: (discussionId: string) => void;
@@ -2304,7 +2304,9 @@ export function DiffView({
 				{summary?.title ? (
 					<FileSummary
 						title={summary.title}
-						description={summary.description}
+						why={summary.why}
+						beforeAfter={summary.beforeAfter}
+						notObvious={summary.notObvious}
 						open={summaryOpen}
 						onOpenChange={onSummaryOpenChange}
 					/>

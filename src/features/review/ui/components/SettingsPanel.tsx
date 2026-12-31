@@ -79,7 +79,7 @@ export const SLOT_DESCRIPTIONS: Record<PromptName, string> = {
 	"review-importance":
 		"System prompt the importance agent uses to score changed line spans 1–5 and provide a concise reason for each.",
 	"review-file-summary":
-		"Instructions for the title and description shown above each file's diff. They are added to the Review importance run, which sets the agent, model, and effort.",
+		"Instructions for the title, Why, Before and after, and Not obvious shown above each file's diff. They are added to the Review importance run, which sets the agent, model, and effort.",
 	"review-one-pager":
 		"System prompt the one pager agent uses to write a one-page Markdown summary of the MR (Features → One pager must be on).",
 	"review-one-pager-chat":

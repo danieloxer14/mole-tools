@@ -320,7 +320,7 @@ effort uses OMP `--thinking`, Claude `--effort`, or Codex `-c model_reasoning_ef
 | `review-chat` | Review UI chat | Chat-review behavior and response format. |
 | `review-explain-comment` | Review UI **Explain** on a review discussion | A 1–2 sentence non-technical manager TL;DR for a review comment. |
 | `review-comment-from-chat` | "Comment from chat" | One concise reviewer-voice comment distilled from chat. |
-| `review-file-summary` | Review importance run | The title and description above each file's diff. |
+| `review-file-summary` | Review importance run | The title, Why, Before and after, and Not obvious above each file's diff. |
 | `review-one-pager` | One pager generation (Features > One pager) | Writes a reviewer-facing one-page Markdown summary of the MR. |
 | `review-one-pager-chat` | One pager chat (Features > One pager) | Answers questions about the summary; Claude and Codex can edit it in place, while OMP remains read-only. |
 
@@ -533,8 +533,9 @@ highlights their significance in the review. It is always available; its
 `review-importance` prompt is managed with the standard prompts.
 
 The same run writes a short title of the change in each file. It appears above
-the file's diff; select it to show a longer description. The open or closed
-choice applies to every file until the page reloads. Edit the instructions in
+the file's diff and stays visible while you scroll. Select it to show why the file
+changed, what is different now, and what is easy to miss. The open or closed choice
+applies to every file until the page reloads. Edit the instructions in
 **Settings > Prompts > File summaries**. A review scored before this feature
 shows no titles until the next scoring run.
 
