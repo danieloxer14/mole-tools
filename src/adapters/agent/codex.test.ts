@@ -3,6 +3,12 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PortError } from "../../core/errors";
+import {
+	flushLogger,
+	initializeLogger,
+	MemoryLogSink,
+	resetLogger,
+} from "../../core/logger";
 import type { AgentEvent, AgentTurn } from "../../ports/review-agent";
 import { CodexAgentAdapter } from "./codex";
 import type { AgentExec } from "./exec";
@@ -555,6 +561,94 @@ describe("CodexAgentAdapter", () => {
 				{ kind: "turn_end" },
 			]);
 		});
+	});
+
+	test("shows tool calls and skips internal items that newer Codex versions send", async () => {
+		await withPrompt("System prompt", async (systemPromptFile) => {
+			const item = (phase: "started" | "completed", value: object) =>
+				jsonLine({ type: `item.${phase}`, item: value });
+			const exec = { type: "tool_call", tool: "exec" };
+			const command = { type: "command_execution", command: "cat notes.txt" };
+			const adapter = new CodexAgentAdapter(
+				replay(
+					[
+						jsonLine({ type: "thread.started", thread_id: "s-1" }),
+						item("completed", { type: "hook_prompt" }),
+						item("started", exec),
+						item("started", command),
+						item("completed", command),
+						item("completed", exec),
+						item("started", { type: "tool_call", tool: "view_image" }),
+						item("completed", { type: "tool_call", tool: "view_image" }),
+						item("completed", { type: "function_call_output", name: "notes" }),
+						item("started", { type: "sub_agent_activity", kind: "completed" }),
+						item("completed", {
+							type: "sub_agent_activity",
+							kind: "completed",
+						}),
+						item("completed", {
+							type: "agent_message",
+							text: "Done",
+							phase: "final_answer",
+						}),
+						jsonLine({ type: "turn.completed", usage: {} }),
+					],
+					[],
+				),
+			);
+
+			expect(await collect(adapter.run(makeTurn(systemPromptFile)))).toEqual([
+				{ kind: "session", sessionId: "s-1" },
+				{ kind: "tool", name: "bash", phase: "start" },
+				{ kind: "tool", name: "bash", phase: "end" },
+				{ kind: "tool", name: "view_image", phase: "start" },
+				{ kind: "tool", name: "view_image", phase: "end" },
+				{ kind: "text", delta: "Done" },
+				{ kind: "turn_end" },
+			]);
+		});
+	});
+
+	test("logs the type of each unknown event without its content", async () => {
+		const sink = new MemoryLogSink();
+		await initializeLogger({ sink });
+		try {
+			await withPrompt("System prompt", async (systemPromptFile) => {
+				const adapter = new CodexAgentAdapter(
+					replay(
+						[
+							jsonLine({ type: "thread.started", thread_id: "s-1" }),
+							jsonLine({
+								type: "item.started",
+								item: { type: "future_item", text: "invented content" },
+							}),
+							jsonLine({ type: "future.event", text: "invented content" }),
+							jsonLine({ type: "turn.completed", usage: {} }),
+						],
+						[],
+					),
+				);
+				await collect(adapter.run(makeTurn(systemPromptFile)));
+			});
+			await flushLogger();
+
+			expect(
+				sink.events.map(({ level, event, data }) => ({ level, event, data })),
+			).toEqual([
+				{
+					level: "warn",
+					event: "review-agent.unknown-event",
+					data: { provider: "Codex", eventType: "future_item" },
+				},
+				{
+					level: "warn",
+					event: "review-agent.unknown-event",
+					data: { provider: "Codex", eventType: "future.event" },
+				},
+			]);
+		} finally {
+			resetLogger();
+		}
 	});
 
 	test("diagnoses an unknown completed item type", async () => {

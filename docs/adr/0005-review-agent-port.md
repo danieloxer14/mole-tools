@@ -63,7 +63,9 @@ Adapters normalize provider NDJSON into this event stream. Successful turns
 emit one `session` event before text, then zero or more text/tool/diagnostic
 events, and finish with `turn_end`. A supplied session id is resumed verbatim.
 Known informational `rate_limit_event` metadata is ignored; other unknown
-provider events become non-fatal diagnostics. Malformed known events and
+provider events become non-fatal diagnostics. The adapter writes the provider
+and event type of each one to the log as `review-agent.unknown-event`, without
+its content, and the chat does not show it. Malformed known events and
 provider failures become typed errors. The shared executor uses `Bun.spawn`,
 yields one stdout line at a time, and kills the child when the abort signal is
 cancelled.

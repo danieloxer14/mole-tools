@@ -41,7 +41,7 @@ const IGNORED_EVENTS: Record<string, true> = {
 
 function mapOmpEvent(value: JsonRecord): AgentEvent | null {
 	const type = value.type;
-	if (typeof type !== "string") return diagnostic(null, value);
+	if (typeof type !== "string") return diagnostic("OMP", null, value);
 
 	switch (type) {
 		case "session": {
@@ -104,7 +104,7 @@ function mapOmpEvent(value: JsonRecord): AgentEvent | null {
 		}
 		default:
 			if (IGNORED_EVENTS[type]) return null;
-			return diagnostic(type, value);
+			return diagnostic("OMP", type, value);
 	}
 }
 

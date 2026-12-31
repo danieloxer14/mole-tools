@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { logger } from "../../core/logger";
 import type { AgentEvent } from "../../ports/review-agent";
 import type { AgentEffort } from "./effort";
 import { type AgentExec, defaultAgentExec } from "./exec";
@@ -119,7 +120,13 @@ export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-export function diagnostic(eventType: string | null, raw: unknown): AgentEvent {
+/** Also logs the event type, without `raw`, which can contain reviewed code. */
+export function diagnostic(
+	provider: string,
+	eventType: string | null,
+	raw: unknown,
+): AgentEvent {
+	logger.warn("review-agent.unknown-event", { provider, eventType });
 	return {
 		kind: "diagnostic",
 		code: "unknown_event",

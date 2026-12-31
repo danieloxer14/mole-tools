@@ -73,7 +73,7 @@ function mapClaudeEvent(
 	tools: Map<string, string>,
 ): AgentEvent | null {
 	const type = value.type;
-	if (typeof type !== "string") return diagnostic(null, value);
+	if (typeof type !== "string") return diagnostic("Claude", null, value);
 	if (IGNORED_PROVIDER_EVENTS[type]) return null;
 	switch (type) {
 		case "system": {
@@ -108,7 +108,8 @@ function mapClaudeEvent(
 			if (!streamEvent)
 				return malformed("Claude", "stream_event requires an event object");
 			const eventType = streamEvent.type;
-			if (typeof eventType !== "string") return diagnostic(type, value);
+			if (typeof eventType !== "string")
+				return diagnostic("Claude", type, value);
 
 			if (eventType === "content_block_delta") {
 				const deltaValue = streamEvent.delta;
@@ -175,7 +176,7 @@ function mapClaudeEvent(
 			}
 
 			if (IGNORED_STREAM_EVENTS[eventType]) return null;
-			return diagnostic(eventType, streamEvent);
+			return diagnostic("Claude", eventType, streamEvent);
 		}
 		case "result": {
 			const failed = value.is_error === true || value.subtype !== "success";
@@ -206,7 +207,7 @@ function mapClaudeEvent(
 				: malformed("Claude", "error event requires a message");
 		}
 		default:
-			return diagnostic(type, value);
+			return diagnostic("Claude", type, value);
 	}
 }
 

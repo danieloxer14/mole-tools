@@ -17,6 +17,7 @@ import { createRoot } from "react-dom/client";
 import { FakeReviewAgent } from "../../../test/fakes/FakeReviewAgent";
 import { FakeVcs } from "../../../test/fakes/FakeVcs";
 import { withMockFetch } from "../../../test/fakes/mockFetch";
+import { CodexAgentAdapter } from "../../adapters/agent/codex";
 import type { CodexModelCatalogProcessRunner } from "../../adapters/agent/codex-models";
 import type { AgentExec } from "../../adapters/agent/exec";
 import type { OmpModelCatalogProcessRunner } from "../../adapters/agent/model-catalog-omp";
@@ -1293,6 +1294,59 @@ describe("review routes", () => {
 		expect(await response.json()).toEqual({
 			error: 'Action must be "approve" or "unapprove"',
 		});
+	});
+
+	test("shows a chat error for a failed Codex turn but not for an unknown event", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "mole-review-chat-unknown-"));
+		try {
+			const store = new ReviewStore({
+				statePath: join(dir, "review.json"),
+				chatPath: join(dir, "chat.ndjson"),
+				chatsDir: join(dir, "chats"),
+			});
+			await store.write(state());
+			const chatBody = async (lastEvents: object[]) => {
+				const routes = createReviewRoutes({
+					token,
+					store,
+					paths: chatPaths(dir),
+					promptText: "Test chat prompt.",
+					reviewAgent: new CodexAgentAdapter(async function* () {
+						for (const event of [
+							{ type: "thread.started", thread_id: "s-1" },
+							{ type: "future.event" },
+							{ type: "item.started", item: { type: "future_item" } },
+							{ type: "item.completed", item: { type: "future_item" } },
+							...lastEvents,
+						])
+							yield JSON.stringify(event);
+					}),
+				});
+				const response = await routes(
+					chatRequest({ message: "Explain this change", tags: [] }),
+				);
+				return response.text();
+			};
+
+			const answered = await chatBody([
+				{
+					type: "item.completed",
+					item: { type: "agent_message", text: "The answer" },
+				},
+				{ type: "turn.completed", usage: {} },
+			]);
+			expect(answered).toContain('event: text\ndata: {"text":"The answer"}');
+			expect(answered).not.toContain("event: error");
+
+			const failed = await chatBody([
+				{ type: "turn.failed", error: { message: "model is overloaded" } },
+			]);
+			expect(failed).toContain(
+				'event: error\ndata: {"message":"model is overloaded"}',
+			);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 
 	test("streams normalized chat events and persists the completed turn", async () => {

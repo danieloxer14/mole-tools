@@ -69,20 +69,35 @@ function tomlBasicString(text: string): string {
 	return `${result}"`;
 }
 
+const IGNORED_ITEM_TYPES: Record<string, true> = {
+	error: true,
+	function_call_output: true,
+	hook_prompt: true,
+	reasoning: true,
+	sub_agent_activity: true,
+	todo_list: true,
+};
+
+function isIgnoredItem(item: JsonRecord, itemType: string): boolean {
+	if (IGNORED_ITEM_TYPES[itemType]) return true;
+	// "exec" only wraps other tools, and Codex reports those as their own items.
+	return itemType === "tool_call" && item.tool === "exec";
+}
+
 function codexToolName(item: JsonRecord, itemType: string): string | null {
+	const tool =
+		typeof item.tool === "string" && item.tool.length > 0 ? item.tool : null;
 	switch (itemType) {
 		case "command_execution":
 			return "bash";
 		case "mcp_tool_call":
-			return typeof item.tool === "string" && item.tool.length > 0
-				? item.tool
-				: "mcp";
+			return tool ?? "mcp";
+		case "tool_call":
+			return tool ?? "tool";
 		case "web_search":
 			return "web_search";
 		case "collab_tool_call":
-			return typeof item.tool === "string" && item.tool.length > 0
-				? item.tool
-				: "collab";
+			return tool ?? "collab";
 		default:
 			return null;
 	}
@@ -93,7 +108,7 @@ function mapCodexEvent(
 	state: { textEmitted: boolean },
 ): AgentEvent | null {
 	const type = value.type;
-	if (typeof type !== "string") return diagnostic(null, value);
+	if (typeof type !== "string") return diagnostic("Codex", null, value);
 
 	switch (type) {
 		case "thread.started": {
@@ -117,16 +132,18 @@ function mapCodexEvent(
 				return malformed("Codex", "item event requires an item object");
 			}
 			const item = rawItem as JsonRecord;
-			const itemType = typeof item.type === "string" ? item.type : null;
-			if (type === "item.started") {
-				if (itemType === null) return null;
-				const name = codexToolName(item, itemType);
-				if (name === null) return null;
-				state.textEmitted = false;
-				return { kind: "tool", name, phase: "start" };
-			}
+			const itemType = item.type;
+			if (typeof itemType !== "string") return diagnostic("Codex", null, value);
+			if (isIgnoredItem(item, itemType)) return null;
 
+			const started = type === "item.started";
+			const name = codexToolName(item, itemType);
+			if (name !== null) {
+				state.textEmitted = false;
+				return { kind: "tool", name, phase: started ? "start" : "end" };
+			}
 			if (itemType === "agent_message") {
+				if (started) return null;
 				if (typeof item.text !== "string") {
 					return malformed("Codex", "agent_message requires string text");
 				}
@@ -134,25 +151,12 @@ function mapCodexEvent(
 				state.textEmitted = true;
 				return { kind: "text", delta };
 			}
-			if (itemType !== null) {
-				const name = codexToolName(item, itemType);
-				if (name !== null) {
-					state.textEmitted = false;
-					return { kind: "tool", name, phase: "end" };
-				}
-				if (itemType === "file_change") {
-					state.textEmitted = false;
-					return { kind: "tool", name: "apply_patch", phase: "end" };
-				}
-				if (
-					itemType === "reasoning" ||
-					itemType === "todo_list" ||
-					itemType === "error"
-				) {
-					return null;
-				}
+			if (itemType === "file_change") {
+				if (started) return null;
+				state.textEmitted = false;
+				return { kind: "tool", name: "apply_patch", phase: "end" };
 			}
-			return diagnostic(itemType, value);
+			return diagnostic("Codex", itemType, value);
 		}
 		case "turn.completed":
 			return { kind: "turn_end" };
@@ -164,7 +168,7 @@ function mapCodexEvent(
 					"Codex turn failed",
 			};
 		default:
-			return diagnostic(type, value);
+			return diagnostic("Codex", type, value);
 	}
 }
 
