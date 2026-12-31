@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { PromptAgentName } from "../../../../adapters/prompts/frontmatter";
+import { logger } from "../../../../core/logger";
 import type { ReviewAgent } from "../../../../ports/review-agent";
 import { runAgentFileAttempt } from "../../agent-attempt";
 import type { AgentSelection } from "../../agent-selection";
@@ -49,6 +50,11 @@ export function createCall(options: CallOptions): Call {
 		try {
 			const answer = await runCall(options, question);
 			if (answer.ok) answers.set(key, answer.output);
+			else if (!options.signal.aborted)
+				logger.warn("review.flows.call.failed", {
+					question: question.name,
+					error: answer.error,
+				});
 			return answer;
 		} finally {
 			slots.free();
