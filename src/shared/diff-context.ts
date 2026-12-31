@@ -28,7 +28,7 @@ export function splitSourceLines(source: string): string[] {
 }
 
 /** Git gives a side with no lines the number of the line before it. */
-const firstLine = (start: number, count: number) =>
+export const firstLine = (start: number, count: number) =>
 	count === 0 ? start + 1 : start;
 
 /**

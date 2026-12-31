@@ -284,8 +284,8 @@ All need the token. All return `404` when the flag is off.
 | Route | Contract |
 | --- | --- |
 | `GET /api/flows` | `{ file, diff, build, size, outOfDate, wasRejected }`. `size` is for the Create page. Slice 11 adds `promptChanged`. Starts nothing. |
-| `POST /api/flows/build` | `{ revisionKey }`. Starts or joins, and watches. `409` for another revision. |
-| `POST /api/flows/observe` | Watches. Never starts. |
+| `POST /api/flows/build` | `{ revisionKey }`. `204`. Starts or joins. `409` for another revision. |
+| `POST /api/flows/observe` | Watches the running build. Never starts one. So the page has one way to watch, also after a start. |
 | `POST /api/flows/stop` | `204`, also with no build. |
 | `POST /api/flows/viewed` | `{ buildId, stepIds, viewed }` gives `{ viewed, viewedFiles }`. `409` for another build. |
 

@@ -9,6 +9,7 @@ import { IconButton } from "./IconButton";
 import { UpdateAvailable } from "./UpdateAvailable";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Spinner } from "./ui/spinner";
 import {
 	SegmentedToggleGroup,
 	SegmentedToggleGroupItem,
@@ -16,7 +17,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 export type ApprovalAction = "approve" | "unapprove";
-export type ReviewView = "code" | "overview";
+export type ReviewView = "code" | "overview" | "flows";
 export interface MrHeaderProps {
 	mr: {
 		iid: number;
@@ -26,6 +27,8 @@ export interface MrHeaderProps {
 		provider: GitHostProvider;
 	};
 	view: ReviewView;
+	/** Null when the feature is off. */
+	flows: { mark: "building" | "ready" | null } | null;
 	onViewChange: (view: ReviewView) => void;
 	headSha: string;
 	filesChanged: number;
@@ -126,6 +129,7 @@ export function approveTooltip(
 export function MrHeader({
 	mr,
 	view,
+	flows,
 	onViewChange,
 	headSha,
 	filesChanged,
@@ -204,7 +208,8 @@ export function MrHeader({
 				value={[view]}
 				onValueChange={(values) => {
 					const next = values[0];
-					if (next === "code" || next === "overview") onViewChange(next);
+					if (next === "code" || next === "overview" || next === "flows")
+						onViewChange(next);
 				}}
 			>
 				<SegmentedToggleGroupItem
@@ -221,6 +226,24 @@ export function MrHeader({
 				>
 					Code
 				</SegmentedToggleGroupItem>
+				{flows ? (
+					<SegmentedToggleGroupItem
+						value="flows"
+						className="!flex-none !h-9 !min-w-fit !gap-2 !px-4 !text-sm"
+						aria-pressed={view === "flows"}
+					>
+						Flows
+						{flows.mark === "building" ? (
+							<Spinner aria-label="Being made" className="size-3" />
+						) : flows.mark === "ready" ? (
+							<span
+								role="img"
+								aria-label="Ready"
+								className="size-2 rounded-full bg-success"
+							/>
+						) : null}
+					</SegmentedToggleGroupItem>
+				) : null}
 			</SegmentedToggleGroup>
 			<h1
 				className="min-w-0 basis-full break-words text-lg font-semibold tracking-tight lg:flex-1 lg:basis-auto lg:truncate"

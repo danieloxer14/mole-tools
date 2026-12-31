@@ -1,3 +1,4 @@
+import { firstLine } from "../../../shared/diff-context";
 import type {
 	DiffHunk,
 	DiffLine,
@@ -100,7 +101,7 @@ function shownLines(hunk: DiffHunk, own: readonly boolean[]): boolean[] {
 	return shown;
 }
 
-/** A side with no lines has the number of the line before it, as in Git. */
+/** The reverse of `firstLine`. */
 const startOf = (cursor: number, count: number) =>
 	count === 0 ? cursor - 1 : cursor;
 
@@ -145,7 +146,8 @@ function partsOf(hunk: DiffHunk, own: readonly boolean[]): DiffHunk[] {
 	const shown = shownLines(hunk, own);
 	const section = sectionIn(hunk.header);
 	const parts: DiffHunk[] = [];
-	let { oldStart: oldCursor, newStart: newCursor } = hunk;
+	let oldCursor = firstLine(hunk.oldStart, hunk.oldLines);
+	let newCursor = firstLine(hunk.newStart, hunk.newLines);
 	let start = 0;
 	while (start < shown.length) {
 		let end = start + 1;

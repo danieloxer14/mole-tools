@@ -19,7 +19,12 @@ import { Textarea } from "./ui/textarea";
 export const IMPORTANCE_CONTEST_ISSUE_URL =
 	"https://github.com/danieloxer14/mole-tools/issues/new?title=Importance%20contest";
 
-type ImportanceContestTarget = { path: string; span: ImportanceSpan } | null;
+type ImportanceContestTarget = {
+	path: string;
+	span: ImportanceSpan;
+	/** One more thing to know before the change, such as what else it affects. */
+	note?: string;
+} | null;
 type Stage = "form" | "report";
 type CopyState = "idle" | "copied" | "failed";
 
@@ -168,6 +173,9 @@ export function ImportanceContestDialog({
 							<p className="font-medium">Current score</p>
 							<p>{importanceTitle(target.span.score)}</p>
 							<p>{target.span.reason}</p>
+							{target.note ? (
+								<p className="text-muted-foreground">{target.note}</p>
+							) : null}
 						</div>
 						<div className="space-y-2">
 							<label htmlFor="importance-contest-level">New level</label>

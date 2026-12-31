@@ -39,7 +39,10 @@ interface Choice<Value extends string> {
 interface DiffHeaderProps {
 	ref?: Ref<HTMLElement>;
 	path: string;
-	file: ParsedFileDiff;
+	/** Makes the path a button. */
+	onOpenPath?: () => void;
+	/** The changed lines that the view is about. */
+	counts: Pick<ParsedFileDiff, "insertions" | "deletions">;
 	/** Each control that is not set does not show. */
 	find?: FindBox;
 	markdownView?: Choice<FileViewMode>;
@@ -57,7 +60,8 @@ interface DiffHeaderProps {
 export function DiffHeader({
 	ref,
 	path,
-	file: { insertions, deletions },
+	onOpenPath,
+	counts: { insertions, deletions },
 	find,
 	markdownView,
 	layout,
@@ -76,7 +80,7 @@ export function DiffHeader({
 			className="sticky top-0 z-20 flex min-w-0 flex-wrap items-center gap-2 border-b bg-card/95 px-4 py-2 backdrop-blur"
 		>
 			<h2 className="min-w-0 flex-1 truncate font-mono text-sm font-medium">
-				{path}
+				{onOpenPath ? <PathButton path={path} onOpen={onOpenPath} /> : path}
 			</h2>
 			<div className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
 				<span className="text-success">+{insertions}</span>
@@ -132,6 +136,34 @@ export function DiffHeader({
 			{controls}
 			{children}
 		</header>
+	);
+}
+
+/** The folders shrink first, so the file name stays readable. */
+function PathButton({ path, onOpen }: { path: string; onOpen: () => void }) {
+	const nameStart = path.lastIndexOf("/") + 1;
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				render={
+					<button
+						type="button"
+						aria-label={`Open ${path} in Code`}
+						className="flex max-w-full rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+						onClick={onOpen}
+					/>
+				}
+			>
+				<span className="shrink-[999] truncate">
+					{path.slice(0, nameStart)}
+				</span>
+				<span className="truncate">{path.slice(nameStart)}</span>
+			</TooltipTrigger>
+			<TooltipContent className="flex-col items-start gap-0.5">
+				<span className="font-medium">Open in Code</span>
+				<span className="break-all">{path}</span>
+			</TooltipContent>
+		</Tooltip>
 	);
 }
 
@@ -253,15 +285,13 @@ function FindControl({
  * summary and with wrapping. Scroll targets and the floating agent panel use it
  * to stay clear of the header.
  */
-export function publishHeaderHeight(header: HTMLElement | null) {
-	if (!header) return;
-	const root = document.documentElement.style;
+function publishHeight(header: HTMLElement, { style }: HTMLElement) {
 	let frame = 0;
 	const publish = () => {
 		// Zero while Overview hides the diff.
 		if (header.offsetHeight > 0)
-			root.setProperty("--diff-header-height", `${header.offsetHeight}px`);
-		else root.removeProperty("--diff-header-height");
+			style.setProperty("--diff-header-height", `${header.offsetHeight}px`);
+		else style.removeProperty("--diff-header-height");
 	};
 	// In the next frame: the write resizes the floating panel, which has its own
 	// observer, and the browser reports a resize loop if both run in one frame.
@@ -273,6 +303,16 @@ export function publishHeaderHeight(header: HTMLElement | null) {
 	return () => {
 		cancelAnimationFrame(frame);
 		observer.disconnect();
-		root.removeProperty("--diff-header-height");
+		style.removeProperty("--diff-header-height");
 	};
 }
+
+/** For one of several files on a page. Each one keeps its own height. */
+export const publishToSection = (header: HTMLElement | null) =>
+	header?.parentElement
+		? publishHeight(header, header.parentElement)
+		: undefined;
+
+/** For what is above the code of the open view. */
+export const publishToPage = (header: HTMLElement | null) =>
+	header ? publishHeight(header, document.documentElement) : undefined;

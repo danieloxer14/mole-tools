@@ -52,6 +52,7 @@ const base: MrHeaderProps = {
 		provider: "gitlab",
 	},
 	view: "code",
+	flows: null,
 	onViewChange: () => {},
 	headSha: "1234567890abcdef1234567890abcdef12345678",
 	filesChanged: 3,

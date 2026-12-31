@@ -83,6 +83,9 @@ import { projectWebUrl } from "./description-media";
 import type { DiffComments } from "./diff/types";
 import { createDraftEditQueue } from "./draft-edit-queue";
 import { loadFeatureFlags, useConfirmedFeatureFlag } from "./feature-flags";
+import { confirmLargeFile, fetchFileContents } from "./file-contents";
+import { FlowsView } from "./flows/FlowsView";
+import { useFlows } from "./flows/use-flows";
 import { type DraftGeneration, fromChatAvailability } from "./from-chat";
 import { generalDiscussions } from "./general-discussions";
 import {
@@ -389,18 +392,6 @@ async function fetchExpandedDiff(
 	if (!response.ok) throw new Error(`Diff request failed (${response.status})`);
 	return (await response.json()) as ParsedFileDiff;
 }
-async function fetchFileContents(
-	token: string,
-	path: string,
-	side: "new" | "old",
-): Promise<string> {
-	const response = await fetch(
-		apiUrl(`/api/file?path=${encodeURIComponent(path)}&side=${side}`, token),
-		{ headers: { "X-Mole-Token": token } },
-	);
-	if (!response.ok) throw new Error(`File request failed (${response.status})`);
-	return response.text();
-}
 
 function filePath(file: ParsedFileDiff): string {
 	return file.newPath ?? file.oldPath ?? "";
@@ -496,7 +487,18 @@ function ReviewApp({
 
 	const [selectedPath, setSelectedPath] = useState<string | null>(null);
 	const onePagerEnabled = useConfirmedFeatureFlag("one-pager");
+	const flowsEnabled = useConfirmedFeatureFlag("flows");
 	const onePager = useOnePager(token, onePagerEnabled);
+	const flows = useFlows(
+		token,
+		flowsEnabled,
+		data ? importanceRevisionKey(data.revision) : "",
+		useCallback(
+			(viewedFiles: string[]) =>
+				setData((current) => current && { ...current, viewedFiles }),
+			[],
+		),
+	);
 	const importance = useImportance(
 		token,
 		data ? importanceRevisionKey(data.revision) : "",
@@ -548,12 +550,15 @@ function ReviewApp({
 	const [contestTarget, setContestTarget] = useState<{
 		path: string;
 		span: ContestableImportanceSpan;
+		note?: string;
 	} | null>(null);
 	const contestFocusRef = useRef<HTMLButtonElement | null>(null);
 	useEffect(() => {
 		if (importance.status !== "ready") setContestTarget(null);
 	}, [importance.status]);
-	const [reviewView, setReviewView] = useState<ReviewView>("overview");
+	const [chosenView, setReviewView] = useState<ReviewView>("overview");
+	const reviewView: ReviewView =
+		chosenView === "flows" && !flowsEnabled ? "overview" : chosenView;
 	const [overviewTab, setOverviewTab] = useState<OverviewTab>("description");
 	const effectiveOverviewTab = onePagerEnabled ? overviewTab : "description";
 	const chatScope: ChatKind =
@@ -1230,11 +1235,7 @@ function ReviewApp({
 			sourceLineCount > data.largeFileLineThreshold &&
 			!confirmedWholeFilePaths[selectedPath]
 		) {
-			if (
-				!window.confirm(
-					`This file has ${sourceLineCount} lines. Show the whole file?`,
-				)
-			) {
+			if (!confirmLargeFile(sourceLineCount)) {
 				return;
 			}
 			setConfirmedWholeFilePaths((current) => ({
@@ -1396,11 +1397,7 @@ function ReviewApp({
 			sourceLineCount > data.largeFileLineThreshold &&
 			!confirmedWholeFilePaths[selectedPath]
 		) {
-			if (
-				!window.confirm(
-					`This file has ${sourceLineCount} lines. Show the whole file?`,
-				)
-			) {
+			if (!confirmLargeFile(sourceLineCount)) {
 				return;
 			}
 			setConfirmedWholeFilePaths((current) => ({
@@ -2422,7 +2419,7 @@ function ReviewApp({
 	const clearTags = () => {
 		if (activeChatId) patchChat(activeChatId, { tags: [] });
 	};
-	const diffComments: DiffComments = {
+	const diffComments = {
 		discussions: data.discussions,
 		collapsedDiscussionIds: data.collapsedDiscussionIds,
 		onCollapsedDiscussionIdsChange: saveCollapsedDiscussionIds,
@@ -2442,7 +2439,7 @@ function ReviewApp({
 			onGenerate: generateFromChat,
 			onStop: stopFromChat,
 		},
-	};
+	} satisfies DiffComments;
 	const leftColumnMaximum = maximumColumnWidth("left");
 	const rightColumnMaximum = maximumColumnWidth("right");
 	const reviewShellStyle = {
@@ -2461,6 +2458,18 @@ function ReviewApp({
 			<MrHeader
 				mr={data.mr}
 				view={reviewView}
+				flows={
+					flowsEnabled
+						? {
+								mark:
+									flows.snapshot?.build?.status === "running"
+										? "building"
+										: flows.hasNews
+											? "ready"
+											: null,
+							}
+						: null
+				}
 				onViewChange={setReviewView}
 				headSha={data.revision.headSha}
 				filesChanged={changedFileTotal}
@@ -2506,13 +2515,13 @@ function ReviewApp({
 			<Toasts toasts={toasts} onDismiss={dismissToast} />
 			<div
 				className={
-					reviewView === "overview"
+					reviewView !== "code"
 						? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(480px,1fr)_auto]"
 						: "grid min-h-0 min-w-0 flex-1 grid-cols-[var(--left-column-width)_auto_minmax(480px,1fr)_auto]"
 				}
 				ref={reviewShell}
 			>
-				<div className={reviewView === "overview" ? "hidden" : "contents"}>
+				<div className={reviewView !== "code" ? "hidden" : "contents"}>
 					<LayerPane
 						state={data}
 						files={files}
@@ -2565,9 +2574,7 @@ function ReviewApp({
 				</div>
 				<section
 					className={
-						reviewView === "overview"
-							? "hidden"
-							: "flex min-h-0 min-w-0 flex-col"
+						reviewView !== "code" ? "hidden" : "flex min-h-0 min-w-0 flex-col"
 					}
 				>
 					<DiffView
@@ -2609,6 +2616,29 @@ function ReviewApp({
 						onMarkdownComment={createMarkdownCommentDraft}
 					/>
 				</section>
+				{reviewView === "flows" ? (
+					<FlowsView
+						flows={flows}
+						host={{
+							token,
+							comments: diffComments,
+							importance,
+							largeFileLineThreshold: data.largeFileLineThreshold,
+							diffMode,
+							onDiffModeChange: setDiffMode,
+							summaryOpen,
+							onSummaryOpenChange: setSummaryOpen,
+							onContestImportance: (target, focusAfter) => {
+								contestFocusRef.current = focusAfter;
+								setContestTarget(target);
+							},
+							onOpenCode: (path) => {
+								setReviewView("code");
+								if (path) selectFile(path);
+							},
+						}}
+					/>
+				) : null}
 				{reviewView === "overview" ? (
 					<OverviewPane
 						description={data.mr.description}

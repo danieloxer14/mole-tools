@@ -146,13 +146,15 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 		if (body.data.revisionKey !== importanceRevisionKey(state.revision))
 			return errorResponse("The review is on another revision", 409);
 		if (!job.isRunning) job.start(await planBuild(state));
-		return watch();
+		return new Response(null, { status: 204 });
 	}
 
 	function watch(): Response {
 		const states = job.watch();
 		async function* frames(): AsyncIterable<SseFrame> {
 			for await (const state of states) yield { event: "build", data: state };
+			// The page tells an end from a lost connection by this frame.
+			yield { event: "done", data: {} };
 		}
 		return sseResponse(frames());
 	}

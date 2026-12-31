@@ -3,7 +3,7 @@ import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import {
 	DiffHeader,
 	type FileViewMode,
-	publishHeaderHeight,
+	publishToPage,
 } from "../diff/DiffHeader";
 import { DiffTable } from "../diff/DiffTable";
 import { discussionMatchesDiff } from "../diff/DiscussionCard";
@@ -138,9 +138,9 @@ function FileDiff({
 			data-diff-scroll=""
 		>
 			<DiffHeader
-				ref={publishHeaderHeight}
+				ref={publishToPage}
 				path={path ?? "(unknown file)"}
-				file={file}
+				counts={file}
 				find={showsTable ? find.box : undefined}
 				markdownView={
 					isMarkdown

@@ -28,10 +28,13 @@ export function useFind({
 	query: givenQuery,
 	onQueryChange,
 	matchesFor,
+	hasShortcut = true,
 }: {
 	query?: string;
 	onQueryChange?: (query: string) => void;
 	matchesFor: (query: string) => readonly FindLine[];
+	/** Cmd+F goes to this search. Only one on a page can have it. */
+	hasShortcut?: boolean;
 }): { box: FindBox; render: FindRender } {
 	const [ownQuery, setOwnQuery] = useState("");
 	const [index, setIndex] = useState(0);
@@ -55,6 +58,7 @@ export function useFind({
 			?.scrollIntoView({ block: "center", behavior: "smooth" });
 	}, [isActive, currentId, scrollRequest]);
 	useEffect(() => {
+		if (!hasShortcut) return;
 		const handler = (event: KeyboardEvent) => {
 			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
 				event.preventDefault();
@@ -64,7 +68,7 @@ export function useFind({
 		};
 		document.addEventListener("keydown", handler);
 		return () => document.removeEventListener("keydown", handler);
-	}, []);
+	}, [hasShortcut]);
 
 	return {
 		box: {

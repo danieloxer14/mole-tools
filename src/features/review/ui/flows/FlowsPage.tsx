@@ -1,0 +1,196 @@
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import type { FlowsContent } from "../../flows/schema";
+import { Button } from "../components/ui/button";
+import { publishToPage } from "../diff/DiffHeader";
+import { FlowsContext, type FlowsHost } from "./context";
+import { FlowTabs } from "./FlowTabs";
+import { buildModel, buildStatus, countOutside } from "./model";
+import { PlaceBar } from "./PlaceBar";
+import {
+	movePlace,
+	type PlaceAction,
+	type PlaceContent,
+	readPlace,
+	savePlace,
+	startPlace,
+} from "./place";
+import { StepPage } from "./StepPage";
+
+/** The flows of one build: the tabs, and the open step. */
+export function FlowsPage({
+	buildId,
+	content,
+	diff,
+	outOfDate,
+	setViewed,
+	host,
+}: {
+	buildId: string;
+	/** With at least one flow. It grows during a build. */
+	content: FlowsContent;
+	diff: readonly ParsedFileDiff[];
+	outOfDate: boolean;
+	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
+	host: FlowsHost;
+}) {
+	const { steps, links, flows, viewed } = content;
+	const { drafts, discussions } = host.comments;
+	const model = useMemo(
+		() => buildModel({ steps, links, flows }),
+		[steps, links, flows],
+	);
+	const scores =
+		host.importance.status === "ready" && !outOfDate
+			? host.importance.files
+			: null;
+	const status = useMemo(
+		() =>
+			buildStatus(model, {
+				diff,
+				viewed,
+				importance: scores,
+				drafts,
+				discussions,
+			}),
+		[model, diff, viewed, scores, drafts, discussions],
+	);
+	const outside = useMemo(
+		() => (outOfDate ? 0 : countOutside(discussions, model, diff)),
+		[outOfDate, discussions, model, diff],
+	);
+	const placeContent: PlaceContent = useMemo(
+		() => ({ flows: model.flows, byId: model.byId, important: [] }),
+		[model],
+	);
+	const [place, setPlace] = useState(
+		() =>
+			readPlace(sessionStorage, buildId, placeContent) ??
+			startPlace(placeContent),
+	);
+	const pane = useRef<HTMLElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: A new diff has new files.
+	const sources = useMemo(() => new Map<string, Promise<string>>(), [diff]);
+
+	const latest = useRef({ place, placeContent });
+	latest.current = { place, placeContent };
+	const move = useCallback((action: PlaceAction) => {
+		const { place, placeContent } = latest.current;
+		if (!place) return;
+		const scroll = pane.current?.scrollTop ?? 0;
+		const left = movePlace(place, { type: "scrolled", scroll }, placeContent);
+		const next = movePlace(left, action, placeContent);
+		// Two moves can come before the next render.
+		latest.current.place = next;
+		setPlace(next);
+	}, []);
+	// A layout effect, because the pane is gone when other effects end.
+	useLayoutEffect(() => {
+		const save = () => {
+			const { place } = latest.current;
+			if (!place) return;
+			const scroll = pane.current?.scrollTop ?? place.now.scroll;
+			savePlace(sessionStorage, buildId, {
+				...place,
+				now: { ...place.now, scroll },
+			});
+		};
+		window.addEventListener("pagehide", save);
+		return () => {
+			window.removeEventListener("pagehide", save);
+			save();
+		};
+	}, [buildId]);
+
+	const stepId = place?.now.stepId ?? "";
+	const isViewed = status.get(stepId)?.viewed ?? false;
+	const viewedNext = () => {
+		if (!isViewed) setViewed([stepId], true);
+		move({ type: "next" });
+	};
+	useFlowsKeys({
+		j: () => move({ type: "next" }),
+		k: () => move({ type: "previous" }),
+		b: () => move({ type: "back" }),
+		n: viewedNext,
+		v: () => setViewed([stepId], !isViewed),
+	});
+
+	const step = model.byId.get(stepId);
+	if (!place || !step) return null;
+	return (
+		<FlowsContext.Provider
+			value={{
+				host,
+				diff,
+				outOfDate,
+				model,
+				status,
+				place,
+				placeContent,
+				move,
+				setViewed,
+				pane,
+				sources,
+			}}
+		>
+			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+				{/* The floating agent panel starts below these rows. */}
+				<div ref={publishToPage} className="shrink-0">
+					<FlowTabs leftOutFlows={content.leftOutFlows} />
+					<PlaceBar onViewedNext={viewedNext} />
+				</div>
+				<StepPage step={step} />
+				{outside > 0 ? (
+					<p className="shrink-0 border-t px-3 py-1 text-xs text-muted-foreground">
+						{outside === 1
+							? "1 discussion is on a line"
+							: `${outside} discussions are on lines`}{" "}
+						that no step shows.{" "}
+						<Button
+							type="button"
+							variant="link"
+							size="xs"
+							className="h-auto px-0"
+							onClick={() => host.onOpenCode()}
+						>
+							Open Code
+						</Button>
+					</p>
+				) : null}
+			</div>
+		</FlowsContext.Provider>
+	);
+}
+
+/** Each key is in the tooltip of the button that does the same. */
+function useFlowsKeys(actions: Readonly<Record<string, () => void>>) {
+	const latest = useRef(actions);
+	latest.current = actions;
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.metaKey || event.ctrlKey || event.altKey) return;
+			const { target } = event;
+			if (
+				target instanceof Element &&
+				target.closest("input, textarea, select, [contenteditable='true']")
+			)
+				return;
+			// The focus can be outside an open dialog or menu.
+			if (
+				document.querySelector(":is([role='dialog'], [role='menu'])[data-open]")
+			)
+				return;
+			latest.current[event.key]?.();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+}

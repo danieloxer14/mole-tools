@@ -1,0 +1,58 @@
+import { createContext, type RefObject, useContext } from "react";
+import type { HostDiscussion } from "../../../../ports/git-host";
+import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import type { Draft } from "../../state";
+import type { DiffComments, DiffMode } from "../diff/types";
+import type { ContestableImportanceSpan } from "../importance";
+import type { UseImportanceResult } from "../use-importance";
+import type { FlowsModel, FlowsStatus } from "./model";
+import type { PlaceAction, PlaceContent, PlaceState } from "./place";
+
+/** What the review app gives to the Flows view. */
+export interface FlowsHost {
+	token: string;
+	/** The same drafts, discussions and tags as in Code. */
+	comments: DiffComments & {
+		drafts: readonly Draft[];
+		discussions: readonly HostDiscussion[];
+	};
+	importance: Pick<UseImportanceResult, "status" | "files">;
+	largeFileLineThreshold: number;
+	/** The layout of every diff. The Code view has the same one. */
+	diffMode: DiffMode;
+	onDiffModeChange: (mode: DiffMode) => void;
+	/** If the parts under each title show. The Code view has the same choice. */
+	summaryOpen: boolean;
+	onSummaryOpenChange: (open: boolean) => void;
+	onContestImportance: (
+		target: { path: string; span: ContestableImportanceSpan; note?: string },
+		focusAfter: HTMLButtonElement,
+	) => void;
+	/** Shows the Code view, with this file when there is one. */
+	onOpenCode: (path?: string) => void;
+}
+
+export interface FlowsContextValue {
+	host: FlowsHost;
+	diff: readonly ParsedFileDiff[];
+	/** The flows are older than the review, so they are only there to read. */
+	outOfDate: boolean;
+	model: FlowsModel;
+	status: FlowsStatus;
+	place: PlaceState;
+	placeContent: PlaceContent;
+	move: (action: PlaceAction) => void;
+	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
+	/** The element that scrolls the open step. */
+	pane: RefObject<HTMLElement | null>;
+	/** The files that the view asked for. */
+	sources: Map<string, Promise<string>>;
+}
+
+export const FlowsContext = createContext<FlowsContextValue | null>(null);
+
+export function useFlowsContext(): FlowsContextValue {
+	const value = useContext(FlowsContext);
+	if (!value) throw new Error("Flows parts must be inside the Flows view");
+	return value;
+}

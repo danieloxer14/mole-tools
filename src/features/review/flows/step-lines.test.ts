@@ -101,3 +101,19 @@ test("the parts and the gaps around them are the full diff, in order", () => {
 		]);
 	}
 });
+
+test("a part of a new file has the header of a new file", () => {
+	const added = parseFileDiff({
+		path: "new.ts",
+		statOnly: false,
+		patch:
+			"diff --git a/new.ts b/new.ts\n--- /dev/null\n+++ b/new.ts\n@@ -0,0 +1,2 @@\n+a\n+b",
+		insertions: 2,
+		deletions: 0,
+	});
+	const headers = [1, 2].map((line) => {
+		const ranges = [{ ...range("new", line), path: "new.ts" }];
+		return stepFiles({ ranges }, [added])[0]?.parts[0]?.header;
+	});
+	expect(headers).toEqual(["@@ -0,0 +1,1 @@", "@@ -0,0 +2,1 @@"]);
+});
