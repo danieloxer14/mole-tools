@@ -15,8 +15,9 @@ export interface AgentActivity {
 
 const LAYOUT_CLASS_NAME =
 	"grid grid-cols-[auto_var(--right-column-width)] grid-rows-[minmax(0,1fr)]";
+/** Starts below the sticky file header, whose height DiffView publishes. */
 const OVERLAY_CLASS_NAME =
-	"fixed right-4 bottom-4 z-30 h-[min(40rem,calc(100dvh-10rem))] overflow-hidden rounded-xl border shadow-xl";
+	"fixed right-4 bottom-4 z-30 h-[min(40rem,calc(100dvh-6.875rem-var(--diff-header-height,3.125rem)))] overflow-hidden rounded-xl border shadow-xl";
 
 /**
  * Holds the splitter and the chat. Both stay mounted and laid out at one width

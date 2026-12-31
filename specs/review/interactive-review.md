@@ -299,7 +299,7 @@ default. Two buttons in its header change that:
 - **Float agent panel** / **Dock agent panel** switches between docked and
   floating. Docked, the panel is the right column and takes width from the
   review. Floating, it lies over the bottom right of the review, below the file
-  header. It never changes the size or the scroll position of the review, and
+  header and its file summary; in a low window it gets shorter to stay there. It never changes the size or the scroll position of the review, and
   the page next to it stays usable. Its left edge still resizes it. The actions
   of diff lines, Markdown blocks, discussions and comment drafts move left of
   the floating panel, so they stay reachable.
@@ -372,12 +372,18 @@ The header also offers a `Viewed` checkbox for the selected file, mirroring the
 
 #### File summary
 
-Below the sticky file header and above the diff, the selected file shows a
-one-line title of its change. The title is a disclosure button, usable with the
+As the last row of the sticky file header, the selected file shows a one-line
+title of its change. The title is a disclosure button, usable with the
 keyboard, that shows a description of one to three sentences. It starts closed;
 the open or closed choice then applies to every file until the page reloads. The
-row scrolls away with the diff and is the same in Inline, Side by side, and
-rendered Markdown. A title without a description is plain text.
+row is the same in Inline, Side by side, and rendered Markdown. A title without a
+description is plain text.
+
+The title, and the description when it is open, stay visible while the diff
+scrolls. Opening or closing the description moves the code by at most the change
+in height of the row. A description taller than 10rem or 20% of the window
+height scrolls inside itself, so the diff keeps most of the space. A find result
+or a control that receives focus scrolls to a place below the whole header.
 
 The importance run writes both texts, so there is no additional agent run. Its
 system prompt is the active `review-importance` text, then the active

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 import { Button } from "./ui/button";
 import {
@@ -14,6 +15,11 @@ interface FileSummaryProps {
 	onOpenChange?: (open: boolean) => void;
 }
 
+/** A full-width last row of the wrapping, padded file header. */
+const ROW_CLASS_NAME =
+	"-mx-4 -mb-2 min-w-0 basis-[calc(100%+2rem)] border-t px-4";
+
+/** Belongs inside the sticky file header, so it stays visible with it. */
 export function FileSummary({
 	title,
 	description,
@@ -24,7 +30,7 @@ export function FileSummary({
 		return (
 			<h3
 				data-file-summary=""
-				className="border-b px-4 py-2 text-sm font-semibold break-words"
+				className={cn(ROW_CLASS_NAME, "py-2 text-sm font-semibold break-words")}
 			>
 				{title}
 			</h3>
@@ -33,7 +39,7 @@ export function FileSummary({
 	return (
 		<Collapsible
 			data-file-summary=""
-			className="min-w-0 border-b px-4 py-1"
+			className={cn(ROW_CLASS_NAME, "py-1")}
 			open={open}
 			onOpenChange={onOpenChange}
 		>
@@ -67,7 +73,7 @@ export function FileSummary({
 				</Tooltip>
 			</h3>
 			<CollapsibleContent>
-				<p className="max-w-prose pt-1 pb-2 pl-6 text-sm break-words">
+				<p className="mt-1 mb-2 ml-6 max-h-[min(10rem,20dvh)] max-w-prose overflow-y-auto text-sm break-words">
 					{description}
 				</p>
 			</CollapsibleContent>
