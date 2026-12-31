@@ -161,8 +161,8 @@ Source: check the order against the code: **Daniel, 12-31** (he approved the imp
 
 - **F6.1** The top right has `Stop 3 of 9`, and next to it what is left in the open flow.
 - **F6.2** Each step of the flow counts one time, also when it has two stops. Tests and side trips do not count.
-- **F6.3** In a narrow row, the counter is shorter, such as `4 left`. Its tooltip has the full text. The same is true for F4.1 and F8.1.
-- **F6.4** The counter changes at once when the user marks a step.
+- **F6.3** The counter changes at once when the user marks a step.
+- **F6.4** In a narrow row, the counter is shorter, such as `4 left`. Its tooltip has the full text. The same is true for F4.1 and F8.1.
 
 Source: the place at the top right: **Daniel, 12-30**. What it counts: Default, seen.
 
