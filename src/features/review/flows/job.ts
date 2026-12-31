@@ -73,6 +73,7 @@ export class FlowsJob {
 			progress: {
 				steps: { done: 0, total: 0 },
 				flows: { done: 0, total: 0 },
+				tests: { done: 0, total: 0 },
 				texts: { done: 0, total: 0 },
 			},
 			content: null,

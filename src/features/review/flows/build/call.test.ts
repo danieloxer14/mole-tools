@@ -118,6 +118,18 @@ test("remembers a good answer, and asks a failed question again", async () => {
 	});
 });
 
+test("two equal questions with other names get their own answers", async () => {
+	const { agent, turns } = agentWith([1], [2]);
+	const answers = new Map<string, unknown>();
+	const { call } = await callWith(agent, { answers });
+	await call(question({ name: "first" }));
+	expect(await call(question({ name: "second" }))).toEqual({
+		ok: true,
+		output: [2],
+	});
+	expect(turns).toHaveLength(2);
+});
+
 test("runs 8 calls at one time, and takes an urgent one first", async () => {
 	const started: string[] = [];
 	const gates: (() => void)[] = [];

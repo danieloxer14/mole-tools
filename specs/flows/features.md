@@ -63,7 +63,7 @@ The build runs while the user reviews in Code.
 
 - **C3.1** The user can change the view, comment, chat and close the page while the build runs.
 - **C3.2** A page reload shows the running build again, with its current progress.
-- **C3.3** The page shows one line for each kind of work, with a count: steps, flows and texts. It shows only this until the first flow is ready.
+- **C3.3** The page shows one line for each kind of work, with a count: steps, flows, tests and texts. The line of the tests is only there when the AI must look at tests. It shows only this until the first flow is ready.
 - **C3.4** The Flows button in the header has a mark while a build runs, and another mark when it is ready. No dialog opens.
 - **C3.5** When the CLI stops, all agents and the code analysis of the build stop too.
 

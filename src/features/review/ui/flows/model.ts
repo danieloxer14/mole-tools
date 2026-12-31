@@ -20,6 +20,7 @@ import {
 import type { ImportanceFile } from "../../importance";
 import type { Draft } from "../../state";
 import type { ImportanceRating } from "../importance";
+import type { TextRange } from "../word-diff";
 import { readingOrder } from "./reading-order";
 
 /**
@@ -47,13 +48,14 @@ export interface LinkedStep {
 	betweenTests: boolean;
 }
 
-/** A name in the step where a link starts or ends. */
+/** A line of the step where a link starts or ends. */
 export interface LinkedLine {
-	/** The name in this step. */
-	at: CodeSpan;
+	at: CodePlace;
+	/** The name on the line. Null for a link that only the AI has. */
+	name: TextRange | null;
 	/** The step at the other end, and the name there. */
 	stepId: string;
-	other: CodeSpan;
+	other: CodeSpan | null;
 	kind: StepLinkKind;
 	/** `to`: this step has the call. `from`: it has the code that is called. */
 	direction: "to" | "from";
@@ -81,7 +83,15 @@ export interface StepView {
 	links: readonly LinkedLine[];
 	/** Unchanged code that uses this step. */
 	outsideUses: readonly CodePlace[];
+	/** The code behind the function members of the types that this step declares. */
+	members: readonly MemberCode[];
 }
+
+export interface MemberCode extends Implementation {
+	/** Another step uses the member. */
+	isLinked: boolean;
+}
+type Implementation = FlowsContent["implementations"][number];
 
 export interface StopView {
 	stepId: string;
@@ -136,9 +146,44 @@ function linksByStep(
 		if (own) own.push(item);
 		else all.set(id, [item]);
 	};
+	const nameOf = ({ startColumn: start, endColumn: end }: CodeSpan) => ({
+		start,
+		end,
+	});
 	for (const link of links) {
-		if (link.source === "ai" || link.kind === "tests") continue;
-		const { from, to, kind, proof } = link;
+		const { from, to, kind } = link;
+		if (link.source === "ai") {
+			if (link.line)
+				add(lines, to, {
+					at: link.line,
+					name: null,
+					stepId: from,
+					other: null,
+					kind,
+					direction: "from",
+				});
+			continue;
+		}
+		for (const { from: use, declared } of link.proof.marks) {
+			add(lines, from, {
+				at: use,
+				name: nameOf(use),
+				stepId: to,
+				other: declared,
+				kind,
+				direction: "to",
+			});
+			add(lines, to, {
+				at: declared,
+				name: nameOf(declared),
+				stepId: from,
+				other: use,
+				kind,
+				direction: "from",
+			});
+		}
+		// A test is under its code, and has no card.
+		if (kind === "tests") continue;
 		const words = LINK_WORDS[kind];
 		const betweenTests = isTestCode(from) && isTestCode(to);
 		add(sides.needs, from, { stepId: to, word: words.to, link, betweenTests });
@@ -148,22 +193,6 @@ function linksByStep(
 			link,
 			betweenTests,
 		});
-		for (const { from: use, declared } of proof.marks) {
-			add(lines, from, {
-				at: use,
-				stepId: to,
-				other: declared,
-				kind,
-				direction: "to",
-			});
-			add(lines, to, {
-				at: declared,
-				stepId: from,
-				other: use,
-				kind,
-				direction: "from",
-			});
-		}
 	}
 	type Kind = { kind: StepLinkKind };
 	const byKind = (a: Kind, b: Kind) =>
@@ -185,9 +214,10 @@ export function buildModel({
 	links,
 	flows,
 	outsideUses,
+	implementations,
 }: Pick<
 	FlowsContent,
-	"steps" | "links" | "flows" | "outsideUses"
+	"steps" | "links" | "flows" | "outsideUses" | "implementations"
 >): FlowsModel {
 	const hosts = testHosts(links);
 	const byHost = Map.groupBy(saved, ({ id }) => hosts.get(id) ?? null);
@@ -225,10 +255,12 @@ export function buildModel({
 	};
 	const linksOf = linksByStep(links, isTestCode);
 	const usesOf = Map.groupBy(outsideUses, ({ step }) => step);
+	const membersOf = Map.groupBy(implementations, ({ step }) => step);
 	const steps = labels.flatMap(([id, label]): StepView[] => {
 		const step = savedById.get(id);
 		if (!step) return [];
 		const host = hosts.get(id) ?? null;
+		const linked = linksOf(id);
 		return [
 			{
 				id,
@@ -243,7 +275,16 @@ export function buildModel({
 				paths: [
 					...new Set([...step.ranges, ...step.files].map(({ path }) => path)),
 				],
-				...linksOf(id),
+				...linked,
+				members: (membersOf.get(id) ?? []).map((each) => ({
+					...each,
+					isLinked: linked.links.some(
+						({ direction, at, name }) =>
+							direction === "from" &&
+							placeKey(at) === placeKey(each.member) &&
+							name?.start === each.member.startColumn,
+					),
+				})),
 				outsideUses: [
 					...new Map(
 						(usesOf.get(id) ?? []).map(({ from }) => [placeKey(from), from]),

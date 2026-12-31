@@ -166,6 +166,7 @@ function Body({
 const WORK: Record<keyof BuildProgress, string> = {
 	steps: "Steps",
 	flows: "Flows",
+	tests: "Tests",
 	texts: "Texts",
 };
 
@@ -179,8 +180,10 @@ function BuildSteps({
 }) {
 	return (
 		<ul aria-label="Making flows" className={`${className} tabular-nums`}>
-			{(["steps", "flows", "texts"] as const).map((kind) => {
+			{(["steps", "flows", "tests", "texts"] as const).map((kind) => {
 				const { done, total } = progress[kind];
+				// Many PRs have no test that the agent must look at.
+				if (kind === "tests" && total === 0) return null;
 				return (
 					<li key={kind}>
 						{WORK[kind]}{" "}

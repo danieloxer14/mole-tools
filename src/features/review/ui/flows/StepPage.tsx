@@ -7,6 +7,7 @@ import type { StepView } from "./model";
 import { CommentCount, StepLink, StepName } from "./parts";
 import { usePointingStore } from "./pointing";
 import { StepDiff } from "./StepDiff";
+import { StepTests, TestsToggle } from "./StepTests";
 import { useSideColumns } from "./side-columns";
 import { useArrival } from "./use-arrival";
 
@@ -84,7 +85,8 @@ export function StepPage({ step }: { step: StepView }) {
 						) : null}
 						{isAlone ? <AloneNote step={step} /> : null}
 					</div>
-					<StepDiff step={step} />
+					<StepDiff step={step} tests={<TestsToggle step={step} />} />
+					<StepTests step={step} />
 				</div>
 			</section>
 			{isAlone ? null : (

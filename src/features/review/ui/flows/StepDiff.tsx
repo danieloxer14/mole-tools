@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { splitSourceLines } from "../../../../shared/diff-context";
 import type { DiffHunk } from "../../../../shared/diff-parse";
 import {
@@ -23,6 +23,8 @@ import { useFlowsContext } from "./context";
 import { useFileSource } from "./file-source";
 import { toLineMark } from "./LinkedLine";
 import { linkLines } from "./link-lines";
+import { MembersElsewhere, MemberTitle } from "./MemberCode";
+import { listOf, type MemberSection, memberSections } from "./member-code";
 import {
 	discussionLine,
 	draftLine,
@@ -41,7 +43,14 @@ const isImportPart = ({ lines }: DiffHunk): boolean =>
 const NO_COMMENTS: DiffComments = {};
 
 /** The code of a step. Each file has its own header, and the first has the mark. */
-export function StepDiff({ step }: { step: StepView }) {
+export function StepDiff({
+	step,
+	tests,
+}: {
+	step: StepView;
+	/** The button to the tests. Only the open step has it, and not its tests. */
+	tests?: ReactNode;
+}) {
 	const { codeOf } = useFlowsContext();
 	return (
 		<>
@@ -51,6 +60,7 @@ export function StepDiff({ step }: { step: StepView }) {
 					step={step}
 					{...file}
 					isFirst={index === 0}
+					tests={tests}
 				/>
 			))}
 			{step.step.files.length > 0 ? (
@@ -73,7 +83,9 @@ function StepFileDiff({
 	insertions,
 	deletions,
 	isFirst,
-}: StepFile & { step: StepView; isFirst: boolean }) {
+	tests,
+}: StepFile & { step: StepView; isFirst: boolean; tests?: ReactNode }) {
+	const isOpenStep = tests !== undefined;
 	const { host, model, status, diff, outOfDate, setViewed } = useFlowsContext();
 	// The drafts and discussions are on lines of the newer revision.
 	const comments = outOfDate ? NO_COMMENTS : host.comments;
@@ -91,7 +103,7 @@ function StepFileDiff({
 			if (query !== "") setOpened(true);
 		},
 		matchesFor: (query) => findMatches(file, contents.text, query, true),
-		hasShortcut: isFirst,
+		hasShortcut: isFirst && isOpenStep,
 	});
 	const collapsedDiscussions = useCollapsedDiscussions(comments);
 	const discussionIds = discussions
@@ -110,18 +122,21 @@ function StepFileDiff({
 			),
 		[linked, store],
 	);
-	// A name can be declared on a line that the PR did not change.
-	const shown = useMemo(
+	const members = useMembers(step, path);
+	const { sections, folded, elsewhere } = members;
+	// A name can be declared on a line that the PR did not change, and the same goes for
+	// the code behind a member.
+	const { parts: shown, starts } = useMemo(
 		() =>
-			contents.text === null || linked.size === 0
-				? imports.parts
+			contents.text === null
+				? { parts: imports.parts, starts: NO_SECTIONS }
 				: withMoreLines(
 						{ file, parts: imports.parts },
 						contents.text,
 						[...linked.keys()],
-						[],
-					).parts,
-		[file, imports.parts, contents.text, linked],
+						sections,
+					),
+		[file, imports.parts, contents.text, linked, sections],
 	);
 	const importance = useMemo(
 		() =>
@@ -196,12 +211,18 @@ function StepFileDiff({
 				}
 				controls={
 					isFirst ? (
-						<WithHint hint="Mark this step as viewed" shortcut="V">
-							<ViewedCheckbox
-								viewed={status.get(step.id)?.viewed ?? false}
-								onViewedChange={(viewed) => setViewed([step.id], viewed)}
-							/>
-						</WithHint>
+						<>
+							{tests}
+							<WithHint
+								hint={`Mark this ${isOpenStep ? "step" : "test"} as viewed`}
+								shortcut={isOpenStep ? "V" : undefined}
+							>
+								<ViewedCheckbox
+									viewed={status.get(step.id)?.viewed ?? false}
+									onViewedChange={(viewed) => setViewed([step.id], viewed)}
+								/>
+							</WithHint>
+						</>
 					) : null
 				}
 			/>
@@ -220,7 +241,29 @@ function StepFileDiff({
 							{imports.foldedLines === 1 ? "line" : "lines"}
 						</button>
 					) : null}
+					{folded.length > 0 && contents.text !== null ? (
+						<Button
+							type="button"
+							variant="link"
+							size="xs"
+							className="h-auto max-w-full justify-start px-4 py-1.5 text-left whitespace-normal"
+							onClick={members.showAll}
+						>
+							Show the implementation of {listOf(folded)}
+						</Button>
+					) : null}
+					<MembersElsewhere members={elsewhere} />
 					<DiffTable
+						titleOf={(part) => {
+							const section = starts.get(part);
+							return section ? (
+								<MemberTitle
+									section={section}
+									stepId={step.id}
+									onShowRest={() => members.showWhole(section.id)}
+								/>
+							) : null;
+						}}
 						file={file}
 						parts={wholeFile ? parts : shown}
 						decorate={(line) => {
@@ -255,6 +298,23 @@ function StepFileDiff({
 			)}
 		</section>
 	);
+}
+
+const NO_SECTIONS: ReadonlyMap<DiffHunk, MemberSection> = new Map();
+
+/** The code behind the members of the types in this file, as far as the user opened it. */
+function useMembers({ members }: StepView, path: string) {
+	const [showAll, setShowAll] = useState(false);
+	const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
+	const shown = useMemo(
+		() => memberSections(members, path, { showAll, whole }),
+		[members, path, showAll, whole],
+	);
+	return {
+		...shown,
+		showAll: () => setShowAll(true),
+		showWhole: (id: string) => setWhole((ids) => new Set(ids).add(id)),
+	};
 }
 
 /** Import changes are folded, when the step has other changes and no comment is there. */

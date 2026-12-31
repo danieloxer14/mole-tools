@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { parseFileDiff } from "../../../../shared/diff-parse";
 import type { Analysis, BuildProgress, CodeLink } from "../schema";
 import {
@@ -88,6 +88,8 @@ const GOOD: Record<string, unknown> = {
 	"texts-1": TEXTS,
 	plan: plan("Remove"),
 	"flow-1": TRACE,
+	"tests-1": { tests: [{ key: "s3", line: null }] },
+	"tests-again-1": { tests: [{ key: "s3", line: null }] },
 };
 
 interface Settings {
@@ -227,6 +229,7 @@ test("shows the steps first, and then each flow with those before it", async () 
 	expect(states.at(-1)?.progress).toEqual({
 		steps: { done: 1, total: 1 },
 		flows: { done: 2, total: 2 },
+		tests: { done: 2, total: 2 },
 		texts: { done: 1, total: 1 },
 	});
 });
@@ -381,7 +384,11 @@ test("a part that fails does not lose the other parts", async () => {
 		["agent", "Check removing"],
 		["app", "Changes in large.ts"],
 	]);
-	expect(content.notes.failedCalls).toEqual({ steps: 1, plan: 1 });
+	expect(content.notes.failedCalls).toEqual({
+		steps: 1,
+		plan: 1,
+		tests: 2,
+	});
 });
 
 test("a build with no steps fails with the reason of the agent", async () => {
@@ -442,4 +449,55 @@ test("puts a test and the styles in the batch of their code", () => {
 		.flat()
 		.map(({ newPath }) => newPath);
 	expect(paths.at(-1)).toBe("src/b/other.ts");
+});
+
+describe("the code that a test checks", () => {
+	const on = (line: number, or?: number) => ({
+		tests: [
+			{
+				key: "s3",
+				line: at("app.ts", line),
+				...(or === undefined ? {} : { or: at("api.ts", or) }),
+			},
+		],
+	});
+	const linksFor = async (first: unknown, second: unknown) =>
+		(await build({ ...GOOD, "tests-1": first, "tests-again-1": second }))
+			.content.links;
+	const link = { from: "s3", to: "s1", kind: "tests", source: "ai" } as const;
+
+	test("two answers must name the same step, and the line is kept when it is the same", async () => {
+		expect(await linksFor(on(4), on(4))).toEqual([
+			{ ...link, line: at("app.ts", 4) },
+		]);
+		expect(await linksFor(on(4), on(2))).toEqual([{ ...link, line: null }]);
+		const api = { tests: [{ key: "s3", line: at("api.ts", 2) }] };
+		expect(await linksFor(on(4), api)).toEqual([]);
+		// Two places that are as likely are a guess, and a failed call is no answer.
+		expect(await linksFor(on(4), on(4, 2))).toEqual([]);
+		expect(await linksFor(on(4), undefined)).toEqual([]);
+	});
+
+	test("nobody asks about a test that calls the changed code, or a line that is not changed", async () => {
+		const known: CodeLink = { ...call("s3", "s1"), kind: "tests" };
+		const { inputs } = await build(GOOD, withCode(known));
+		expect("tests-1" in inputs).toBe(false);
+		const { problems } = await build({ ...GOOD, "tests-1": on(99) });
+		expect(problems["tests-1"]?.[0]).toContain("app.ts:99 is not");
+	});
+
+	test("a link that comes last changes no flow and no step", async () => {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		const building = build(
+			{ ...GOOD, "tests-1": on(4), "tests-again-1": on(4) },
+			{ wait: { "tests-1": promise } },
+		);
+		await Bun.sleep(5);
+		resolve();
+		const { states } = await building;
+		const [before, after] = states.slice(-2).map(({ content }) => content);
+		expect(before?.links).toEqual([]);
+		expect(after?.links).toHaveLength(1);
+		expect({ ...after, links: [] }).toEqual({ ...before, links: [] });
+	});
 });

@@ -24,7 +24,9 @@ export function LinkList() {
 		const step = model.byId.get(target.stepId);
 		return step ? [{ target, step }] : [];
 	});
-	const names = shortPaths(options.map(({ target }) => target.other.path));
+	const pathOf = ({ target, step }: (typeof options)[number]) =>
+		target.other?.path ?? step.paths[0] ?? "";
+	const names = shortPaths(options.map(pathOf));
 	return (
 		<DropdownMenu
 			open={list !== null}
@@ -49,8 +51,8 @@ export function LinkList() {
 				}
 				className="w-96 max-w-(--available-width) space-y-0.5 rounded-xl"
 			>
-				{options.map(({ target, step }) => {
-					const { path } = target.other;
+				{options.map((option) => {
+					const { target, step } = option;
 					const importance = status.get(step.id)?.importance;
 					const source: Source = { kind: "option", line: shown.line, target };
 					const enter = () =>
@@ -69,7 +71,11 @@ export function LinkList() {
 							onPointerLeave={() => store.send({ type: "leave" })}
 							onFocus={enter}
 							onClick={() =>
-								move({ type: "open", stepId: step.id, line: target.other })
+								move({
+									type: "open",
+									stepId: step.id,
+									line: target.other ?? undefined,
+								})
 							}
 						>
 							{importance ? <ImportanceEdge score={importance.score} /> : null}
@@ -79,7 +85,7 @@ export function LinkList() {
 								</span>
 								<StepName step={step} />
 								<span className="block truncate font-mono text-xs font-normal text-muted-foreground">
-									{names.get(path)}
+									{names.get(pathOf(option))}
 								</span>
 								{importance ? (
 									<span className="sr-only">

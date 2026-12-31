@@ -1,9 +1,24 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { cn } from "cn";
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+} from "react";
 import { createPortal } from "react-dom";
-import { filePath } from "../../flows/step-lines";
+import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import { filePath, withMoreLines } from "../../flows/step-lines";
 import { CodeLines } from "./CodeLines";
 import { useFlowsContext } from "./context";
-import type { StepView } from "./model";
+import { useFileSource } from "./file-source";
+import { MembersElsewhere, MemberTitle } from "./MemberCode";
+import {
+	type MemberSection,
+	type MemberSections,
+	memberSections,
+} from "./member-code";
+import { placeKey, type StepView } from "./model";
 import { StepName } from "./parts";
 import { type OpenPreview, usePointing, usePointingStore } from "./pointing";
 import {
@@ -49,16 +64,32 @@ function PreviewOf({
 	useSpot(view, pane, preview);
 	const ends = from.links
 		.filter(({ stepId }) => stepId === step.id)
-		.map(({ other }) => other);
+		.flatMap(({ other }) => other ?? []);
 	const files = codeOf(step);
+	const members = step.members.filter(({ member }) =>
+		ends.some(
+			(end) =>
+				placeKey(end) === placeKey(member) &&
+				end.startColumn === member.startColumn,
+		),
+	);
+	const memberPaths = [...new Set(members.map(({ member }) => member.path))];
 	const start = findPlace(files, [
-		...(preview.target ? [preview.target.other] : []),
+		...(preview.target?.other ? [preview.target.other] : []),
 		...ends,
 	]);
 	useLayoutEffect(() => {
-		const row = code.current?.querySelector("[data-start]");
-		if (code.current && row)
-			code.current.scrollTop = topIn(code.current, row) - START_MARGIN;
+		const element = code.current;
+		if (!element) return;
+		const goToStart = () => {
+			const row = element.querySelector("[data-start]");
+			if (row) element.scrollTop = topIn(element, row) - START_MARGIN;
+		};
+		goToStart();
+		// The code of a member comes later, and leaves less room for the step.
+		const size = new ResizeObserver(goToStart);
+		size.observe(element);
+		return () => size.disconnect();
 	}, []);
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -103,7 +134,11 @@ function PreviewOf({
 					<div
 						ref={code}
 						data-link-active
-						className="min-h-0 overflow-auto [scrollbar-width:thin]"
+						className={cn(
+							"overflow-auto [scrollbar-width:thin]",
+							// The line of the link stays in sight above the code of its member.
+							members.length > 0 ? "min-h-32" : "min-h-0",
+						)}
 					>
 						{files.flatMap(({ file, parts }) =>
 							parts.map((part, index) => (
@@ -119,9 +154,86 @@ function PreviewOf({
 							)),
 						)}
 					</div>
+					{memberPaths.map((path) => (
+						<PreviewMembers
+							key={path}
+							step={step}
+							{...memberSections(members, path, { showAll: true })}
+						/>
+					))}
 				</div>,
 				document.body,
 			)}
+		</>
+	);
+}
+
+/**
+ * The code behind the members where the link ends. It has its own part below the step, so
+ * both are in sight.
+ */
+function PreviewMembers({
+	step,
+	sections,
+	elsewhere,
+}: MemberSections & { step: StepView }) {
+	const { diff, codeOf } = useFlowsContext();
+	const isThere = ({ path, startLine }: MemberSection) =>
+		findPlace(codeOf(step), [{ path, line: startLine }]) !== null;
+	return (
+		<div className="flex min-h-0 shrink-[0.5] flex-col border-t empty:hidden">
+			<MembersElsewhere members={elsewhere} />
+			<div className="min-h-0 overflow-auto [scrollbar-width:thin] empty:hidden">
+				{sections
+					.filter((section) => !isThere(section))
+					.map((section) => {
+						const file = diff.find((each) => filePath(each) === section.path);
+						return file ? (
+							<SectionCode
+								key={section.id}
+								step={step}
+								section={section}
+								file={file}
+							/>
+						) : null;
+					})}
+			</div>
+		</div>
+	);
+}
+
+function SectionCode({
+	step,
+	section,
+	file,
+}: {
+	step: StepView;
+	section: MemberSection;
+	file: ParsedFileDiff;
+}) {
+	const { text } = useFileSource(file);
+	const part = useMemo(
+		() =>
+			text === null
+				? undefined
+				: withMoreLines({ file, parts: [] }, text, [], [section]).parts[0],
+		[file, text, section],
+	);
+	if (!part) return null;
+	return (
+		<>
+			<CodeLines
+				file={file}
+				part={part}
+				ends={[]}
+				withNumbers
+				header={<MemberTitle section={section} stepId={step.id} />}
+			/>
+			{section.linesLeft > 0 ? (
+				<p className="px-4 py-1 text-xs text-muted-foreground">
+					⋯ {section.linesLeft} more lines
+				</p>
+			) : null}
 		</>
 	);
 }

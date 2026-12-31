@@ -58,7 +58,7 @@ const aiTest = (from: string, to: string): AiLink => ({
 });
 
 const model = (steps: FlowStep[], links: (CodeLink | AiLink)[] = []) =>
-	buildModel({ steps, links, flows: [], outsideUses: [] });
+	buildModel({ steps, links, flows: [], outsideUses: [], implementations: [] });
 const labels = (...input: Parameters<typeof model>) =>
 	Object.fromEntries(model(...input).steps.map(({ id, label }) => [id, label]));
 
@@ -169,6 +169,7 @@ test("a flow keeps each stop with its own note and arrow, and counts a step one 
 		steps: ["a", "b", "c", "outside"].map(code),
 		links: [link("a", "b")],
 		outsideUses: [],
+		implementations: [],
 		flows: [
 			{
 				id: "f1",

@@ -91,7 +91,12 @@ function useOpenLinks(line: string, targets: readonly LinkTarget[]) {
 			if (!first) return;
 			if (others.length > 0)
 				store.send({ type: "openList", list: { line, targets, anchor } });
-			else move({ type: "open", stepId: first.stepId, line: first.other });
+			else
+				move({
+					type: "open",
+					stepId: first.stepId,
+					line: first.other ?? undefined,
+				});
 		},
 		[line, targets, move, store],
 	);

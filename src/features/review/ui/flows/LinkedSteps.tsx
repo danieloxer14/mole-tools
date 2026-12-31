@@ -292,7 +292,7 @@ function StepCard({
 		() =>
 			from.links
 				.filter((each) => each.stepId === stepId && each.direction === side)
-				.map(({ other }) => other),
+				.flatMap(({ other }) => other ?? []),
 		[from, stepId, side],
 	);
 	const { proof } = link;

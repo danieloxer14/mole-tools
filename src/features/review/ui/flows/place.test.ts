@@ -33,6 +33,7 @@ const contentOf = (flows: Flow[], important: string[] = []): PlaceContent => ({
 		})),
 		links: [{ from: "t", to: "c", kind: "tests", source: "ai", line: null }],
 		outsideUses: [],
+		implementations: [],
 		flows,
 	}),
 	important,

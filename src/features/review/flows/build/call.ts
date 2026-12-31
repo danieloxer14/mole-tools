@@ -28,8 +28,8 @@ export interface CallOptions {
 	timeoutSeconds: number;
 	signal: AbortSignal;
 	/**
-	 * Good answers, by the hash of all that the agent read. So the same build again asks
-	 * only for what failed.
+	 * Good answers, by the hash of the question and all that the agent read. So the same
+	 * build again asks only for what failed.
 	 */
 	answers: Map<string, unknown>;
 }
@@ -39,9 +39,10 @@ export function createCall(options: CallOptions): Call {
 	const { answers, selection } = options;
 	const slots = createSlots(MAX_PARALLEL[selection.agent]);
 	return async <T>(question: Question<T>): Promise<Answer<T>> => {
-		const { rules, input, task } = question;
+		const { name, rules, input, task } = question;
 		const key = Bun.hash(
-			JSON.stringify([selection, options.promptText, rules, input, task]),
+			// Two questions about a test are equal, and need their own answers.
+			JSON.stringify([selection, options.promptText, name, rules, input, task]),
 		).toString();
 		const known = answers.get(key);
 		// The same question had the same schema.

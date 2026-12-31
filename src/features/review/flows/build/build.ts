@@ -6,6 +6,7 @@ import {
 	type Analysis,
 	type BuildFailure,
 	type BuildProgress,
+	type CodeLink,
 	type FlowStep,
 	type FlowStop,
 	type FlowsContent,
@@ -17,6 +18,7 @@ import type { Ask, BuildSource, Question } from "./ask";
 import { fileBatches, stepBatches } from "./input";
 import { type PlannedFlow, planFlows } from "./plan";
 import { askSteps, plainSteps } from "./steps";
+import { askTestLinks, testWork } from "./tests";
 import { askTexts, type ReadBase } from "./texts";
 import { type TraceContext, traceFlow } from "./trace";
 
@@ -64,6 +66,7 @@ export async function buildFlows(
 	const progress: BuildProgress = {
 		steps: { done: 0, total: batches.length },
 		flows: { done: 0, total: 0 },
+		tests: { done: 0, total: 0 },
 		texts: { done: 0, total: 0 },
 	};
 	const failedCalls: FlowsContent["notes"]["failedCalls"] = {};
@@ -128,6 +131,24 @@ export async function buildFlows(
 		);
 	};
 
+	/** A test moves to its code when both answers about it are there. */
+	const findTests = async (
+		steps: readonly FlowStep[],
+		links: readonly CodeLink[],
+	) => {
+		const work = testWork(source, steps, links);
+		progress.tests.total = 2 * work.batches.length;
+		await Promise.all(
+			work.batches.map(async (_, index) => {
+				const found = await askTestLinks(ask, source, work, index, () => {
+					progress.tests.done++;
+					change();
+				});
+				if (content) change({ links: [...content.links, ...found] });
+			}),
+		);
+	};
+
 	/** The most important flow is first, so a flow waits for the ones before it. */
 	const makeFlows = async (
 		context: TraceContext,
@@ -187,6 +208,7 @@ export async function buildFlows(
 		await Promise.all([
 			planning.then((planned) => makeFlows(context, planned)),
 			writeTexts(steps),
+			findTests(steps, links),
 		]);
 		return content;
 	};

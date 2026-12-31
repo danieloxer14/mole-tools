@@ -193,7 +193,8 @@ Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─
 2. **Steps and plan** run at the same time. The plan needs no steps.
 3. **Coverage** gives each changed line to one step, makes the steps without AI, and makes "Other changes". It runs one time.
 4. **Code analysis** (section 5). After it, the first part is ready: steps with links.
-5. **Flows, test links and texts** run at the same time. A flow is a part when its gaps
+5. **Flows, test links and texts** run at the same time. The two answers about a test are two
+   questions with the same text and different names. Only a step that both name is used. A flow is a part when its gaps
    are closed or marked, and when the flows before it are ready. So the most important flow is
    the first tab, and no tab moves (F1.1 and C4.3).
 6. **Save.** Read the old file, copy the marks, write the new file.
@@ -226,7 +227,8 @@ changes the number of a code step (C4.2).
 - An answer that cannot be used gives `null`. The caller decides what that means (X2).
 
 It is new that `call.ts` keeps good answers in memory, by a hash of the full message, the
-rules, the prompt, the agent and the model. **Retry is then the same build again**, and good
+name of the question, the rules, the prompt, the agent and the model. The name is there because
+the two questions about a test are equal, and the second must not get the first answer. **Retry is then the same build again**, and good
 parts answer at once. No code says "go on from part 7". A build with no failed
 part empties this memory. So a new Rebuild asks the AI again.
 

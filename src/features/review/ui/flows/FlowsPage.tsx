@@ -45,11 +45,11 @@ export function FlowsPage({
 	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
 	host: FlowsHost;
 }) {
-	const { steps, links, flows, outsideUses, viewed } = content;
+	const { steps, links, flows, outsideUses, implementations, viewed } = content;
 	const { drafts, discussions } = host.comments;
 	const model = useMemo(
-		() => buildModel({ steps, links, flows, outsideUses }),
-		[steps, links, flows, outsideUses],
+		() => buildModel({ steps, links, flows, outsideUses, implementations }),
+		[steps, links, flows, outsideUses, implementations],
 	);
 	const scores =
 		host.importance.status === "ready" && !outOfDate
@@ -152,6 +152,13 @@ export function FlowsPage({
 		b: () => move({ type: "back" }),
 		n: viewedNext,
 		v: () => setViewed([stepId], !isViewed),
+		x: () => {
+			const toggle = pane.current?.querySelector<HTMLElement>(
+				"[data-tests-toggle]",
+			);
+			toggle?.focus({ preventScroll: true });
+			toggle?.click();
+		},
 	});
 
 	const step = model.byId.get(stepId);

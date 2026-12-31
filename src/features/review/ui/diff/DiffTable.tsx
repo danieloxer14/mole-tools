@@ -52,6 +52,7 @@ export function DiffTable({
 	file,
 	parts = file.hunks,
 	decorate,
+	titleOf,
 	mode,
 	fileContents,
 	wholeFile,
@@ -67,6 +68,8 @@ export function DiffTable({
 	parts?: readonly DiffHunk[];
 	/** What the view around the table knows about a line. */
 	decorate?: (line: DiffLine) => LineDecoration;
+	/** In place of the header of a part. */
+	titleOf?: (part: DiffHunk) => ReactNode;
 	mode: DiffMode;
 	fileContents: string | null;
 	wholeFile: boolean;
@@ -284,7 +287,7 @@ export function DiffTable({
 				return (
 					<tr className="hunk-header">
 						<td colSpan={columns}>
-							<span>{row.hunk.header}</span>
+							{titleOf?.(row.hunk) ?? <span>{row.hunk.header}</span>}
 						</td>
 					</tr>
 				);

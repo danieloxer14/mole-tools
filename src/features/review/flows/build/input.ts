@@ -77,10 +77,18 @@ export function stepBatches<Step extends Pick<FlowStep, "ranges">>(
 	return batchesOf(steps, sizeOf, { count: MAX_STEPS, size: MAX_STEP_LINES });
 }
 
-/** Measured on earlier builds: texts need as many calls as steps, and flows up to 8. */
+/**
+ * Measured on earlier builds: texts need as many calls as steps, and flows up to 8. The
+ * agent answers two times about the tests.
+ */
 export function expectedCalls(diff: readonly ParsedFileDiff[]): number {
 	const batches = fileBatches(diff).length;
-	return batches === 0 ? 0 : 1 + 2 * batches + Math.min(8, 2 * batches);
+	const tests = fileBatches(
+		diff.filter((file) => isTestPath(filePath(file))),
+	).length;
+	return batches === 0
+		? 0
+		: 1 + 2 * batches + Math.min(8, 2 * batches) + 2 * tests;
 }
 
 /** One number for each line: the old one for a deleted line, and else the new one. */

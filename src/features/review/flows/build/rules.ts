@@ -81,6 +81,22 @@ A flow goes from one step to another, but nobody has found the line in the code 
 
 ${SHARED_RULES}`;
 
+export const TESTS_RULES = `## This run: the tested code
+
+The app shows each test beside the code that it checks. It found the tests that call this code directly. In this run, answer for the other ones: which line of the product code does the test check?
+
+- The message has the steps of the product code, and then the test steps of this run. ${STEP_INPUT}
+- For each test step, read the test, and its helpers in the worktree. Find what it does, and above all what it expects. Then find the changed line that makes this expected result true: the line that you would have to break to make exactly this test fail, and as few other tests as possible.
+- It is the line that decides the result, not the line that shows it. When a test presses a button and expects that an item leaves the list, it is the line that removes the item, not the button. When a test expects that a button is there, or what it says, it is the line that decides that.
+- Many tests need the same shared line, such as the one that sends a request or filters a list. When two or more other tests of the message would fail with it too, look for the line that only this test is about: the condition, the switch, the message or the reset that its name says.
+- Look at what the test itself makes, such as a fake server or sample data. When that already gives the expected result, no line of the product decides it: write \`"line":null\`.
+- When a test does several things, use the main one. Its name often says it. When it is about one place, such as a dialog, a row or a tool, and a changed line of that place decides the result, use that line, and not one that all places share.
+- Write this JSON, with every test step one time: \`{"tests":[{"key":"s7","line":{"path":"src/auth.ts","line":14},"or":null}]}\`. \`line\` is a \`+\` line of the product code, with its new line number.
+- \`or\` is a line in another place that is as likely as the first one. Write it when you cannot decide. The app then shows no link, which is better than a wrong one.
+- Write \`"line":null\` for a helper, for test data, for a snapshot, and for a test of behaviour that this merge request does not change.
+
+${SHARED_RULES}`;
+
 export function repairMessage(
 	output: string,
 	problems: readonly string[],

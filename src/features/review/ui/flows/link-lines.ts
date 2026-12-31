@@ -7,8 +7,8 @@ export interface LinkTarget {
 	stepId: string;
 	/** For example "Called by". */
 	word: string;
-	/** The name at the other end. */
-	other: CodeSpan;
+	/** The name at the other end. Null when only the AI has the link. */
+	other: CodeSpan | null;
 }
 
 /** One name on a line. The same word can be there again, with other links. */
@@ -31,8 +31,8 @@ type LabelOf = (stepId: string) => string;
 
 const wordOf = ({ kind, direction }: LinkedLine) => LINK_WORDS[kind][direction];
 
-/** Short text for one direction: "Called by 12", "Uses 3 steps" or "Calls 14 · 1 of 4". */
-function directionLabel(
+/** Short text for one group: "Called by 12", "Uses 3 steps" or "Calls 14 · 1 of 4". */
+function groupLabel(
 	here: readonly LinkedLine[],
 	all: readonly LinkedLine[],
 	labelOf: LabelOf,
@@ -69,15 +69,25 @@ const labelFor = (
 	all: readonly LinkedLine[],
 	labelOf: LabelOf,
 ): string =>
-	(["from", "to"] as const)
-		.flatMap((side) =>
-			directionLabel(
-				here.filter(({ direction }) => direction === side),
-				all,
-				labelOf,
+	[
+		{ word: "", has: isFrom(false, false) },
+		{ word: "", has: ({ direction }: LinkedLine) => direction === "to" },
+		{ word: "", has: isFrom(true, false) },
+		{ word: "AI link: ", has: isFrom(true, true) },
+	]
+		.flatMap(({ word, has }) =>
+			groupLabel(here.filter(has), all, labelOf).map((label) =>
+				word ? `${word}${label.toLowerCase()}` : label,
 			),
 		)
 		.join(", ");
+
+const isFrom =
+	(isTest: boolean, isAi: boolean) =>
+	({ direction, kind, other }: LinkedLine) =>
+		direction === "from" &&
+		(kind === "tests") === isTest &&
+		(other === null) === isAi;
 
 /** One entry for each step, with its first link. */
 function targetsOf(here: readonly LinkedLine[]): LinkTarget[] {
@@ -104,13 +114,19 @@ export function linkLines(
 			line,
 			{
 				id: placeKey({ path, line }),
-				names: [...Map.groupBy(here, ({ at }) => at.startColumn)]
-					.map(([start, links]) => ({
-						start,
-						end: links[0]?.at.endColumn ?? start,
-						label: labelFor(links, own, labelOf),
-						targets: targetsOf(links),
-					}))
+				names: [...Map.groupBy(here, ({ name }) => name?.start)]
+					.flatMap(([, links]) => {
+						const name = links[0]?.name;
+						return name
+							? [
+									{
+										...name,
+										label: labelFor(links, own, labelOf),
+										targets: targetsOf(links),
+									},
+								]
+							: [];
+					})
 					.sort((a, b) => a.start - b.start),
 				label: labelFor(here, links, labelOf),
 				targets: targetsOf(here),

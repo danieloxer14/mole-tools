@@ -179,7 +179,14 @@ const LeftOutFlowSchema = z.object({
 });
 export type LeftOutFlow = z.infer<typeof LeftOutFlowSchema>;
 
-export const CALL_KINDS = ["steps", "plan", "flow", "gap", "texts"] as const;
+export const CALL_KINDS = [
+	"steps",
+	"plan",
+	"flow",
+	"gap",
+	"tests",
+	"texts",
+] as const;
 export type CallKind = (typeof CALL_KINDS)[number];
 
 const FlowsContentSchema = z.object({
@@ -220,7 +227,10 @@ export interface Count {
 	total: number;
 }
 /** How many calls of each kind of work are ready. */
-export type BuildProgress = Record<"steps" | "flows" | "texts", Count>;
+export type BuildProgress = Record<
+	"steps" | "flows" | "tests" | "texts",
+	Count
+>;
 
 export interface BuildFailure {
 	/**
