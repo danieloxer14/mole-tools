@@ -117,9 +117,9 @@ CLI alias. OMP effort is sent as `--thinking <level>`, Claude effort as
 Unset effort sends no effort option; Codex's `-c` option is not an OMP effort
 flag.
 
-The **Prompts** tab manages the six standard review prompts (`review-layers-code`,
+The **Prompts** tab manages the seven standard review prompts (`review-layers-code`,
 `review-layers-plan`, `review-chat`, `review-explain-comment`,
-`review-comment-from-chat`, and `review-importance`); when **Settings > Features > One pager** is on, it also shows `review-one-pager` and `review-one-pager-chat`. Each prompt version has Agent, Model, and Effort settings.
+`review-comment-from-chat`, `review-importance`, and `review-file-summary`); when **Settings > Features > One pager** is on, it also shows `review-one-pager` and `review-one-pager-chat`. Each prompt version has Agent, Model, and Effort settings, except `review-file-summary`, which runs as part of `review-importance`.
 
 The OMP model dropdown comes from `models --json` run by the selected OMP
 executable. Effort choices are limited to values advertised as supported for
@@ -237,7 +237,7 @@ Prompt presets and their version history live beside `config.json`:
 The prompt slots are `commit-system`, `mr-code`, `mr-plan`,
 `review-layers-code`, `review-layers-plan`, `review-chat`,
 `review-explain-comment`, `review-comment-from-chat`, `review-importance`,
-`review-one-pager`, and `review-one-pager-chat`. The one-pager slots appear in
+`review-file-summary`, `review-one-pager`, and `review-one-pager-chat`. The one-pager slots appear in
 **Settings > Prompts** only when **Settings > Features > One pager** is on.
 Each slot can have multiple presets. The active text is the highest-numbered
 version of the active preset. The shipped default seeds `default/001.md` on
@@ -247,7 +247,7 @@ intact. Metadata-bearing prompts and migrated legacy flat prompt files are
 preserved. `config.prompts` records the active preset per slot (a missing entry
 means `default`).
 
-The six standard review prompt slots are managed from **Settings > Prompts**;
+The seven standard review prompt slots are managed from **Settings > Prompts**;
 the one-pager prompt slots appear there only when **One pager** is on.
 General review defaults are in **General**. Saving a prompt creates a new
 version, **Roll back** copies an older version forward as a new latest version,
@@ -320,6 +320,7 @@ effort uses OMP `--thinking`, Claude `--effort`, or Codex `-c model_reasoning_ef
 | `review-chat` | Review UI chat | Chat-review behavior and response format. |
 | `review-explain-comment` | Review UI **Explain** on a review discussion | A 1–2 sentence non-technical manager TL;DR for a review comment. |
 | `review-comment-from-chat` | "Comment from chat" | One concise reviewer-voice comment distilled from chat. |
+| `review-file-summary` | Review importance run | The title and description above each file's diff. |
 | `review-one-pager` | One pager generation (Features > One pager) | Writes a reviewer-facing one-page Markdown summary of the MR. |
 | `review-one-pager-chat` | One pager chat (Features > One pager) | Answers questions about the summary; Claude and Codex can edit it in place, while OMP remains read-only. |
 
@@ -367,7 +368,7 @@ mole-tools commit --auto                    # non-interactive local commit, no p
 
 **Configuration.** Uses the `commit` model route from `config.json`. The active
 `commit-system` prompt preset supplies the system prompt; set it in the
-`prompts` map. Settings **Prompts** manages the six standard review prompt
+`prompts` map. Settings **Prompts** manages the seven standard review prompt
 slots and `review-one-pager` plus `review-one-pager-chat` only when **Settings >
 Features > One pager** is on; it does not change commit prompt configuration.
 
@@ -438,9 +439,10 @@ The **Settings** dialog has five tabs: **General**, **Prompts**, **Skills**,
 **Appearance**, and **Features**; it opens on **Prompts**. **General** contains
 **Default Agent**, **Default model**, **Default effort**, and **Show whitespace
 changes**. That toggle applies immediately to the current review, not review
-defaults. The **Prompts** tab manages the six standard review prompt slots
+defaults. The **Prompts** tab manages the seven standard review prompt slots
 (`review-layers-code`, `review-layers-plan`, `review-chat`,
-`review-explain-comment`, `review-comment-from-chat`, `review-importance`),
+`review-explain-comment`, `review-comment-from-chat`, `review-importance`,
+`review-file-summary`),
 plus `review-one-pager` and `review-one-pager-chat` only while **One pager**
 is on, and their preset versions, each with Agent, Model, and Effort dropdowns.
 OMP models come from the selected executable's `models --json` catalog; Claude
@@ -529,6 +531,12 @@ supported-provider edits, the rendered document reloads after a 500 ms debounce.
 Review importance scores changed spans from 1–5 with a concise reason and
 highlights their significance in the review. It is always available; its
 `review-importance` prompt is managed with the standard prompts.
+
+The same run writes a short title of the change in each file. It appears above
+the file's diff; select it to show a longer description. The open or closed
+choice applies to every file until the page reloads. Edit the instructions in
+**Settings > Prompts > File summaries**. A review scored before this feature
+shows no titles until the next scoring run.
 
 
 When scoring is ready, one shared importance review progress bar appears directly

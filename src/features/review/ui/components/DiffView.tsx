@@ -59,6 +59,7 @@ import {
 import { hunkWordChanges, type TextRange } from "../word-diff";
 import { CommentDraft, type CommentDraftProps } from "./CommentDraft";
 import { CommentMarkdown } from "./CommentMarkdown";
+import { FileSummary } from "./FileSummary";
 import {
 	contextLineId,
 	diffLineId,
@@ -149,6 +150,9 @@ interface DiffViewProps {
 	drafts?: readonly Draft[];
 	importance?: readonly ContestableImportanceSpan[];
 	onContestImportance?: ContestImportanceHandler;
+	summary?: { title?: string; description?: string };
+	summaryOpen?: boolean;
+	onSummaryOpenChange?: (open: boolean) => void;
 	onExplainDiscussion?: (discussionId: string) => void;
 	explainDisabled?: boolean;
 	onModeChange: (mode: DiffMode) => void;
@@ -1793,6 +1797,9 @@ export function DiffView({
 	drafts = [],
 	importance,
 	onContestImportance,
+	summary,
+	summaryOpen = false,
+	onSummaryOpenChange,
 	onExplainDiscussion,
 	explainDisabled,
 	onModeChange,
@@ -2260,6 +2267,14 @@ export function DiffView({
 					<span>Viewed</span>
 				</label>
 			</header>
+			{summary?.title ? (
+				<FileSummary
+					title={summary.title}
+					description={summary.description}
+					open={summaryOpen}
+					onOpenChange={onSummaryOpenChange}
+				/>
+			) : null}
 			{binary ? (
 				<p className="flex flex-col items-center gap-2 p-8 text-sm text-muted-foreground">
 					Binary file; {file.insertions} additions, {file.deletions} deletions.

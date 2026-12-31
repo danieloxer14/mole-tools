@@ -115,6 +115,7 @@ function generationOptions(agent: ReviewAgent) {
 		parsedDiff: [appDiff],
 		dir: tempDir,
 		promptText: "Score changed lines.",
+		summaryPromptText: "Describe each file.",
 		runId: "run-1",
 	};
 }
@@ -254,6 +255,44 @@ describe("review importance", () => {
 		expect(agent.turns[1]?.message).toContain(
 			"Previous output validation failed",
 		);
+	});
+
+	test("keeps the title and description of each file on one line", async () => {
+		const agent = new OutputAgent([
+			{
+				version: 1,
+				files: [
+					{
+						...validDoc.files[0],
+						title: "  Reject empty\nrequests ",
+						description: "Empty requests now fail.\n\nBefore, they passed.",
+					},
+				],
+			},
+		]);
+		const result = await generateImportance(generationOptions(agent));
+		expect(result.files[0]).toMatchObject({
+			title: "Reject empty requests",
+			description: "Empty requests now fail. Before, they passed.",
+		});
+	});
+
+	test("keeps the scores without a retry when a title or description is unusable", async () => {
+		for (const summary of [
+			{},
+			{ title: "   ", description: null },
+			{ title: 7, description: ["text"] },
+		]) {
+			const agent = new OutputAgent([
+				{ version: 1, files: [{ ...validDoc.files[0], ...summary }] },
+			]);
+			const result = await generateImportance(generationOptions(agent));
+			expect(result.status).toBe("ready");
+			expect(result.attempts).toBe(1);
+			expect(result.files[0]?.spans).toHaveLength(1);
+			expect(result.files[0]?.title).toBeUndefined();
+			expect(result.files[0]?.description).toBeUndefined();
+		}
 	});
 
 	test("persists validated snapshots atomically and treats invalid cached data as absent", async () => {

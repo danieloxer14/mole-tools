@@ -59,6 +59,9 @@ edits:
 - `review-chat.md`
 - `review-explain-comment.md`
 - `review-comment-from-chat.md`
+- `review-importance.md`
+- `review-file-summary.md` (text only; its agent, model, and effort come from
+  `review-importance`)
 
 Prompt versions may begin with YAML-style frontmatter. The frontmatter stores
 optional per-version agent/model/effort metadata and is removed before prompt
@@ -366,6 +369,29 @@ matches. With zero results, navigation does not scroll and the arrows remain
 disabled.
 The header also offers a `Viewed` checkbox for the selected file, mirroring the
 `Changed files` row checkbox and persisting through the same progress save.
+
+#### File summary
+
+Below the sticky file header and above the diff, the selected file shows a
+one-line title of its change. The title is a disclosure button, usable with the
+keyboard, that shows a description of one to three sentences. It starts closed;
+the open or closed choice then applies to every file until the page reloads. The
+row scrolls away with the diff and is the same in Inline, Side by side, and
+rendered Markdown. A title without a description is plain text.
+
+The importance run writes both texts, so there is no additional agent run. Its
+system prompt is the active `review-importance` text, then the active
+`review-file-summary` text, then the fixed output rules. The two prompts are
+separate so that a user's own importance prompt stays unchanged and still
+produces titles. `title` and `description` are optional fields of each file in
+the importance result. A missing or unusable value is dropped; it never fails
+the run or causes a retry, because the scores do not depend on it.
+
+Loading, failure, Retry, and new commits follow file importance: the row appears
+only when the result for the current revision is ready, and the scoring status
+and Retry stay in the changed-files header. A file with no title, including every
+file in a result saved before this feature, shows no row and no error. Files
+without a textual diff have no title.
 
 Existing GitLab discussions are read-only except for **Explain**, which opens a
 new chat titled after the discussion and asks the agent to explain it (§6).

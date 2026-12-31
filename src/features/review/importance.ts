@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { loadPrompt } from "../../adapters/prompts/loader";
 import { logger } from "../../core/logger";
 import type { ReviewAgent } from "../../ports/review-agent";
 import type { ParsedFileDiff } from "../../shared/diff-parse";
@@ -43,9 +42,18 @@ export const ImportanceSpanSchema = z
 		message: "endLine must be greater than or equal to startLine",
 		path: ["endLine"],
 	});
+/** Reader-facing text is optional: an unusable value is dropped, never a reason to reject the scores. */
+const FileSummaryTextSchema = z
+	.string()
+	.transform((text) => text.replace(/\s+/g, " ").trim())
+	.pipe(z.string().min(1))
+	.optional()
+	.catch(undefined);
 export const ImportanceFileSchema = z.object({
 	path: z.string().min(1),
 	spans: z.array(ImportanceSpanSchema),
+	title: FileSummaryTextSchema,
+	description: FileSummaryTextSchema,
 });
 
 function isImportanceRecord(value: unknown): value is Record<string, unknown> {
@@ -160,9 +168,8 @@ export interface ImportanceGenerationOptions {
 	state: ReviewState;
 	parsedDiff: ParsedFileDiff[];
 	dir: string;
-	promptText?: string;
-	promptPreset?: string;
-	promptSourceDir?: string;
+	promptText: string;
+	summaryPromptText: string;
 	config?: { review?: { layerTimeoutSeconds?: number } };
 	runId?: string;
 	signal?: AbortSignal;
@@ -182,11 +189,12 @@ export interface ImportanceGenerationResult {
 const IMPORTANCE_OUTPUT_RULES = [
 	"- Read the input file named in the message. Each changed line is shown as `<old line> <new line> <+|-| > <text>`.",
 	"- Write exactly one JSON object to the output file named in the message; do not return Markdown, prose, a bare array, or an alternate wrapper.",
-	'- The object must have `version: 1` and a `files` array: `{"version":1,"files":[{"path":"<path exactly as listed>","spans":[{"side":"new","startLine":1,"endLine":3,"score":4,"reason":"This changes request authorization behavior."}]}]}`.',
+	'- The object must have `version: 1` and a `files` array: `{"version":1,"files":[{"path":"<path exactly as listed>","spans":[{"side":"new","startLine":1,"endLine":3,"score":4,"reason":"This changes request authorization behavior."}],"title":"Reject requests without a valid token","description":"Requests with a missing or expired token now get a 401 response. Before, they continued as a guest."}]}`.',
 	"- Every file must include its exact `path` and a `spans` array. Every span must include `side` (`new` or `old`), positive integer `startLine` and `endLine`, integer `score` (1–5), and `reason`.",
 	'- Use `side: "new"` with new line numbers for added and context lines; use `side: "old"` with old line numbers for deleted lines.',
 	"- Every span's `reason` must be exactly one concise sentence explaining its score and hunk, with no line breaks and at most 144 characters. Never omit or invent this field.",
-	"- Do not omit `version`, `files`, `path`, `spans`, `side`, `startLine`, `endLine`, `score`, or `reason`, and do not rename these fields.",
+	"- After its `spans`, every file must include a `title` and a `description` that follow the file summary instructions. Both are plain text with no Markdown and no line breaks. They never change a score or replace a `reason`.",
+	"- Do not omit `version`, `files`, `path`, `spans`, `side`, `startLine`, `endLine`, `score`, `reason`, `title`, or `description`, and do not rename these fields.",
 	"- Skip files marked `(no textual diff — do not score).",
 	"- The worktree is read-only; inspect it only with read-only tools. Write only the output file.",
 	"- Reply with only the output file path.",
@@ -234,15 +242,18 @@ export function renderImportanceInput(input: {
 	].join("\n");
 }
 
-export function buildImportanceSystemPrompt(promptText: string): string {
-	return `${promptText.trim()}\n\n${IMPORTANCE_OUTPUT_RULES}`;
+export function buildImportanceSystemPrompt(
+	promptText: string,
+	summaryPromptText: string,
+): string {
+	return `${promptText.trim()}\n\n## File summaries\n\n${summaryPromptText.trim()}\n\n## Output\n\n${IMPORTANCE_OUTPUT_RULES}`;
 }
 
 export function buildImportanceMessage(
 	inputPath: string,
 	outputPath: string,
 ): string {
-	return `Input file: ${inputPath}\nOutput file: ${outputPath}\n\nRead the input file, score every changed line span, then write the JSON to the output file.`;
+	return `Input file: ${inputPath}\nOutput file: ${outputPath}\n\nRead the input file, score every changed line span, write a title and a description for every file, then write the JSON to the output file.`;
 }
 
 function errorMessage(error: unknown): string {
@@ -363,16 +374,13 @@ export async function generateImportance(
 			);
 		}
 
-		const promptText =
-			options.promptText ??
-			(await loadPrompt("review-importance", {
-				preset: options.promptPreset,
-				dir: options.promptSourceDir,
-			}));
 		const systemPromptPath = join(runDir, "system.md");
 		const inputPath = join(runDir, "input.md");
 		const outputPath = join(runDir, "output.json");
-		systemPrompt = buildImportanceSystemPrompt(promptText);
+		systemPrompt = buildImportanceSystemPrompt(
+			options.promptText,
+			options.summaryPromptText,
+		);
 		input = renderImportanceInput({
 			title: options.state.mr.title,
 			mergeBaseSha: options.state.revision.mergeBaseSha,
@@ -411,7 +419,7 @@ export async function generateImportance(
 		}
 
 		if (!attempt.ok && attempt.kind === "output") {
-			const retryMessage = `${firstMessage}\n\nPrevious output validation failed. Write a complete replacement JSON file following the required schema exactly: include version 1, a files array, and side, startLine, endLine, score, and reason on every span. Do not return prose or rename fields. Fix every listed validation error:\n${attempt.error}`;
+			const retryMessage = `${firstMessage}\n\nPrevious output validation failed. Write a complete replacement JSON file following the required schema exactly: include version 1, a files array, side, startLine, endLine, score, and reason on every span, and title and description on every file. Do not return prose or rename fields. Fix every listed validation error:\n${attempt.error}`;
 			attempts++;
 			messages.push(retryMessage);
 			attempt = await runAgentFileAttempt({
@@ -452,7 +460,7 @@ export async function generateImportance(
 			if (coordinates === null) return [];
 			return [
 				{
-					path: file.path,
+					...file,
 					spans: clipImportanceSpans(file.spans, coordinates),
 				},
 			];

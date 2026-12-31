@@ -3377,6 +3377,46 @@ test("renders importance scores in diff gutters", () => {
 	);
 });
 
+test("shows the file title above the diff and its description on request", () => {
+	const summary = {
+		title: "Keep the draft when sending fails",
+		description: "A failed send now leaves the text in the box.",
+	};
+	for (const mode of ["inline", "side-by-side"] as const) {
+		const changes: boolean[] = [];
+		const { container, root } = mountDiff({
+			mode,
+			summary,
+			onSummaryOpenChange: (open) => changes.push(open),
+		});
+		try {
+			const trigger = container.querySelector<HTMLButtonElement>(
+				"[data-file-summary] button",
+			);
+			expect(trigger?.textContent).toBe(summary.title);
+			expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+			expect(container.textContent).not.toContain(summary.description);
+			act(() => trigger?.click());
+			expect(changes).toEqual([true]);
+		} finally {
+			act(() => root.unmount());
+			container.remove();
+		}
+		const open = parseMarkup(renderDiff({ mode, summary, summaryOpen: true }));
+		expect(open.textContent).toContain(summary.description);
+	}
+});
+
+test("shows no file summary without a title, and no toggle without a description", () => {
+	for (const summary of [undefined, {}, { description: "Only a description." }])
+		expect(renderDiff({ summary })).not.toContain("data-file-summary");
+	const titleOnly = parseMarkup(
+		renderDiff({ summary: { title: "Add a timeout" } }),
+	).querySelector("[data-file-summary]");
+	expect(titleOnly?.textContent).toBe("Add a timeout");
+	expect(titleOnly?.querySelector("button")).toBeNull();
+});
+
 test("opens contest action from importance gutter and passes scored span", async () => {
 	const scoredFile: ParsedFileDiff = {
 		...file,

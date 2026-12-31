@@ -10,6 +10,7 @@ export const PROMPT_NAMES = [
 	"review-explain-comment",
 	"review-comment-from-chat",
 	"review-importance",
+	"review-file-summary",
 	"review-one-pager",
 	"review-one-pager-chat",
 ] as const;
@@ -135,6 +136,20 @@ Also in a test file try to consider each test individually, putting a reason/exp
 Do not force a distribution: several files may contain important parts.
 Give different parts of the same file or hunk different scores when they differ in importance, for example an import line versus new logic.
 For every scored span, provide exactly one concise sentence explaining its score and the hunk, no more than 144 characters and with no line breaks.`,
+	"review-file-summary": `Write a title and a description of the change in each file. The reviewer reads them above the diff of that file, before the code.
+
+Title:
+- One short phrase that starts with a verb and says what changed, for example "Add an Undo action to the message". At most 70 characters, with no full stop.
+- Say what is now different for the user or the caller, not which code was edited. "Keep the draft when sending fails" is better than "Update the send handler".
+- Do not repeat the file name or path; the reviewer already sees them.
+
+Description:
+- One to three short sentences. Give each sentence one idea and at most about 20 words.
+- Write for a reviewer who has not seen the code. Start with the result: what happens now, and what happened before if that changed. Then say how it works, or which other file here uses it, only if that helps.
+- Use plain words, for example: "A failed send now leaves the text in the box. Before, the box was cleared and the user had to type it again."
+- Do not repeat the title or list every edit. State only what the change set shows; do not guess at reasons, praise the change, or say how important it is.
+
+For a test file, say which behaviour the tests now check. For a file with only small mechanical edits, say so in one sentence.`,
 	"review-one-pager": `Write a one-page Markdown summary that helps a reviewer understand this merge request as quickly as possible. Assume that the reader has no understanding of the changes, the context, or the decisions.
 
 Skip all preambles and keep prose brief. Use the repository's own domain language when present.
