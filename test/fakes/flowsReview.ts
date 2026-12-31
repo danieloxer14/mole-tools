@@ -129,6 +129,8 @@ export async function setupFlows({
 			expandedDiff: DIFF,
 			config: { diff: { ignore: ["*.lock"] } },
 			createReviewAgent: () => agent ?? fake,
+			// The folder of this review is not a repo, so there is no code to read.
+			analyseCode: async () => ({ status: "none", reason: "failed" }),
 			...options,
 		});
 		return async (path: string, body?: unknown) =>

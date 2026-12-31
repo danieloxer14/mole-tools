@@ -92,6 +92,7 @@ import {
 	runCommentFromChat,
 } from "./comment-from-chat";
 import { buildExplainMessage, explainChatTitle } from "./explain";
+import { analyseCode } from "./flows/code/process";
 import { createFlowsRoute, type FlowsRouteOptions } from "./flows/route";
 import {
 	generateImportance,
@@ -2150,9 +2151,7 @@ export function createReviewRoutes(
 					: layerAgent,
 			};
 		},
-		analyse:
-			options.analyseCode ??
-			(async () => ({ status: "none", reason: "failed" })),
+		analyse: options.analyseCode ?? analyseCode,
 		timeoutSeconds: agentAttemptTimeoutSeconds(options.config),
 	});
 	options.shutdown?.addEventListener("abort", () => flows.stop());

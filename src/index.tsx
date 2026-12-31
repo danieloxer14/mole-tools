@@ -11,10 +11,18 @@ import {
 	formatGeneralHelp,
 	formatUnknownCommand,
 } from "./features/help/format";
+import { CODE_COMMAND } from "./features/review/flows/code/process";
 import { APP_VERSION } from "./shared/app-version";
 
 export { applyZodOptions } from "./cli/options";
 
+// The second process of the Flows code analysis. It reads no config, starts no Ink, and
+// loads the compiler here, so that no other command loads it.
+if (process.argv[2] === CODE_COMMAND) {
+	const { runCodeAnalysis } = await import("./features/review/flows/code/main");
+	await runCodeAnalysis();
+	process.exit(0);
+}
 const cli = cac("mole-tools");
 cli.version(APP_VERSION);
 
