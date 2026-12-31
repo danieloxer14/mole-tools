@@ -6,6 +6,7 @@ import type { Draft } from "../../state";
 import type { DiffComments, DiffMode } from "../diff/types";
 import type { ContestableImportanceSpan } from "../importance";
 import type { UseImportanceResult } from "../use-importance";
+import type { GraphView } from "./graph-view";
 import type { FlowsModel, FlowsStatus, StepView } from "./model";
 import type { PlaceAction, PlaceContent, PlaceState } from "./place";
 
@@ -44,6 +45,9 @@ export interface FlowsContextValue {
 	placeContent: PlaceContent;
 	move: (action: PlaceAction) => void;
 	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
+	graphView: GraphView;
+	/** The graph is in the place of the code. */
+	showsGraph: boolean;
 	/** The element that scrolls the open step. */
 	pane: RefObject<HTMLElement | null>;
 	/** The last place of the pointer in the window. */

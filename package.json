@@ -27,6 +27,7 @@
 		"cac": "^7.0.0",
 		"class-variance-authority": "^0.7.1",
 		"cn": "0.3.0",
+		"dagre-d3-es": "7.0.14",
 		"dompurify": "^3.4.13",
 		"ink": "7.1.0",
 		"ink-text-input": "6.0.0",

@@ -4,6 +4,7 @@ import {
 	ArrowRight,
 	ChevronRight,
 	CornerUpLeft,
+	Network,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { useFlowsContext } from "./context";
@@ -13,9 +14,14 @@ import { isSideTrip, nextTarget, previousTarget } from "./place";
 /** The last places to show. The rest is one press of Back away. */
 const TRAIL_LENGTH = 2;
 
+/** A button that is off, and whose tooltip says why. */
+const OFF = "aria-disabled:opacity-50";
+
 /** Where the user is, how they got there, and how to go on. */
 export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
-	const { model, status, place, placeContent, move } = useFlowsContext();
+	const { model, status, place, placeContent, move, graphView, showsGraph } =
+		useFlowsContext();
+	const isInFlow = place.now.at.tab === "flow";
 	const stepOf = (id: string | undefined) => model.byId.get(id ?? "");
 	const step = stepOf(place.now.stepId);
 	if (!step) return null;
@@ -44,6 +50,31 @@ export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
 				>
 					<CornerUpLeft aria-hidden />
 					Back
+				</Button>
+			</WithHint>
+			<WithHint
+				hint={
+					!isInFlow
+						? "This list is not a flow, so it has no graph"
+						: showsGraph
+							? "Show the code"
+							: "Show the graph of this flow"
+				}
+				shortcut="G"
+			>
+				<Button
+					type="button"
+					variant={showsGraph ? "default" : "outline"}
+					size="icon-xs"
+					aria-label="Graph"
+					aria-pressed={showsGraph}
+					aria-keyshortcuts="G"
+					className={OFF}
+					disabled={!isInFlow}
+					focusableWhenDisabled
+					onClick={() => graphView.setWanted(!showsGraph)}
+				>
+					<Network aria-hidden className="-rotate-90" />
 				</Button>
 			</WithHint>
 			<nav aria-label="Where you are" className="min-w-0 flex-1">
@@ -117,12 +148,21 @@ export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
 					<ArrowRight aria-hidden />
 				</Button>
 			</WithHint>
-			<WithHint hint="Mark this step as viewed, and go on" shortcut="N">
+			<WithHint
+				hint={
+					showsGraph
+						? "Open the code of this step first. The graph does not show it."
+						: "Mark this step as viewed, and go on"
+				}
+				shortcut="N"
+			>
 				<Button
 					type="button"
 					size="xs"
 					aria-keyshortcuts="N"
-					disabled={!next && status.get(step.id)?.viewed}
+					className={OFF}
+					disabled={showsGraph || (!next && status.get(step.id)?.viewed)}
+					focusableWhenDisabled
 					onClick={onViewedNext}
 				>
 					Viewed, next

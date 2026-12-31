@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import {
 	useCallback,
 	useEffect,
@@ -12,7 +13,9 @@ import { stepFiles } from "../../flows/step-lines";
 import { Button } from "../components/ui/button";
 import { publishToPage } from "../diff/DiffHeader";
 import { FlowsContext, type FlowsHost } from "./context";
+import { FlowGraph } from "./FlowGraph";
 import { FlowTabs } from "./FlowTabs";
+import { useGraphView } from "./graph-view";
 import { LinkList } from "./LinkList";
 import { buildModel, buildStatus, countOutside, type StepView } from "./model";
 import { PlaceBar } from "./PlaceBar";
@@ -102,12 +105,18 @@ export function FlowsPage({
 		};
 	}, [diff]);
 	const visit = place?.visit;
+	const graphView = useGraphView();
+	const at = place?.now.at;
+	const flow =
+		at?.tab === "flow" && model.flows.find(({ id }) => id === at.flowId);
+	const graphFlow = graphView.isWanted && flow;
+	const showsGraph = Boolean(graphFlow);
 	// A new one for each visit, so nothing that was open stays open.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: The arrival belongs to the visit.
 	const pointing = useMemo(() => {
 		const from = place?.arrival.from;
 		return createPointing(from ? { kind: "card", stepId: from } : null);
-	}, [visit]);
+	}, [visit, showsGraph]);
 	useEffect(() => () => pointing.end(), [pointing]);
 
 	const latest = useRef({ place, placeContent });
@@ -150,15 +159,21 @@ export function FlowsPage({
 		j: () => move({ type: "next" }),
 		k: () => move({ type: "previous" }),
 		b: () => move({ type: "back" }),
-		n: viewedNext,
-		v: () => setViewed([stepId], !isViewed),
-		x: () => {
-			const toggle = pane.current?.querySelector<HTMLElement>(
-				"[data-tests-toggle]",
-			);
-			toggle?.focus({ preventScroll: true });
-			toggle?.click();
+		g: () => {
+			if (flow) graphView.setWanted(!showsGraph);
 		},
+		// These are about the code, which the graph hides.
+		...(!showsGraph && {
+			n: viewedNext,
+			v: () => setViewed([stepId], !isViewed),
+			x: () => {
+				const toggle = pane.current?.querySelector<HTMLElement>(
+					"[data-tests-toggle]",
+				);
+				toggle?.focus({ preventScroll: true });
+				toggle?.click();
+			},
+		}),
 	});
 
 	const step = model.byId.get(stepId);
@@ -175,6 +190,8 @@ export function FlowsPage({
 				placeContent,
 				move,
 				setViewed,
+				graphView,
+				showsGraph,
 				pane,
 				pointer,
 				codeOf,
@@ -187,12 +204,27 @@ export function FlowsPage({
 					<FlowTabs leftOutFlows={content.leftOutFlows} />
 					<PlaceBar onViewedNext={viewedNext} />
 				</div>
-				<PointingContext.Provider value={pointing}>
-					<StepPage step={step} />
-					{/* Its own list for each visit, so none is still closing. */}
-					<LinkList key={visit} />
-					<Preview step={step} />
-				</PointingContext.Provider>
+				<div className="relative flex min-h-0 flex-1 flex-col">
+					<PointingContext.Provider value={pointing}>
+						{/* The step stays, with its scroll position and an open comment. */}
+						<div
+							inert={showsGraph}
+							className={cn(
+								"flex min-h-0 flex-1 flex-col",
+								showsGraph && "invisible",
+							)}
+						>
+							<StepPage step={step} />
+						</div>
+						{/* Its own list for each visit, so none is still closing. */}
+						<LinkList key={`${visit} ${showsGraph}`} />
+						<Preview step={step} />
+					</PointingContext.Provider>
+					{graphFlow ? (
+						// A new flow starts at its own open step.
+						<FlowGraph key={graphFlow.id} flow={graphFlow} />
+					) : null}
+				</div>
 				{outside > 0 ? (
 					<p className="shrink-0 border-t px-3 py-1 text-xs text-muted-foreground">
 						{outside === 1
