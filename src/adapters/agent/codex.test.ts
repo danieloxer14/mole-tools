@@ -128,6 +128,8 @@ describe("CodexAgentAdapter", () => {
 						"-c",
 						`projects={"${baseTurn.cwd}"={trust_level="untrusted"}}`,
 						"-c",
+						'approval_policy="never"',
+						"-c",
 						'developer_instructions="System prompt"',
 						"--",
 						baseTurn.message,
@@ -158,6 +160,8 @@ describe("CodexAgentAdapter", () => {
 				"workspace-write",
 				"-c",
 				`projects={"${baseTurn.cwd}"={trust_level="untrusted"}}`,
+				"-c",
+				'approval_policy="never"',
 				"-m",
 				"gpt-5.2",
 				"-c",
@@ -167,6 +171,32 @@ describe("CodexAgentAdapter", () => {
 				"--",
 				baseTurn.message,
 			]);
+		});
+	});
+
+	test("sets an approval policy that needs no answer on every kind of turn", async () => {
+		await withScopedDirectories(async ({ writeDir }) => {
+			await withPrompt("System prompt", async (systemPromptFile) => {
+				const turns: Partial<AgentTurn>[] = [
+					{},
+					{ sessionId: "s-1" },
+					{ writeDir },
+					{ writeDir, writeScope: "directory" },
+				];
+				for (const overrides of turns) {
+					const calls: Call[] = [];
+					const adapter = new CodexAgentAdapter(replay([], calls));
+					await collect(adapter.run(makeTurn(systemPromptFile, overrides)));
+
+					const args = calls[0]?.args ?? [];
+					const options = args.slice(
+						0,
+						args.indexOf(overrides.sessionId ? "resume" : "--"),
+					);
+					const config = options.filter((_, i) => options[i - 1] === "-c");
+					expect(config).toContain('approval_policy="never"');
+				}
+			});
 		});
 	});
 
@@ -208,6 +238,8 @@ describe("CodexAgentAdapter", () => {
 							'permissions.one_pager_write.extends=":read-only"',
 							"-c",
 							filesystemPermission,
+							"-c",
+							'approval_policy="never"',
 							"-c",
 							'developer_instructions="System prompt"',
 							"--",
