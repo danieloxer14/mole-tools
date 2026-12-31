@@ -18,7 +18,10 @@ export interface FlowsHost {
 		drafts: readonly Draft[];
 		discussions: readonly HostDiscussion[];
 	};
-	importance: Pick<UseImportanceResult, "status" | "files">;
+	importance: Pick<
+		UseImportanceResult,
+		"status" | "files" | "canRetry" | "retry"
+	>;
 	largeFileLineThreshold: number;
 	/** The layout of every diff. The Code view has the same one. */
 	diffMode: DiffMode;

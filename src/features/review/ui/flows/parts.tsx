@@ -98,6 +98,15 @@ export function CommentCount({ status }: { status: StepStatus }) {
 	);
 }
 
+/** A page with only a message. */
+export function Centered({ children }: { children: ReactNode }) {
+	return (
+		<div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center text-sm">
+			{children}
+		</div>
+	);
+}
+
 export function ViewedMark() {
 	return <Check role="img" aria-label="Viewed" className="size-3.5 shrink-0" />;
 }

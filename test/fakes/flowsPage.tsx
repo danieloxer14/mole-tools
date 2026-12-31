@@ -7,7 +7,10 @@ import type {
 	StepLink,
 	StepLinkKind,
 } from "../../src/features/review/flows/schema";
-import type { ImportanceSpan } from "../../src/features/review/importance";
+import type {
+	ImportanceFile,
+	ImportanceSpan,
+} from "../../src/features/review/importance";
 import type { FlowsHost } from "../../src/features/review/ui/flows/context";
 import { FlowsPage } from "../../src/features/review/ui/flows/FlowsPage";
 import { parseFileDiff } from "../../src/shared/diff-parse";
@@ -156,6 +159,16 @@ export const score = (
 	],
 });
 
+/** Scores that are ready. */
+export const scored = (
+	...files: ImportanceFile[]
+): FlowsHost["importance"] => ({
+	status: "ready",
+	files,
+	canRetry: false,
+	retry: () => {},
+});
+
 /** The real page, with an invented result. */
 export function openFlowsPage(
 	change: Partial<FlowsContent> = {},
@@ -186,6 +199,7 @@ export function openFlowsPage(
 				buildId="b1"
 				content={{ ...content, viewed }}
 				diff={DIFF}
+				isBuilding={false}
 				outOfDate={false}
 				setViewed={(ids, isViewed) => {
 					seen.viewed.push([ids, isViewed]);
@@ -200,10 +214,7 @@ export function openFlowsPage(
 				host={{
 					token: "t",
 					comments: { drafts: [], discussions: [] },
-					importance: {
-						status: "ready",
-						files: [],
-					},
+					importance: scored(),
 					largeFileLineThreshold: 800,
 					diffMode: "inline",
 					onDiffModeChange: () => {},

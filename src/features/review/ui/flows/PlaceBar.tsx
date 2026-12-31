@@ -22,6 +22,7 @@ export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
 	const { model, status, place, placeContent, move, graphView, showsGraph } =
 		useFlowsContext();
 	const isInFlow = place.now.at.tab === "flow";
+	const stop = isInFlow ? " stop" : "";
 	const stepOf = (id: string | undefined) => model.byId.get(id ?? "");
 	const step = stepOf(place.now.stepId);
 	if (!step) return null;
@@ -127,7 +128,7 @@ export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
 					onClick={() => move({ type: "previous" })}
 				>
 					<ArrowLeft aria-hidden />
-					{isAway ? "Return to" : "Previous stop"} {previousStep?.label}
+					{isAway ? "Return to" : `Previous${stop}`} {previousStep?.label}
 				</Button>
 			</WithHint>
 			<WithHint
@@ -143,8 +144,10 @@ export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
 					onClick={() => move({ type: "next" })}
 				>
 					{next?.opensTab
-						? "Next flow"
-						: `${isAway ? "Go on with" : "Next stop"} ${nextStep?.label ?? ""}`}
+						? next.at.tab === "flow"
+							? "Next flow"
+							: "Other changes"
+						: `${isAway ? "Go on with" : `Next${stop}`} ${nextStep?.label ?? ""}`}
 					<ArrowRight aria-hidden />
 				</Button>
 			</WithHint>

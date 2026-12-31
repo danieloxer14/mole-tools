@@ -5,6 +5,7 @@ import {
 	codeLink,
 	openFlowsPage,
 	score,
+	scored,
 	span,
 } from "../../../../../test/fakes/flowsPage";
 import type { FlowsHost } from "./context";
@@ -106,7 +107,9 @@ test("the folds stay after a look at the code", () => {
 });
 
 test("a node says its links, mark and importance to a screen reader", () => {
-	open({ importance: { status: "ready", files: [score("store.ts", 5)] } });
+	open({
+		importance: scored(score("store.ts", 5)),
+	});
 	page.key("j");
 	page.key("v");
 	page.key("g");

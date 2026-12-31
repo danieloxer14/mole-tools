@@ -10,7 +10,7 @@ import { Button } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import type { FlowsHost } from "./context";
 import { FlowsPage } from "./FlowsPage";
-import { LeftOutFlows } from "./FlowTabs";
+import { Centered } from "./parts";
 import type { UseFlowsResult } from "./use-flows";
 
 /** The third view: a page to make flows, or the flows. */
@@ -53,7 +53,11 @@ function Body({
 }) {
 	const progress = build?.status === "running" ? build.progress : null;
 	const failure = build?.status === "failed" ? build.failure : null;
-	if (shown && shown.content.flows.length > 0 && diff)
+	const hasFlows = (shown?.content.flows.length ?? 0) > 0;
+	// The saved flows are complete, also when a new build runs.
+	const isBuilding =
+		build?.status === "running" && build.buildId === shown?.buildId;
+	if (shown && diff && (hasFlows || !isBuilding))
 		return (
 			<>
 				{progress ? (
@@ -86,12 +90,17 @@ function Body({
 					</Row>
 				) : null}
 				{progress ? null : (
-					<Notes notes={shown.content.notes} hasFlows onRetry={create} />
+					<Notes
+						notes={shown.content.notes}
+						hasFlows={hasFlows}
+						onRetry={create}
+					/>
 				)}
 				<FlowsPage
 					key={shown.buildId}
 					{...shown}
 					diff={diff}
+					isBuilding={isBuilding}
 					outOfDate={outOfDate}
 					setViewed={setViewed}
 					host={host}
@@ -116,22 +125,6 @@ function Body({
 				<Button type="button" onClick={create}>
 					Retry
 				</Button>
-			</Centered>
-		);
-	if (shown)
-		return (
-			<Centered>
-				<p>This PR has no flows. Read its changes in the Code tab.</p>
-				{shown.content.leftOutFlows.length > 0 ? (
-					<div className="text-xs text-muted-foreground">
-						<p>These flows were left out:</p>
-						<LeftOutFlows flows={shown.content.leftOutFlows} />
-					</div>
-				) : null}
-				<Button type="button" onClick={() => host.onOpenCode()}>
-					Open Code
-				</Button>
-				<Notes notes={shown.content.notes} onRetry={create} />
 			</Centered>
 		);
 	return (
@@ -212,11 +205,11 @@ const NO_ANALYSIS: Record<
 /** What the build could not do. */
 function Notes({
 	notes: { noAnalysis, failedCalls },
-	hasFlows = false,
+	hasFlows,
 	onRetry,
 }: {
 	notes: FlowsContent["notes"];
-	hasFlows?: boolean;
+	hasFlows: boolean;
 	onRetry: () => void;
 }) {
 	const failed = Object.values(failedCalls).reduce(
@@ -268,14 +261,6 @@ function StopButton({ onStop }: { onStop: () => void }) {
 function Row({ children }: { children: ReactNode }) {
 	return (
 		<div className="flex shrink-0 items-center gap-3 border-b px-3 py-1 text-xs last:border-b-0">
-			{children}
-		</div>
-	);
-}
-
-function Centered({ children }: { children: ReactNode }) {
-	return (
-		<div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center text-sm">
 			{children}
 		</div>
 	);

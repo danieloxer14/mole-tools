@@ -1,49 +1,47 @@
 import { cn } from "cn";
-import {
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { FlowsContent } from "../../flows/schema";
 import { stepFiles } from "../../flows/step-lines";
+import type { ImportanceStatus } from "../../importance";
 import { Button } from "../components/ui/button";
 import { publishToPage } from "../diff/DiffHeader";
 import { FlowsContext, type FlowsHost } from "./context";
 import { FlowGraph } from "./FlowGraph";
-import { FlowTabs } from "./FlowTabs";
+import { FlowTabs, type ScoreState } from "./FlowTabs";
 import { useGraphView } from "./graph-view";
 import { LinkList } from "./LinkList";
 import { buildModel, buildStatus, countOutside, type StepView } from "./model";
+import { NoFlows } from "./NoFlows";
 import { PlaceBar } from "./PlaceBar";
 import { Preview } from "./Preview";
-import {
-	movePlace,
-	type PlaceAction,
-	type PlaceContent,
-	readPlace,
-	savePlace,
-	startPlace,
-} from "./place";
 import { createPointing, PointingContext } from "./pointing";
 import { StepPage } from "./StepPage";
+import { usePlace } from "./use-place";
+
+const SCORE_STATES: Record<ImportanceStatus, ScoreState> = {
+	pending: "waiting",
+	running: "waiting",
+	failed: "failed",
+	ready: "ready",
+};
 
 /** The flows of one build: the tabs, and the open step. */
 export function FlowsPage({
 	buildId,
 	content,
 	diff,
+	isBuilding,
 	outOfDate,
 	setViewed,
 	host,
 }: {
 	buildId: string;
-	/** With at least one flow. It grows during a build. */
+	/** It grows during a build. */
 	content: FlowsContent;
 	diff: readonly ParsedFileDiff[];
+	/** More flows can come. */
+	isBuilding: boolean;
 	outOfDate: boolean;
 	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
 	host: FlowsHost;
@@ -54,10 +52,10 @@ export function FlowsPage({
 		() => buildModel({ steps, links, flows, outsideUses, implementations }),
 		[steps, links, flows, outsideUses, implementations],
 	);
-	const scores =
-		host.importance.status === "ready" && !outOfDate
-			? host.importance.files
-			: null;
+	const scoreState = outOfDate
+		? "none"
+		: SCORE_STATES[host.importance.status ?? "pending"];
+	const scores = scoreState === "ready" ? host.importance.files : null;
 	const status = useMemo(
 		() =>
 			buildStatus(model, {
@@ -73,16 +71,14 @@ export function FlowsPage({
 		() => (outOfDate ? 0 : countOutside(discussions, model, diff)),
 		[outOfDate, discussions, model, diff],
 	);
-	const placeContent: PlaceContent = useMemo(
-		() => ({ flows: model.flows, byId: model.byId, important: [] }),
-		[model],
-	);
-	const [place, setPlace] = useState(
-		() =>
-			readPlace(sessionStorage, buildId, placeContent) ??
-			startPlace(placeContent),
-	);
 	const pane = useRef<HTMLElement>(null);
+	const { place, placeContent, important, move } = usePlace({
+		buildId,
+		model,
+		status,
+		isBuilding,
+		pane,
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: A new diff has new files.
 	const sources = useMemo(() => new Map<string, Promise<string>>(), [diff]);
 
@@ -119,36 +115,6 @@ export function FlowsPage({
 	}, [visit, showsGraph]);
 	useEffect(() => () => pointing.end(), [pointing]);
 
-	const latest = useRef({ place, placeContent });
-	latest.current = { place, placeContent };
-	const move = useCallback((action: PlaceAction) => {
-		const { place, placeContent } = latest.current;
-		if (!place) return;
-		const scroll = pane.current?.scrollTop ?? 0;
-		const left = movePlace(place, { type: "scrolled", scroll }, placeContent);
-		const next = movePlace(left, action, placeContent);
-		// Two moves can come before the next render.
-		latest.current.place = next;
-		setPlace(next);
-	}, []);
-	// A layout effect, because the pane is gone when other effects end.
-	useLayoutEffect(() => {
-		const save = () => {
-			const { place } = latest.current;
-			if (!place) return;
-			const scroll = pane.current?.scrollTop ?? place.now.scroll;
-			savePlace(sessionStorage, buildId, {
-				...place,
-				now: { ...place.now, scroll },
-			});
-		};
-		window.addEventListener("pagehide", save);
-		return () => {
-			window.removeEventListener("pagehide", save);
-			save();
-		};
-	}, [buildId]);
-
 	const stepId = place?.now.stepId ?? "";
 	const isViewed = status.get(stepId)?.viewed ?? false;
 	const viewedNext = () => {
@@ -177,7 +143,14 @@ export function FlowsPage({
 	});
 
 	const step = model.byId.get(stepId);
-	if (!place || !step) return null;
+	if (!place || !step)
+		return (
+			<NoFlows
+				leftOutFlows={content.leftOutFlows}
+				scores={scoreState}
+				host={host}
+			/>
+		);
 	return (
 		<FlowsContext.Provider
 			value={{
@@ -201,7 +174,12 @@ export function FlowsPage({
 			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
 				{/* The floating agent panel starts below these rows. */}
 				<div ref={publishToPage} className="shrink-0">
-					<FlowTabs leftOutFlows={content.leftOutFlows} />
+					<FlowTabs
+						leftOutFlows={content.leftOutFlows}
+						important={important}
+						scores={scoreState}
+						isBuilding={isBuilding}
+					/>
 					<PlaceBar onViewedNext={viewedNext} />
 				</div>
 				<div className="relative flex min-h-0 flex-1 flex-col">

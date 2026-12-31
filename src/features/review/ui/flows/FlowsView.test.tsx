@@ -87,7 +87,12 @@ async function open(
 						onLineSelection: () => {},
 						onCommentSelection: (selection) => seen.comments.push(selection),
 					},
-					importance: { status: "running", files: [] },
+					importance: {
+						status: "running",
+						files: [],
+						canRetry: false,
+						retry: () => {},
+					},
 					largeFileLineThreshold: 800,
 					diffMode: "inline",
 					onDiffModeChange: () => {},

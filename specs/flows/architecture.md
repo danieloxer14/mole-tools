@@ -123,12 +123,15 @@ src/features/review/ui/flows/       the view
   model.ts            what the screen shows, from the data
   important-list.ts   the last tab
   place.ts            the open step and the history
+  use-place.ts        the place, together with the last tab
+  use-hidden-tabs.ts  which flow tabs do not fit
+  graph-view.ts       if the user wants the graph, and its open folds
   pointing.ts         what the pointer or the keyboard is on
   preview-spot.ts     where a preview goes
   flow-graph.ts  graph-layout.ts  reading-order.ts  member-code.ts  link-lines.ts
   FlowsView.tsx  FlowsPage.tsx  FlowTabs.tsx  PlaceBar.tsx  StepPage.tsx
   StepDiff.tsx  LinkedSteps.tsx  LinkedLine.tsx  LinkList.tsx  Preview.tsx
-  FlowGraph.tsx  MemberCode.tsx  CodeLines.tsx  parts.tsx
+  FlowGraph.tsx  StepTests.tsx  MemberCode.tsx  CodeLines.tsx  NoFlows.tsx  parts.tsx
   step-code.ts        the lines that a card shows
   side-columns.ts     the widths of the two sides
   use-arrival.ts      scrolls to the link, the test or the old place, one time for each visit
@@ -415,14 +418,26 @@ still there in the next flow (G6). A press on a node opens the step and sets it 
 **The last tab** (`important-list.ts`) is a pure function:
 
 ```ts
-function importantList(model, scores, openStepId): 
-  | { state: "waiting" | "failed" }
-  | { state: "ready"; first: StepView[]; reachable: StepView[] }
+function importantList(model, status, keptId): {
+  first: string[];       // nothing in a flow leads to them
+  reachable: string[];   // a card or a test leads to them
+  others: number;        // code steps that are only in Code
+}
 ```
 
-It walks from all stops over the cards and tests to find what is reachable. A step that is open
-in this tab stays in the result. The tab shows when the state is not `ready`, or when the list
-has a step. Before all flows are ready, the function is not called.
+It walks from all stops over the cards, the linked lines and the tests to find what is
+reachable. `keptId` is the step where the last tab stands: it stays in the result. The result
+says nothing about scores that wait or failed. With no scores it is only empty, and the row of
+tabs says the state of the scores beside it. So the user cannot open an empty list, and
+`place.ts` needs no place without a step. While flows are still being made, the list is not
+calculated.
+
+`use-place.ts` joins the place and the list, because each one needs the other. A page with no
+flow has no place until the scores give a step.
+
+**Tabs that do not fit.** Only the flow tabs scroll. The last tab is outside of their box, so
+it is always in sight. The box has a faded edge, and a button says how many flows are hidden
+and lists them. `use-hidden-tabs.ts` measures this, and keeps the open tab in sight.
 
 ## 8. What the pointer is on
 

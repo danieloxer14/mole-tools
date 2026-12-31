@@ -114,7 +114,7 @@ Source: a click rebuilds: **Daniel, 12-30**. No parts during a rebuild: Default,
 
 ### F1. One tab for each flow
 
-- **F1.1** Each flow is a tab, with the most important flow first. The names have the full width of the row.
+- **F1.1** Each flow is a tab, with the most important flow first. The names have the full width of the row. When they do not fit, the row has a faded edge, and a button such as **3 more flows** lists the hidden ones. The open tab and the tab of F7 are always in sight.
 - **F1.2** A tab has a check when all its steps are viewed.
 - **F1.3** The view opens on the first stop of the first flow.
 - **F1.4** There is no tab for layers, and no title of the flow in the row of stops.
@@ -161,7 +161,8 @@ Source: check the order against the code: **Daniel, 12-31** (he approved the imp
 
 - **F6.1** The top right has `Stop 3 of 9`, and next to it what is left in the open flow.
 - **F6.2** Each step of the flow counts one time, also when it has two stops. Tests and side trips do not count.
-- **F6.3** The counter changes at once when the user marks a step.
+- **F6.3** In a narrow row, the counter is shorter, such as `4 left`. Its tooltip has the full text. The same is true for F4.1 and F8.1.
+- **F6.4** The counter changes at once when the user marks a step.
 
 Source: the place at the top right: **Daniel, 12-30**. What it counts: Default, seen.
 
@@ -173,13 +174,13 @@ One more tab, always the last one. It is a short list of important steps that no
 - **F7.2** The app makes the list from the scores and the flows. No AI chooses it, and nothing about it is saved.
 - **F7.3** The list has the same row of steps, step page, cards, linked lines, comments, tests, Previous, Next, and **Viewed, next** as a flow.
 - **F7.4** There are no arrows between the steps, no notes, and no words such as "stop" or "flow". The counter says `Change 2 of 5`.
-- **F7.5** The steps that nothing leads to show first. A step is reachable when the user can get to it from a stop with cards and tests, in any number of presses.
-- **F7.6** The reachable steps are folded behind one line, such as `24 more that a card leads to`. A press opens it.
+- **F7.5** The steps that nothing leads to show first. A step is reachable when the user can get to it from a stop with cards and tests, in any number of presses. A linked line counts too.
+- **F7.6** The reachable steps are folded behind one line, such as `24 more that a card leads to`. A press opens it. When nothing shows first, the reachable steps show without a fold.
 - **F7.7** In each part, Critical comes before High, and then the reading order decides.
 - **F7.8** The counter counts the steps that show. The line of the fold says how many of its own steps are left.
 - **F7.9** With no such steps, there is no tab.
 - **F7.10** While flows are still being made, the tab is not there yet. It comes after the last flow.
-- **F7.11** While the scores are not ready, the tab is there and says so. When they failed, it says so and has Retry. It never shows an empty list in these cases.
+- **F7.11** While the scores are not ready, the place of the tab says so, and cannot be opened. When they failed, it says so and has Retry. It never shows an empty list in these cases.
 - **F7.12** When the scores become ready, the list fills in. The user stays at the open step.
 - **F7.13** When the user changes a score, the list follows. The open step stays in the list until the user leaves it.
 - **F7.14** When the PR has no flows, the view opens on this tab. When all steps in it lead to each other, they still show, because no stop leads to them.
@@ -209,7 +210,7 @@ Source: say how many, with a way to Code: from the coordinator with the decision
 ### F9. A PR with no flows
 
 - **F9.1** With no flow and no important step, the page says that there are no flows, gives the reasons of the left-out flows, and has a button to the Code tab.
-- **F9.2** With no flow and at least one important step, the list of F7 shows, and not this page.
+- **F9.2** With no flow and at least one important step, the list of F7 shows, and not this page. While the scores are not ready, this page shows and says so.
 
 Source: Default, seen. F9.2 follows from the decision of 12-31.
 

@@ -4,6 +4,7 @@ import {
 	codeLink,
 	openFlowsPage,
 	score,
+	scored,
 	span,
 } from "../../../../../test/fakes/flowsPage";
 import { linkLines, shortPaths } from "./link-lines";
@@ -89,10 +90,7 @@ test("a name with more steps has a list with the relation, the file and the impo
 	const { key, name, press, find, step, wait, pointAt, card } = open(
 		{},
 		{
-			importance: {
-				status: "ready",
-				files: [score("menu.ts", 5)],
-			},
+			importance: scored(score("menu.ts", 5)),
 		},
 	);
 	key("j");

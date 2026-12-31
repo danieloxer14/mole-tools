@@ -85,7 +85,10 @@ const isSameStop = (a: TabPlace, b: TabPlace): boolean =>
 		: b.tab === "important" && a.stepId === b.stepId;
 
 /** Null when the flow has no such stop. */
-function stopAt(at: TabPlace, { flows }: PlaceContent): Stop | null {
+function stopAt(
+	at: TabPlace,
+	{ flows }: Pick<PlaceContent, "flows">,
+): Stop | null {
 	const stepId =
 		at.tab === "flow"
 			? flows.find(({ id }) => id === at.flowId)?.stops[at.stop]?.stepId
@@ -294,7 +297,7 @@ export function savePlace(
 export function readPlace(
 	storage: Pick<Storage, "getItem">,
 	buildId: string,
-	content: PlaceContent,
+	content: Omit<PlaceContent, "important">,
 ): PlaceState | null {
 	const saved = SavedPlaceSchema.safeParse(
 		JSON.parse(storage.getItem(STORAGE_KEY) ?? "null"),
