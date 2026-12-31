@@ -179,6 +179,11 @@ questions about the one pager. Claude and Codex may edit only the one pager
 document in place; OMP stays read-only because it lacks enforced directory-scoped
 writes. Supported-provider edits trigger a debounced document reload.
 
+**File summary**: the title of the change in one file, with the optional parts
+Why, Before and after, and Not obvious, shown above its diff. The importance run writes it, using the
+`review-file-summary` prompt slot next to `review-importance`; there is no
+separate agent run.
+
 **Importance review progress** appears as one shared bar directly beneath the
 Layers/Files tabs when scoring is ready. Its base weights for levels 1–5 are
 1, 2, 3, 5, and 8 points (19 total). Each absent level donates its weight to

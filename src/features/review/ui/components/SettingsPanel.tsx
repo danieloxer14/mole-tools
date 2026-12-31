@@ -41,7 +41,10 @@ export const VISIBLE_SLOTS: readonly PromptName[] = [
 	"review-explain-comment",
 	"review-comment-from-chat",
 	"review-importance",
+	"review-file-summary",
 ];
+/** Slots whose text joins another slot's run, so they have no agent, model, or effort of their own. */
+const SHARED_RUN_SLOTS: readonly PromptName[] = ["review-file-summary"];
 export const SLOT_LABELS: Record<PromptName, string> = {
 	"commit-system": "Commit message",
 	"mr-code": "Merge request (code)",
@@ -52,6 +55,7 @@ export const SLOT_LABELS: Record<PromptName, string> = {
 	"review-explain-comment": "Explain review comment",
 	"review-comment-from-chat": "Comment from chat",
 	"review-importance": "Review importance",
+	"review-file-summary": "File summaries",
 	"review-one-pager": "One pager",
 	"review-one-pager-chat": "One pager chat",
 };
@@ -74,6 +78,8 @@ export const SLOT_DESCRIPTIONS: Record<PromptName, string> = {
 		"Turns the selected agent chat into a review comment when you click From chat in a comment draft.",
 	"review-importance":
 		"System prompt the importance agent uses to score changed line spans 1–5 and provide a concise reason for each.",
+	"review-file-summary":
+		"Instructions for the title, Why, Before and after, and Not obvious shown above each file's diff. They are added to the Review importance run, which sets the agent, model, and effort.",
 	"review-one-pager":
 		"System prompt the one pager agent uses to write a one-page Markdown summary of the MR (Features → One pager must be on).",
 	"review-one-pager-chat":
@@ -1139,137 +1145,143 @@ export function SettingsPanel({
 											</Button>
 										</div>
 
-										<fieldset className="min-w-0 flex flex-wrap items-end gap-3">
-											<legend className="sr-only">
-												Prompt agent, model, and effort
-											</legend>
-											<div className="min-w-[9rem] flex-1 space-y-4">
-												<label
-													className="text-xs font-medium"
-													htmlFor="settings-prompt-agent"
-												>
-													Agent
-												</label>
-												<NativeSelect
-													className="w-full"
-													id="settings-prompt-agent"
-													size="sm"
-													value={promptAgent}
-													disabled={pending}
-													onChange={(event) =>
-														handlePromptAgentChange(controlValue(event))
-													}
-												>
-													<option value="default">
-														Default ({settings.review.agent})
-													</option>
-													{PROMPT_AGENT_NAMES.map((agent) => (
-														<option key={agent} value={agent}>
-															{agent}
-														</option>
-													))}
-												</NativeSelect>
-											</div>
-											<div className="min-w-[9rem] flex-1 space-y-4">
-												<label
-													className="text-xs font-medium"
-													htmlFor="settings-prompt-model"
-												>
-													Model
-												</label>
-												<NativeSelect
-													className="w-full"
-													id="settings-prompt-model"
-													size="sm"
-													value={promptModel}
-													disabled={pending}
-													onChange={(event) =>
-														handlePromptModelChange(controlValue(event))
-													}
-												>
-													<option value="">
-														Default ({inheritedPromptModel || "agent default"})
-													</option>
-													{promptModel &&
-													!promptModelCatalog?.models.some(
-														(model) => model.id === promptModel,
-													) ? (
-														<option value={promptModel}>
-															{promptModel} (current custom model)
-														</option>
-													) : null}
-													{promptModelCatalog?.models.map((model) => (
-														<option key={model.id} value={model.id}>
-															{model.label === model.id
-																? model.id
-																: `${model.label} (${model.id})`}
-														</option>
-													))}
-												</NativeSelect>
-											</div>
-											<div className="min-w-[9rem] flex-1 space-y-4">
-												<label
-													className="text-xs font-medium"
-													htmlFor="settings-prompt-effort"
-												>
-													Effort
-												</label>
-												<NativeSelect
-													className="w-full"
-													id="settings-prompt-effort"
-													size="sm"
-													value={promptEffort}
-													disabled={pending}
-													onChange={(event) =>
-														handlePromptEffortChange(controlValue(event))
-													}
-												>
-													<option value="">
-														{promptEffortCompatible
-															? `Default (${inheritedPromptEffortCompatible && inheritedPromptEffort ? inheritedPromptEffort : "agent default"})`
-															: "Choose a compatible effort"}
-													</option>
-													{promptEffort && !promptEffortCompatible ? (
-														<option value={promptEffort}>
-															{promptEffort} (unsupported for selected model)
-														</option>
-													) : null}
-													{promptModelEfforts.map((effort) => (
-														<option key={effort} value={effort}>
-															{effort}
-														</option>
-													))}
-												</NativeSelect>
-											</div>
-										</fieldset>
-										{promptEffortNotice ? (
-											<Alert role="status">{promptEffortNotice}</Alert>
-										) : null}
-										{catalogLoading ? (
-											<Alert role="status" aria-live="polite">
-												Loading {promptCatalogAgent} models…
-											</Alert>
-										) : null}
-										{catalogError ? (
-											<Alert variant="destructive">
-												<div className="flex flex-wrap items-center justify-between gap-3">
-													<span>{catalogError}</span>
-													<Button
-														size="sm"
-														variant="outline"
-														disabled={catalogLoading}
-														onClick={() =>
-															void loadModelCatalog(promptCatalogAgent)
-														}
-													>
-														Retry
-													</Button>
-												</div>
-											</Alert>
-										) : null}
-										{promptModelCatalog?.warning ? (
-											<Alert>{promptModelCatalog.warning}</Alert>
-										) : null}
+										{SHARED_RUN_SLOTS.includes(selectedSlot) ? null : (
+											<>
+												<fieldset className="min-w-0 flex flex-wrap items-end gap-3">
+													<legend className="sr-only">
+														Prompt agent, model, and effort
+													</legend>
+													<div className="min-w-[9rem] flex-1 space-y-4">
+														<label
+															className="text-xs font-medium"
+															htmlFor="settings-prompt-agent"
+														>
+															Agent
+														</label>
+														<NativeSelect
+															className="w-full"
+															id="settings-prompt-agent"
+															size="sm"
+															value={promptAgent}
+															disabled={pending}
+															onChange={(event) =>
+																handlePromptAgentChange(controlValue(event))
+															}
+														>
+															<option value="default">
+																Default ({settings.review.agent})
+															</option>
+															{PROMPT_AGENT_NAMES.map((agent) => (
+																<option key={agent} value={agent}>
+																	{agent}
+																</option>
+															))}
+														</NativeSelect>
+													</div>
+													<div className="min-w-[9rem] flex-1 space-y-4">
+														<label
+															className="text-xs font-medium"
+															htmlFor="settings-prompt-model"
+														>
+															Model
+														</label>
+														<NativeSelect
+															className="w-full"
+															id="settings-prompt-model"
+															size="sm"
+															value={promptModel}
+															disabled={pending}
+															onChange={(event) =>
+																handlePromptModelChange(controlValue(event))
+															}
+														>
+															<option value="">
+																Default (
+																{inheritedPromptModel || "agent default"})
+															</option>
+															{promptModel &&
+															!promptModelCatalog?.models.some(
+																(model) => model.id === promptModel,
+															) ? (
+																<option value={promptModel}>
+																	{promptModel} (current custom model)
+																</option>
+															) : null}
+															{promptModelCatalog?.models.map((model) => (
+																<option key={model.id} value={model.id}>
+																	{model.label === model.id
+																		? model.id
+																		: `${model.label} (${model.id})`}
+																</option>
+															))}
+														</NativeSelect>
+													</div>
+													<div className="min-w-[9rem] flex-1 space-y-4">
+														<label
+															className="text-xs font-medium"
+															htmlFor="settings-prompt-effort"
+														>
+															Effort
+														</label>
+														<NativeSelect
+															className="w-full"
+															id="settings-prompt-effort"
+															size="sm"
+															value={promptEffort}
+															disabled={pending}
+															onChange={(event) =>
+																handlePromptEffortChange(controlValue(event))
+															}
+														>
+															<option value="">
+																{promptEffortCompatible
+																	? `Default (${inheritedPromptEffortCompatible && inheritedPromptEffort ? inheritedPromptEffort : "agent default"})`
+																	: "Choose a compatible effort"}
+															</option>
+															{promptEffort && !promptEffortCompatible ? (
+																<option value={promptEffort}>
+																	{promptEffort} (unsupported for selected
+																	model)
+																</option>
+															) : null}
+															{promptModelEfforts.map((effort) => (
+																<option key={effort} value={effort}>
+																	{effort}
+																</option>
+															))}
+														</NativeSelect>
+													</div>
+												</fieldset>
+												{promptEffortNotice ? (
+													<Alert role="status">{promptEffortNotice}</Alert>
+												) : null}
+												{catalogLoading ? (
+													<Alert role="status" aria-live="polite">
+														Loading {promptCatalogAgent} models…
+													</Alert>
+												) : null}
+												{catalogError ? (
+													<Alert variant="destructive">
+														<div className="flex flex-wrap items-center justify-between gap-3">
+															<span>{catalogError}</span>
+															<Button
+																size="sm"
+																variant="outline"
+																disabled={catalogLoading}
+																onClick={() =>
+																	void loadModelCatalog(promptCatalogAgent)
+																}
+															>
+																Retry
+															</Button>
+														</div>
+													</Alert>
+												) : null}
+												{promptModelCatalog?.warning ? (
+													<Alert>{promptModelCatalog.warning}</Alert>
+												) : null}
+											</>
+										)}
 
 										<div className="space-y-2">
 											<label

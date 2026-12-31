@@ -539,6 +539,11 @@ function ReviewApp({
 				: undefined,
 		[importance.status, importance.files, selectedPath],
 	);
+	const selectedSummary =
+		importance.status === "ready"
+			? importance.files.find((file) => file.path === selectedPath)
+			: undefined;
+	const [summaryOpen, setSummaryOpen] = useState(false);
 	const [contestTarget, setContestTarget] = useState<{
 		path: string;
 		span: ContestableImportanceSpan;
@@ -2559,6 +2564,9 @@ function ReviewApp({
 						drafts={data.drafts}
 						onModeChange={setDiffMode}
 						importance={selectedImportance}
+						summary={selectedSummary}
+						summaryOpen={summaryOpen}
+						onSummaryOpenChange={setSummaryOpen}
 						onContestImportance={
 							selectedImportance && selectedPath
 								? (span, restoreFocusTarget) => {

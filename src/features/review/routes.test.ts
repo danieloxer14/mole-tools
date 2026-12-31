@@ -4752,7 +4752,7 @@ describe("prompt settings read API", () => {
 			const response = await routes(request(`/api/settings?t=${token}`));
 			expect(response.status).toBe(200);
 			const body = await response.json();
-			expect(body.slots).toHaveLength(11);
+			expect(body.slots).toHaveLength(12);
 			expect(body.slots.map((slot: { slot: string }) => slot.slot)).toEqual([
 				"commit-system",
 				"mr-code",
@@ -4763,6 +4763,7 @@ describe("prompt settings read API", () => {
 				"review-explain-comment",
 				"review-comment-from-chat",
 				"review-importance",
+				"review-file-summary",
 				"review-one-pager",
 				"review-one-pager-chat",
 			]);
@@ -7344,6 +7345,7 @@ describe("feature flags API", () => {
 describe("importance API", () => {
 	class ImportanceRouteAgent implements ReviewAgent {
 		runs = 0;
+		readonly systemPrompts: string[] = [];
 		readonly signals: AbortSignal[] = [];
 		readonly releaseFirst = Promise.withResolvers<void>();
 		private readonly started = new Map<number, () => void>();
@@ -7368,6 +7370,7 @@ describe("importance API", () => {
 			const run = ++this.runs;
 			this.started.get(run)?.();
 			if (turn.signal) this.signals.push(turn.signal);
+			this.systemPrompts.push(await Bun.file(turn.systemPromptFile).text());
 			if (this.options.blockFirst && run === 1) {
 				const aborted = Promise.withResolvers<void>();
 				turn.signal?.addEventListener("abort", () => aborted.resolve(), {
@@ -7398,6 +7401,10 @@ describe("importance API", () => {
 									reason: "This changes request validation behavior.",
 								},
 							],
+							title: "Validate requests",
+							why: "Invalid requests reached the handler.",
+							beforeAfter: [{ after: "Requests are now checked first." }],
+							notObvious: [],
 						},
 					],
 				}),
@@ -7412,6 +7419,10 @@ describe("importance API", () => {
 		error: string | null;
 		files: Array<{
 			path: string;
+			title?: string;
+			why?: string;
+			beforeAfter?: Array<{ before?: string; after: string }>;
+			notObvious?: string[];
 			spans: Array<{
 				side: "new" | "old";
 				startLine: number;
@@ -7693,6 +7704,11 @@ describe("importance API", () => {
 				report: string;
 			};
 			expect(result.snapshot.files[0]?.spans[0]).toEqual(contestedSpan);
+			expect(result.snapshot.files[0]).toMatchObject({
+				title: "Validate requests",
+				why: "Invalid requests reached the handler.",
+				beforeAfter: [{ after: "Requests are now checked first." }],
+			});
 			expect(result.report).toContain("### System prompt");
 			const persisted = JSON.parse(
 				await readFile(join(importanceDir, "importance.json"), "utf8"),
@@ -7719,6 +7735,37 @@ describe("importance API", () => {
 				),
 			);
 			expect(stale.status).toBe(409);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("adds the file summary prompt to a user's own importance prompt", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "mole-review-importance-own-"));
+		try {
+			const { agent, routes } = await fixture(dir);
+			const ownDir = join(dir, "prompts", "review-importance", "default");
+			const summaryDir = join(dir, "prompts", "review-file-summary", "default");
+			await mkdir(ownDir, { recursive: true });
+			await mkdir(summaryDir, { recursive: true });
+			await writeFile(join(ownDir, "001.md"), "Old scoring rules.");
+			await writeFile(join(ownDir, "002.md"), "My own scoring rules.");
+			await writeFile(join(summaryDir, "001.md"), "Old title rules.");
+			await writeFile(join(summaryDir, "002.md"), "My own title rules.");
+
+			await (
+				await routes(importanceRequest("/api/importance/observe", "POST"))
+			).text();
+			const ready = await routes(importanceRequest("/api/importance"));
+			const snapshot = (await ready.json()) as ImportanceTestSnapshot;
+			expect(snapshot.files[0]?.title).toBe("Validate requests");
+			expect(agent.runs).toBe(1);
+			expect(agent.systemPrompts[0]).toStartWith("My own scoring rules.");
+			expect(agent.systemPrompts[0]).toContain("My own title rules.");
+			expect((await readdir(ownDir)).sort()).toEqual(["001.md", "002.md"]);
+			expect(await readFile(join(ownDir, "002.md"), "utf8")).toBe(
+				"My own scoring rules.",
+			);
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}

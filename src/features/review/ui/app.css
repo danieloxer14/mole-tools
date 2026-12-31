@@ -281,6 +281,8 @@
 	.diff-table .diff-line[data-selected="true"] { background: color-mix(in oklch, var(--color-primary) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-primary) 40%, transparent); }
 	.diff-table .expand-context-row td, .diff-table .inter-hunk-context td { color: var(--color-muted-foreground); text-align: center; }
 	.diff-table .inter-hunk-context td { font-style: italic; }
+	/* Not scroll-padding on the container: that also scrolls the diff when a control in the sticky header takes focus. */
+	[data-diff-scroll] > :not(header) :is(tr, a, button, input, textarea, [tabindex]) { scroll-margin-top: var(--diff-header-height, 0px); }
 	/* --agent-panel-cover is the width the floating agent panel hides. Actions sit left of it, without a layout change. */
 	[data-action-group] { position: relative; right: var(--agent-panel-cover, 0px); }
 	.line-actions { display: flex; gap: --spacing(1); opacity: 0; position: absolute; right: calc(--spacing(2) + var(--agent-panel-cover, 0px)); top: 50%; transform: translateY(-50%) translateX(--spacing(1)); transition: opacity 150ms ease-out, transform 150ms ease-out; z-index: 1; }

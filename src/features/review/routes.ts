@@ -1797,6 +1797,10 @@ export function createReviewRoutes(
 				dir: promptDirOption(),
 			});
 			prompt.version = promptVersion.version;
+			const summaryPrompt = await readPrompt("review-file-summary", {
+				preset: presetFor("review-file-summary"),
+				dir: promptDirOption(),
+			});
 			let agent: ReviewAgent | undefined;
 			if (options.createReviewAgent) {
 				const selection = await effectivePromptSelection(promptVersion);
@@ -1821,7 +1825,8 @@ export function createReviewRoutes(
 					state,
 					parsedDiff,
 					dir: importanceDirFor(state),
-					promptText: promptVersion.text.trim(),
+					promptText: promptVersion.text,
+					summaryPromptText: summaryPrompt.text,
 					runId,
 					config: options.config,
 					signal: controller.signal,

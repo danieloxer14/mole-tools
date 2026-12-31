@@ -59,6 +59,7 @@ import {
 import { hunkWordChanges, type TextRange } from "../word-diff";
 import { CommentDraft, type CommentDraftProps } from "./CommentDraft";
 import { CommentMarkdown } from "./CommentMarkdown";
+import { FileSummary, type FileSummaryTexts } from "./FileSummary";
 import {
 	contextLineId,
 	diffLineId,
@@ -149,6 +150,9 @@ interface DiffViewProps {
 	drafts?: readonly Draft[];
 	importance?: readonly ContestableImportanceSpan[];
 	onContestImportance?: ContestImportanceHandler;
+	summary?: Partial<FileSummaryTexts>;
+	summaryOpen?: boolean;
+	onSummaryOpenChange?: (open: boolean) => void;
 	onExplainDiscussion?: (discussionId: string) => void;
 	explainDisabled?: boolean;
 	onModeChange: (mode: DiffMode) => void;
@@ -1782,6 +1786,35 @@ function DiffTable({
 	);
 }
 
+/**
+ * Publishes the height of the sticky file header, which changes with the file
+ * summary and with wrapping. Scroll targets and the floating agent panel use it
+ * to stay clear of the header.
+ */
+function publishHeaderHeight(header: HTMLElement | null) {
+	if (!header) return;
+	const root = document.documentElement.style;
+	let frame = 0;
+	const publish = () => {
+		// Zero while Overview hides the diff.
+		if (header.offsetHeight > 0)
+			root.setProperty("--diff-header-height", `${header.offsetHeight}px`);
+		else root.removeProperty("--diff-header-height");
+	};
+	// In the next frame: the write resizes the floating panel, which has its own
+	// observer, and the browser reports a resize loop if both run in one frame.
+	const observer = new ResizeObserver(() => {
+		cancelAnimationFrame(frame);
+		frame = requestAnimationFrame(publish);
+	});
+	observer.observe(header);
+	return () => {
+		cancelAnimationFrame(frame);
+		observer.disconnect();
+		root.removeProperty("--diff-header-height");
+	};
+}
+
 export function DiffView({
 	file,
 	mode,
@@ -1793,6 +1826,9 @@ export function DiffView({
 	drafts = [],
 	importance,
 	onContestImportance,
+	summary,
+	summaryOpen = false,
+	onSummaryOpenChange,
 	onExplainDiscussion,
 	explainDisabled,
 	onModeChange,
@@ -2045,8 +2081,14 @@ export function DiffView({
 	const commentDraftProps = stableCommentDraftProps;
 
 	return (
-		<section className="min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto">
-			<header className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center gap-2 border-b bg-card/95 px-4 py-2 backdrop-blur">
+		<section
+			className="min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto"
+			data-diff-scroll=""
+		>
+			<header
+				ref={publishHeaderHeight}
+				className="sticky top-0 z-20 flex min-w-0 flex-wrap items-center gap-2 border-b bg-card/95 px-4 py-2 backdrop-blur"
+			>
 				<h2 className="min-w-0 flex-1 truncate font-mono text-sm font-medium">
 					{path}
 				</h2>
@@ -2259,6 +2301,16 @@ export function DiffView({
 					/>
 					<span>Viewed</span>
 				</label>
+				{summary?.title ? (
+					<FileSummary
+						title={summary.title}
+						why={summary.why}
+						beforeAfter={summary.beforeAfter}
+						notObvious={summary.notObvious}
+						open={summaryOpen}
+						onOpenChange={onSummaryOpenChange}
+					/>
+				) : null}
 			</header>
 			{binary ? (
 				<p className="flex flex-col items-center gap-2 p-8 text-sm text-muted-foreground">

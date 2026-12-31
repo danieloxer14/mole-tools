@@ -11,6 +11,7 @@ import { applyColorTheme } from "../color-theme";
 import { createDraftEditQueue } from "../draft-edit-queue";
 import { IMPORTANCE_BG_CLASS } from "../importance";
 import { DiffView } from "./DiffView";
+import type { FileSummaryTexts } from "./FileSummary";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -3375,6 +3376,82 @@ test("renders importance scores in diff gutters", () => {
 	expect(strip?.closest("td")?.classList.contains("importance-cell")).toBe(
 		true,
 	);
+});
+
+test("shows the file title above the diff and its parts on request", () => {
+	const summary = {
+		title: "Keep the draft when sending fails",
+		why: "Users lost long messages.",
+		beforeAfter: [
+			{
+				before: "Before, the box was cleared.",
+				after: "A failed send now leaves the text in the box.",
+			},
+			{ after: "Adds a Retry button." },
+		],
+		notObvious: ["The draft is now saved before the request starts."],
+	};
+	for (const mode of ["inline", "side-by-side"] as const) {
+		const changes: boolean[] = [];
+		const { container, root } = mountDiff({
+			mode,
+			summary,
+			onSummaryOpenChange: (open) => changes.push(open),
+		});
+		try {
+			const trigger = container.querySelector<HTMLButtonElement>(
+				"[data-file-summary] button",
+			);
+			expect(trigger?.textContent).toBe(summary.title);
+			expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+			expect(container.textContent).not.toContain(summary.why);
+			act(() => trigger?.click());
+			expect(changes).toEqual([true]);
+		} finally {
+			act(() => root.unmount());
+			container.remove();
+		}
+		const open = parseMarkup(renderDiff({ mode, summary, summaryOpen: true }));
+		expect(open.querySelector("[data-file-summary] dl")?.textContent).toBe(
+			`Why${summary.why}Before and afterA failed send now leaves the text in the box. Before, the box was cleared.Adds a Retry button.Not obvious${summary.notObvious[0]}`,
+		);
+	}
+});
+
+test("shows only the parts of a file summary that have text", () => {
+	const labels = (summary: Partial<FileSummaryTexts>) =>
+		Array.from(
+			parseMarkup(renderDiff({ summary, summaryOpen: true })).querySelectorAll(
+				"[data-file-summary] dt",
+			),
+			(label) => label.textContent,
+		);
+	const title = "Add a retry button";
+	const beforeAfter = [
+		{ after: "Adds a button that sends the message again." },
+	];
+	expect(labels({ title, beforeAfter, notObvious: [] })).toEqual([
+		"Before and after",
+	]);
+	expect(labels({ title, why: "Sending can fail.", beforeAfter })).toEqual([
+		"Why",
+		"Before and after",
+	]);
+	expect(labels({ title, notObvious: ["The order matters."] })).toEqual([
+		"Not obvious",
+	]);
+});
+
+test("shows no file summary without a title, and no toggle without parts", () => {
+	for (const summary of [undefined, {}, { why: "Only a reason." }])
+		expect(renderDiff({ summary })).not.toContain("data-file-summary");
+	const titleOnly = parseMarkup(
+		renderDiff({
+			summary: { title: "Add a timeout", beforeAfter: [], notObvious: [] },
+		}),
+	).querySelector("[data-file-summary]");
+	expect(titleOnly?.textContent).toBe("Add a timeout");
+	expect(titleOnly?.querySelector("button")).toBeNull();
 });
 
 test("opens contest action from importance gutter and passes scored span", async () => {

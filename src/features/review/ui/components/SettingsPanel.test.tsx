@@ -213,6 +213,7 @@ test("keeps visible slot labels in order and shows active preset and latest vers
 		"review-explain-comment",
 		"review-comment-from-chat",
 		"review-importance",
+		"review-file-summary",
 	]);
 	const markup = render();
 	expect(markup).toContain('class="text-2xl font-semibold">Settings</h2>');
@@ -249,6 +250,26 @@ test("renders a description for the selected slot", () => {
 			expect(markup).not.toContain(escapedText(SLOT_DESCRIPTIONS[slot]));
 		}
 	}
+});
+
+test("the file summary prompt has a text field but no agent, model, or effort", () => {
+	const markup = renderToStaticMarkup(
+		createElement(SettingsPanel, {
+			token: "settings-test-token",
+			onClose: () => {},
+			initialSettings: {
+				...initialSettings,
+				slots: initialSettings.slots.filter(
+					(slot) => slot.slot === "review-file-summary",
+				),
+			},
+			initialPrompt,
+		}),
+	);
+	expect(markup).toContain('id="settings-prompt"');
+	expect(markup).not.toContain('id="settings-prompt-agent"');
+	expect(markup).not.toContain('id="settings-prompt-model"');
+	expect(markup).not.toContain('id="settings-prompt-effort"');
 });
 
 test("SLOT_DESCRIPTIONS has exactly one entry per prompt slot", () => {

@@ -10,6 +10,7 @@ export const PROMPT_NAMES = [
 	"review-explain-comment",
 	"review-comment-from-chat",
 	"review-importance",
+	"review-file-summary",
 	"review-one-pager",
 	"review-one-pager-chat",
 ] as const;
@@ -135,6 +136,52 @@ Also in a test file try to consider each test individually, putting a reason/exp
 Do not force a distribution: several files may contain important parts.
 Give different parts of the same file or hunk different scores when they differ in importance, for example an import line versus new logic.
 For every scored span, provide exactly one concise sentence explaining its score and the hunk, no more than 144 characters and with no line breaks.`,
+	"review-file-summary": `Explain the change in each file to a reviewer who has not seen the code. They read these texts above the diff of that file. Write a title and up to three parts: Why, Before and after, and Not obvious.
+
+How to work:
+- Write the texts of each file by hand, straight after you read the diff of that file. Do not write them from the file name, or from the merge request description alone.
+- Decide each part for each file. The same sentence on many files, or the same part left out of all files, is a sign that you did not do this.
+- Check every statement against the diff of its file, and against the worktree when it depends on other code. Remove each statement that you cannot confirm. A statement that is true for another file, but not for this one, is wrong.
+
+Every text:
+- Use short sentences and plain words. Give each sentence and each bullet one idea. Name a real function, prop, or label when that helps.
+- Each text must make sense to someone who has not seen the code. "The form now supports drafts" is too vague. "Closing the form now saves the text, and opening it again shows it" is clear.
+- Do not repeat the title, the importance reasons, or a list of the changed lines. Do not praise the change or say how important it is.
+
+Title:
+- One short phrase that starts with a verb and says what changed, for example "Add an Undo action to the message". At most 70 characters, with no full stop.
+- Say what is now different for the user or the caller, not which code was edited. "Keep the draft when sending fails" is better than "Update the send handler".
+- Do not repeat the file name or path; the reviewer already sees them.
+
+Why, one sentence:
+- Say which problem or goal of this merge request makes the change in this file necessary, for example "Users lost long messages when the connection dropped." The merge request title and description often give it. If they do not, use a reason only when the code makes it clear.
+- Most files that change what a user sees or what a function does have a Why.
+- Leave this part out when the reason is not stated and not clear, or when the sentence would only say that the file tests, shows, styles, or documents the change. Never invent a reason.
+
+Before and after, one to three bullets:
+- Each bullet is one difference in what the code does. It has an after side, what happens now, and a before side, what happened in the same situation before. For example, after: "A failed send now leaves the text in the box." Before: "Before, the box was cleared."
+- When something is added to an existing screen, function, or list, the before side says what that place did or offered until now. For example, after: "The error now has a Retry button." Before: "Before, it was only a text."
+- Leave the before side out only for a new file, a test, story, style, or document, or a simple file. Then say what it adds and who uses it. Never write that the file "did not handle", "did not have", or "did not support" something: that says nothing.
+- Start with the difference that matters most to the user or the caller. A file with several differences gets several bullets.
+- For a test file, say which behaviour the tests now check.
+
+Not obvious, zero to two bullets:
+- A true fact that a reviewer would miss in a quick read of this diff, and that can change how they judge it. For example: an effect on a caller outside the diff, a changed default, an order that matters, a limit, or a case that is no longer handled. Code comments and the merge request description often name such facts; confirm them in the code.
+- Such a fact belongs here, not in Before and after. Look for one in each file that changes behaviour.
+- Ask if the reviewer would judge this file differently after reading it. If not, leave it out. How a part is built, which library it uses, advice, and what the diff shows plainly are not such facts. Many files have nothing here; then leave this part empty.
+
+A simple file gets one short Before and after bullet and no other part. A file is simple only when all of its changes are imports, renames, moved or formatted code, generated output, a new entry in a list, or small text or style edits. A file that changes what a user sees or what a function does is not simple, even when the diff is short.
+
+Example for a file that changes behaviour:
+- Title: Keep the draft when sending fails
+- Why: Users lost long messages when the connection dropped.
+- Before and after, first bullet: "A failed send now leaves the text in the box." with "Before, the box was cleared."
+- Before and after, second bullet: "The error now has a Retry button." with "Before, it was only a text."
+- Not obvious: "sendMessage now rejects when it fails, so the two other callers must catch the error."
+
+Example for a simple file:
+- Title: Import the date helper from its new folder
+- Before and after: "Only the import path of formatDate changed." with no before side.`,
 	"review-one-pager": `Write a one-page Markdown summary that helps a reviewer understand this merge request as quickly as possible. Assume that the reader has no understanding of the changes, the context, or the decisions.
 
 Skip all preambles and keep prose brief. Use the repository's own domain language when present.
