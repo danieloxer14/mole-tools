@@ -86,7 +86,7 @@ describe("shared agent adapter plumbing", () => {
 	test("preserves provider labels and diagnostic/error formatting", () => {
 		expect(errorMessage(new Error("failed"))).toBe("failed");
 		expect(errorMessage("failed")).toBe("failed");
-		expect(diagnostic("future", { type: "future" })).toEqual({
+		expect(diagnostic("OMP", "future", { type: "future" })).toEqual({
 			kind: "diagnostic",
 			code: "unknown_event",
 			message: "Unknown agent event type: future",

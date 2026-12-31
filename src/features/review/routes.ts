@@ -607,14 +607,6 @@ function chatEventFrame(event: AgentEvent): SseFrame | null {
 		case "error":
 			return { event: "error", data: { message: event.message } };
 		case "diagnostic":
-			return {
-				event: "error",
-				data: {
-					code: event.code,
-					eventType: event.eventType,
-					message: event.message,
-				},
-			};
 		case "session":
 		case "turn_end":
 			return null;
