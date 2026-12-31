@@ -48,7 +48,11 @@ const analyse = (change: Partial<Parameters<typeof analyseCode>[0]> = {}) =>
 
 /** The analyses that this test process started and that still run. */
 async function running(): Promise<string[]> {
-	const all = await Bun.$`ps -A -o ppid=,command=`.text();
+	// Not `Bun.$`: with an output as large as this, it sometimes never ends.
+	const ps = Bun.spawn(["ps", "-A", "-o", "ppid=,command="], {
+		stdout: "pipe",
+	});
+	const all = await new Response(ps.stdout).text();
 	return all
 		.split("\n")
 		.filter(
