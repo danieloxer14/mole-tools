@@ -73,7 +73,7 @@ Source: run in the background while you review in Code: **Daniel, 12-31** (he ap
 
 In the first build, the user can start to read before the build ends.
 
-- **C4.1** A flow shows as soon as it is complete and checked. The app never shows a flow that is still being made.
+- **C4.1** A flow shows as soon as it, and each more important flow, is complete and checked. The app never shows a flow that is still being made.
 - **C4.2** A flow that shows does not change, and the number of a code step does not change.
 - **C4.3** New tabs go behind the existing ones. The open step and its scroll position do not move.
 - **C4.4** A step shows its code and its short title until its texts are ready.

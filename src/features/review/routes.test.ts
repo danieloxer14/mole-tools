@@ -4806,7 +4806,7 @@ describe("prompt settings read API", () => {
 			const response = await routes(request(`/api/settings?t=${token}`));
 			expect(response.status).toBe(200);
 			const body = await response.json();
-			expect(body.slots).toHaveLength(12);
+			expect(body.slots).toHaveLength(13);
 			expect(body.slots.map((slot: { slot: string }) => slot.slot)).toEqual([
 				"commit-system",
 				"mr-code",
@@ -4820,6 +4820,7 @@ describe("prompt settings read API", () => {
 				"review-file-summary",
 				"review-one-pager",
 				"review-one-pager-chat",
+				"review-flows",
 			]);
 			expect(body.slots).toContainEqual({
 				slot: "review-chat",
@@ -7199,30 +7200,20 @@ describe("feature flags API", () => {
 		});
 	}
 
-	async function expectOnlyOnePagerOff(response: Response): Promise<void> {
+	async function expectAllFlagsOff(response: Response): Promise<void> {
 		expect(response.status).toBe(200);
 		const payload = (await response.json()) as {
-			flags: Array<{
-				id: string;
-				label: string;
-				description: string;
-				enabled: boolean;
-			}>;
+			flags: Array<{ id: string; enabled: boolean }>;
 		};
-		expect(payload.flags).toEqual([
-			{
-				id: "one-pager",
-				label: "One pager",
-				description:
-					"Switch Overview between the MR description and an agent-written one-page summary of the MR, with a chat agent that answers questions and, with Claude or Codex, can edit the summary in place.",
-				enabled: false,
-			},
+		expect(payload.flags.map(({ id, enabled }) => ({ id, enabled }))).toEqual([
+			{ id: "one-pager", enabled: false },
+			{ id: "flows", enabled: false },
 		]);
 	}
 
 	test("returns registered flags with false defaults when storage is absent or invalid", async () => {
 		const absentRoutes = createReviewRoutes({ token, state: state() });
-		await expectOnlyOnePagerOff(
+		await expectAllFlagsOff(
 			await absentRoutes(featureRequest("/api/features")),
 		);
 
@@ -7235,7 +7226,7 @@ describe("feature flags API", () => {
 				state: state(),
 				featureFlagStore: new FeatureFlagStore(path),
 			});
-			await expectOnlyOnePagerOff(
+			await expectAllFlagsOff(
 				await invalidRoutes(featureRequest("/api/features")),
 			);
 		} finally {
@@ -7263,8 +7254,10 @@ describe("feature flags API", () => {
 			const payload = (await response.json()) as {
 				flags: Array<{ id: string; enabled: boolean }>;
 			};
-			expect(payload.flags.map(({ id }) => id)).toEqual(["one-pager"]);
-			expect(payload.flags[0]).toMatchObject({ enabled: true });
+			expect(payload.flags).toMatchObject([
+				{ id: "one-pager", enabled: true },
+				{ id: "flows", enabled: false },
+			]);
 			expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
 				"layer-importance": true,
 				"one-pager": true,
@@ -7295,8 +7288,10 @@ describe("feature flags API", () => {
 			const payload = (await response.json()) as {
 				flags: Array<{ id: string; enabled: boolean }>;
 			};
-			expect(payload.flags.map(({ id }) => id)).toEqual(["one-pager"]);
-			expect(payload.flags[0]).toMatchObject({ enabled: true });
+			expect(payload.flags).toMatchObject([
+				{ id: "one-pager", enabled: true },
+				{ id: "flows", enabled: false },
+			]);
 			expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
 				"one-pager": true,
 			});
@@ -7325,7 +7320,7 @@ describe("feature flags API", () => {
 			expect(response.status).toBe(400);
 			expect(await readFile(path, "utf8")).toBe(original);
 			const listed = await routes(featureRequest("/api/features"));
-			await expectOnlyOnePagerOff(listed);
+			await expectAllFlagsOff(listed);
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}

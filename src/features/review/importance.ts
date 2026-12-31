@@ -212,25 +212,39 @@ function renderLine(
 	return `${oldLine} ${newLine} ${marker} ${line.text}`;
 }
 
-export function renderImportanceInput(input: {
+export interface MergeRequestInput {
 	title: string;
+	/** Text of the author. The message marks it as data. */
 	description: string;
 	mergeBaseSha: string;
 	headSha: string;
-	files: ParsedFileDiff[];
-}): string {
-	const sections = input.files.map((file) => {
-		const lines =
-			file.binary || file.hunks.length === 0
-				? ["(no textual diff — do not score)"]
-				: file.hunks.flatMap((hunk) => [
-						hunk.header,
-						...hunk.lines.map(renderLine),
-					]);
-		return [`## ${importanceFilePath(file)} (${file.status})`, ...lines].join(
-			"\n",
-		);
-	});
+}
+
+export function renderImportanceInput({
+	files,
+	...input
+}: MergeRequestInput & { files: ParsedFileDiff[] }): string {
+	return renderMergeRequestInput(
+		input,
+		files.map((file) => {
+			const lines =
+				file.binary || file.hunks.length === 0
+					? ["(no textual diff — do not score)"]
+					: file.hunks.flatMap((hunk) => [
+							hunk.header,
+							...hunk.lines.map(renderLine),
+						]);
+			return [`## ${importanceFilePath(file)} (${file.status})`, ...lines].join(
+				"\n",
+			);
+		}),
+	);
+}
+
+export function renderMergeRequestInput(
+	input: MergeRequestInput,
+	sections: readonly string[],
+): string {
 	const description = truncateText(
 		input.description.trim(),
 		MAX_LAYER_DESCRIPTION_CHARS,

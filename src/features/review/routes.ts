@@ -78,6 +78,7 @@ import {
 	type SkillRef,
 	type SkillToken,
 } from "../../shared/skills";
+import { agentAttemptTimeoutSeconds } from "./agent-attempt";
 import {
 	type AgentSelection,
 	effectiveAgentSelection,
@@ -91,6 +92,7 @@ import {
 	runCommentFromChat,
 } from "./comment-from-chat";
 import { buildExplainMessage, explainChatTitle } from "./explain";
+import { createFlowsRoute, type FlowsRouteOptions } from "./flows/route";
 import {
 	generateImportance,
 	ImportanceContestRequestSchema,
@@ -167,6 +169,10 @@ export interface ReviewRoutesOptions {
 	featureFlagStore?: FeatureFlagStore;
 	importanceDir?: string;
 	onePagerDir?: string;
+	flowsDir?: string;
+	/** Aborts when the server stops. Then no agent of a flows build may stay. */
+	shutdown?: AbortSignal;
+	analyseCode?: FlowsRouteOptions["analyse"];
 	readOnePagerDocument?: typeof readOnePagerDocument;
 	paths?: Pick<
 		ReviewPaths,
@@ -2109,6 +2115,48 @@ export function createReviewRoutes(
 		return sseResponse(frames());
 	}
 
+	const flows = createFlowsRoute({
+		dir:
+			options.flowsDir ??
+			join(dirname(options.worktreePath ?? process.cwd()), "review-flows"),
+		isEnabled: async () => (await featureFlags()).flows,
+		readState: currentState,
+		changeViewedFiles: async (change) => {
+			const next = await mutateState((state) => ({
+				...state,
+				viewedFiles: change(state.viewedFiles),
+			}));
+			return next.viewedFiles;
+		},
+		finalDiff: () => currentExpandedDiff ?? currentDiff,
+		ignore: options.config?.diff?.ignore ?? [],
+		readBase: async (state, path) =>
+			(await options.vcs?.readFileAtRevision?.(
+				state.repoRoot,
+				state.revision.mergeBaseSha,
+				path,
+			)) ?? null,
+		choosePrompt: async () => {
+			const prompt = await readPrompt("review-flows", {
+				preset: presetFor("review-flows"),
+				dir: promptDirOption(),
+			});
+			const selection = await effectivePromptSelection(prompt);
+			return {
+				prompt,
+				selection,
+				agent: options.createReviewAgent
+					? agentForSelection(selection)
+					: layerAgent,
+			};
+		},
+		analyse:
+			options.analyseCode ??
+			(async () => ({ status: "none", reason: "failed" })),
+		timeoutSeconds: agentAttemptTimeoutSeconds(options.config),
+	});
+	options.shutdown?.addEventListener("abort", () => flows.stop());
+
 	async function descriptionMedia(request: Request): Promise<Response> {
 		if (request.method !== "GET") return emptyResponse(404);
 		const url = new URL(request.url);
@@ -2447,6 +2495,8 @@ export function createReviewRoutes(
 				}),
 			);
 		}
+		// The agents work in the worktree, which the sync removes.
+		flows.stop({ kind: "pr-changed", detail: null });
 		const previousDiff = currentLayerDiff;
 		const result = await syncReview({
 			vcs: options.vcs,
@@ -3833,6 +3883,8 @@ export function createReviewRoutes(
 				}
 				return onePagerStream(url.pathname === "/api/one-pager/generate");
 			}
+			const flowsResponse = await flows.handle(request, url);
+			if (flowsResponse) return flowsResponse;
 			if (request.method === "GET" && url.pathname === "/api/settings") {
 				return settingsSnapshot();
 			}

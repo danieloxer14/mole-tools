@@ -223,9 +223,9 @@ export type BuildProgress = Record<"steps" | "flows" | "texts", Count>;
 export interface BuildFailure {
 	/**
 	 * `agent`: missing, not signed in, or no answer to any call for steps.
-	 * `pr-changed`: a sync moved the review. `coverage`: a fault of the app.
+	 * `pr-changed`: a sync moved the review. `bug`: a fault of mole-tools.
 	 */
-	kind: "agent" | "pr-changed" | "coverage" | "not-saved";
+	kind: "agent" | "pr-changed" | "not-saved" | "bug";
 	detail: string | null;
 }
 
@@ -249,6 +249,8 @@ export interface FlowsSnapshot {
 	size: { changedLines: number; calls: number };
 	/** The review is on another revision than `file`. */
 	outOfDate: boolean;
+	/** The saved flows could not be read. */
+	wasRejected: boolean;
 }
 
 /** The answer of `POST /api/flows/viewed`. */

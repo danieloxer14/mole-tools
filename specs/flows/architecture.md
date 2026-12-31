@@ -103,9 +103,11 @@ src/features/review/flows/          server, and pure code for both sides
   store.ts            reads and writes the flows folder
   job.ts              the one running build: start, join, watch, stop, retry
   viewed.ts           the file rule, and the marks after a rebuild
+  run-order.ts        which of two lines runs first, from the blocks of the analysis
   route.ts            the HTTP surface
   build/
     build.ts          the order of the work, and the parts that it gives
+    ask.ts            what a question to the agent has
     call.ts           one call: send, check, correct once
     input.ts          batches and size limits
     rules.ts          the fixed text of each kind of call
@@ -113,7 +115,7 @@ src/features/review/flows/          server, and pure code for both sides
   code/
     process.ts        starts the second process, with its limits
     main.ts           what the second process does
-    typescript-graph.ts  step-links.ts  run-order.ts  lib-files.ts
+    typescript-graph.ts  step-links.ts  code-blocks.ts  lib-files.ts
 
 src/features/review/ui/diff/        the shared diff (section 6)
 src/features/review/ui/flows/       the view
@@ -188,7 +190,9 @@ Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─
 2. **Steps and plan** run at the same time. The plan needs no steps.
 3. **Coverage** gives each changed line to one step, makes the steps without AI, and makes "Other changes". It runs one time.
 4. **Code analysis** (section 5). After it, the first part is ready: steps with links.
-5. **Flows, test links and texts** run at the same time. A flow is a part when its gaps are closed or marked.
+5. **Flows, test links and texts** run at the same time. A flow is a part when its gaps
+   are closed or marked, and when the flows before it are ready. So the most important flow is
+   the first tab, and no tab moves (F1.1 and C4.3).
 6. **Save.** Read the old file, copy the marks, write the new file.
 
 `build.ts` is one function:
@@ -220,8 +224,8 @@ changes the number of a code step (C4.2).
 
 It is new that `call.ts` keeps good answers in memory, by a hash of the full message, the
 rules, the prompt, the agent and the model. **Retry is then the same build again**, and good
-parts answer at once. No code says "go on from part 7". A complete build empties this memory.
-So a new Rebuild asks the AI again.
+parts answer at once. No code says "go on from part 7". A build with no failed
+part empties this memory. So a new Rebuild asks the AI again.
 
 The agent comes from `agentForSlot("review-flows")`. So presets, model and effort work, and
 all three adapters can be used. The port `ReviewAgent` does not change.
@@ -279,7 +283,7 @@ All need the token. All return `404` when the flag is off.
 
 | Route | Contract |
 | --- | --- |
-| `GET /api/flows` | `{ file, diff, build, size, outOfDate, promptChanged }`. `size` is for the Create page. Starts nothing. |
+| `GET /api/flows` | `{ file, diff, build, size, outOfDate, wasRejected }`. `size` is for the Create page. Slice 11 adds `promptChanged`. Starts nothing. |
 | `POST /api/flows/build` | `{ revisionKey }`. Starts or joins, and watches. `409` for another revision. |
 | `POST /api/flows/observe` | Watches. Never starts. |
 | `POST /api/flows/stop` | `204`, also with no build. |
@@ -306,7 +310,7 @@ then, so other commands do not pay for it.
 
 **In:** one JSON object on stdin with the worktree, the head commit and the lines of each
 step. **Out:** one JSON object on stdout with `links`, `outsideUses`, `implementations` and
-`runOrder`. `runOrder` has the start, the end and the kind of each function and loop in the
+`blocks`. `blocks` has the start, the end and the kind of each function and loop in the
 changed files. So the server answers "which line runs first" without a compiler.
 
 **Limits** (`process.ts`): 30 seconds and 4 GB. macOS has no simple memory limit for one
@@ -315,7 +319,7 @@ is a value, and never an exception:
 
 ```ts
 type Analysis =
-  | { status: "ready"; links; outsideUses; implementations; runOrder }
+  | { status: "ready"; facts: { links; outsideUses; implementations; blocks } }
   | { status: "none"; reason: "no-typescript" | "time" | "memory" | "failed" };
 ```
 

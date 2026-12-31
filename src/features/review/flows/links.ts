@@ -2,16 +2,6 @@ import type { Flow, FlowStop, StepLink } from "./schema";
 
 /** The rules for links and arrows. The server and the page both use this. */
 
-/** The code shows a link better than the agent, so its link wins. */
-export function joinLinks(
-	code: readonly StepLink[],
-	ai: readonly StepLink[],
-): StepLink[] {
-	const pair = ({ from, to }: StepLink) => `${from} ${to}`;
-	const shown = new Set(code.map(pair));
-	return [...code, ...ai.filter((link) => !shown.has(pair(link)))];
-}
-
 /**
  * The code that each test belongs to: the first code that it tests. A test with no link
  * to code is not here.

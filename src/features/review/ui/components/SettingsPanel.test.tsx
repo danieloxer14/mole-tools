@@ -85,12 +85,13 @@ async function flushReact(): Promise<void> {
 	await Bun.sleep(0);
 	await Bun.sleep(0);
 }
-test("keeps importance always visible and one-pager prompt slots feature-conditional", () => {
+test("keeps importance always visible and the prompts of a feature conditional", () => {
 	expect(PROMPT_NAMES).toContain("review-importance");
 	expect(VISIBLE_SLOTS).toContain("review-importance");
 	expect(FEATURE_SLOTS).toEqual([
 		{ slot: "review-one-pager", flag: "one-pager" },
 		{ slot: "review-one-pager-chat", flag: "one-pager" },
+		{ slot: "review-flows", flag: "flows" },
 	]);
 	expect(SLOT_LABELS["review-importance"]).toBe("Review importance");
 	expect(SLOT_DESCRIPTIONS["review-importance"]).not.toContain("Features");

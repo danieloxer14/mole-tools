@@ -83,6 +83,8 @@ export async function runReviewFlow(
 	};
 }
 
+const END_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
 export const reviewFeature: Feature<typeof reviewArgs, ReviewState> = {
 	name: "review",
 	description:
@@ -154,8 +156,12 @@ export const reviewFeature: Feature<typeof reviewArgs, ReviewState> = {
 			versionStatus,
 			importanceDir: join(result.paths.reviewDir, "importance"),
 			onePagerDir: join(result.paths.reviewDir, "one-pager"),
+			flowsDir: result.paths.flowsDir,
 		});
 		const address = server.start();
+		// The agents of a build are other processes. They must not outlive the server.
+		const endOnSignal = () => void server.stop().then(() => process.exit(1));
+		for (const signal of END_SIGNALS) process.once(signal, endOnSignal);
 		try {
 			await ctx.ui.info(`Review URL: ${address.url}`);
 			if (!args.noOpen) {
@@ -169,6 +175,7 @@ export const reviewFeature: Feature<typeof reviewArgs, ReviewState> = {
 			}
 			await ctx.ui.pause("Review server running. Press Enter to stop.");
 		} finally {
+			for (const signal of END_SIGNALS) process.off(signal, endOnSignal);
 			await server.stop();
 		}
 		return result.state;

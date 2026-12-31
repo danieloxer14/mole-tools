@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { arrivals, joinLinks, showsWay, testHosts } from "./links";
+import { arrivals, showsWay, testHosts } from "./links";
 import type { AiLink, CodeLink, FlowStop, StepLinkKind } from "./schema";
 
 const code = (
@@ -29,13 +29,6 @@ const ai = (from: string, to: string): AiLink => ({
 });
 const stops = (...steps: string[]): FlowStop[] =>
 	steps.map((step) => ({ step, note: "Something happens", way: null }));
-
-test("a link of the code replaces the one of the agent", () => {
-	expect(joinLinks([code("t", "a", "tests")], [ai("t", "a")])).toEqual([
-		code("t", "a", "tests"),
-	]);
-	expect(joinLinks([code("a", "t")], [ai("t", "a")])).toHaveLength(2);
-});
 
 test("a test belongs to the first code that it tests, and not to another test", () => {
 	const links = [ai("t2", "t1"), ai("t1", "a"), ai("t1", "b")];

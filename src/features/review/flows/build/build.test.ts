@@ -1,0 +1,445 @@
+import { expect, test } from "bun:test";
+import { parseFileDiff } from "../../../../shared/diff-parse";
+import type { Analysis, BuildProgress, CodeLink } from "../schema";
+import {
+	BuildError,
+	type BuildInput,
+	type BuiltContent,
+	buildFlows,
+	type Call,
+} from "./build";
+import { fileBatches } from "./input";
+
+const added = (path: string, lines: string[]) =>
+	parseFileDiff({
+		path,
+		statOnly: false,
+		patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}`,
+		insertions: lines.length,
+		deletions: 0,
+	});
+const at = (path: string, line: number) => ({ path, line });
+const step = (
+	title: string,
+	path: string,
+	startLine: number,
+	endLine: number,
+) => ({
+	title,
+	ranges: [{ path, side: "new", startLine, endLine }],
+});
+
+/** `remove` waits for `send`, and then changes the list. */
+const APP = [
+	"export async function remove(item) {",
+	"  close();",
+	"  await send(item);",
+	"  list.delete(item);",
+	"}",
+];
+const API = ["export const send = (item) => {", "  post(item);", "};"];
+const DIFF = [
+	added("app.ts", APP),
+	added("api.ts", API),
+	added("app.test.ts", ["it('removes', () => {});"]),
+];
+/** The batches sort by name: api.ts, app.ts, app.test.ts. All fit in one. */
+const STEPS = {
+	steps: [
+		step("Remove an item", "app.ts", 1, 5),
+		step("Send the item", "api.ts", 1, 3),
+		step("Check removing", "app.test.ts", 1, 1),
+	],
+};
+const TEXTS = {
+	steps: ["s1", "s2", "s3"].map((key) => ({ key, title: `Text ${key}` })),
+};
+const REMOVE = {
+	name: "Remove",
+	start: at("app.ts", 2),
+	places: [at("app.ts", 2), at("api.ts", 2)],
+	result: "It is gone",
+};
+const plan = (...names: string[]) => ({
+	flows: names.map((name) => ({ ...REMOVE, name })),
+	behaviours: [],
+});
+const leave = {
+	step: "s1",
+	note: "Closes the menu",
+	at: at("app.ts", 2),
+	next: at("app.ts", 3),
+};
+const send = {
+	step: "s2",
+	note: "Sends it",
+	at: at("api.ts", 2),
+	next: at("app.ts", 3),
+};
+const back = {
+	step: "s1",
+	note: "Takes it out of the list",
+	at: at("app.ts", 4),
+	next: null,
+};
+const TRACE = { stops: [leave, send, back] };
+const GOOD: Record<string, unknown> = {
+	"steps-1": STEPS,
+	"texts-1": TEXTS,
+	plan: plan("Remove"),
+	"flow-1": TRACE,
+};
+
+interface Settings {
+	analysis?: Analysis;
+	diff?: BuildInput["diff"];
+	base?: Record<string, string>;
+	/** Before the answer to this question. */
+	wait?: Record<string, Promise<void>>;
+	signal?: AbortSignal;
+}
+
+/** Runs a build with fixed answers. A question with no answer fails. */
+async function build(
+	answers: Record<string, unknown>,
+	{
+		analysis = { status: "none", reason: "no-typescript" },
+		diff = DIFF,
+		base = {},
+		wait = {},
+		signal = new AbortController().signal,
+	}: Settings = {},
+) {
+	const inputs: Record<string, string> = {};
+	const problems: Record<string, string[]> = {};
+	const states: { content: BuiltContent | null; progress: BuildProgress }[] =
+		[];
+	const call: Call = async ({ name, input, schema, findProblems }) => {
+		inputs[name] = input;
+		await wait[name];
+		const parsed = schema.safeParse(answers[name]);
+		if (!parsed.success) return { ok: false, error: `No answer to ${name}` };
+		problems[name] = findProblems(parsed.data);
+		return { ok: true, output: parsed.data };
+	};
+	const content = await buildFlows(
+		{
+			pullRequest: {
+				title: "T",
+				description: "Why",
+				mergeBaseSha: "m",
+				headSha: "h",
+			},
+			diff,
+			isIgnored: () => false,
+			readBase: async (path) => base[path] ?? null,
+		},
+		{
+			call,
+			analyse: async () => analysis,
+			onChange: (content, progress) => states.push({ content, progress }),
+			signal,
+		},
+	);
+	return { content, inputs, problems, states };
+}
+const call = (from: string, to: string): CodeLink => ({
+	from,
+	to,
+	kind: "calls",
+	source: "code",
+	proof: {
+		name: "send",
+		from: at("app.ts", 3),
+		to: at("api.ts", 1),
+		places: 1,
+		marks: [],
+	},
+});
+const withCode = (...links: CodeLink[]): Pick<Settings, "analysis"> => ({
+	analysis: {
+		status: "ready",
+		facts: {
+			links,
+			outsideUses: [],
+			implementations: [],
+			blocks: [
+				{
+					path: "app.ts",
+					kind: "function",
+					startLine: 1,
+					endLine: 5,
+					runsAgain: false,
+				},
+			],
+		},
+	},
+});
+
+test("joins all parts, with a line for each arrow", async () => {
+	const { content, problems } = await build(GOOD);
+	expect(Object.values(problems).flat()).toEqual([]);
+	expect(content.flows).toEqual([
+		{
+			id: "f1",
+			name: "Remove",
+			stops: [
+				{ step: "s1", note: "Closes the menu", way: null },
+				{ step: "s2", note: "Sends it", way: at("app.ts", 3) },
+				{ step: "s1", note: "Takes it out of the list", way: at("app.ts", 3) },
+			],
+		},
+	]);
+	expect(content.steps.map(({ title }) => title)).toEqual([
+		"Text s1",
+		"Text s2",
+		"Text s3",
+	]);
+	expect(content.notes).toEqual({
+		noAnalysis: "no-typescript",
+		failedCalls: {},
+	});
+});
+
+test("shows the steps first, and then each flow with those before it", async () => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const building = build(
+		{
+			...GOOD,
+			plan: plan("Remove", "Again"),
+			"flow-2": { stops: [send, back] },
+		},
+		{ wait: { "flow-1": promise } },
+	);
+	await Bun.sleep(5);
+	resolve();
+	const { states } = await building;
+	const flows = states.map(({ content }) =>
+		content?.flows.map(({ name }) => name).join(" "),
+	);
+	expect([...new Set(flows)]).toEqual([
+		undefined,
+		"",
+		"Remove",
+		"Remove Again",
+	]);
+	// A flow that shows does not change any more.
+	expect(states.at(-1)?.progress).toEqual({
+		steps: { done: 1, total: 1 },
+		flows: { done: 2, total: 2 },
+		texts: { done: 1, total: 1 },
+	});
+});
+
+test("cuts a very long line in every message", async () => {
+	const long = [...APP.slice(0, 4), `}// ${"x".repeat(5000)}`];
+	const { inputs } = await build(GOOD, {
+		diff: [added("app.ts", long), ...DIFF.slice(1)],
+	});
+	for (const name of ["plan", "steps-1", "texts-1", "flow-1"])
+		expect(inputs[name]).not.toContain("x".repeat(500));
+});
+
+test("says which lines have no step", async () => {
+	const { problems, content } = await build({
+		...GOOD,
+		"steps-1": { steps: STEPS.steps.slice(1) },
+	});
+	expect(problems["steps-1"]).toEqual(["No step has app.ts, new lines 1-5."]);
+	expect(content.steps.at(-1)).toMatchObject({
+		source: "rest",
+		title: "Other changes",
+	});
+});
+
+test("finds a stop that says what happens only after the call that it leaves with", async () => {
+	const { problems } = await build(
+		{
+			...GOOD,
+			"flow-1": {
+				stops: [
+					{ ...back, next: at("app.ts", 3) },
+					{ ...send, next: null },
+				],
+			},
+		},
+		withCode(),
+	);
+	expect(problems["flow-1"]?.[0]).toContain(
+		"says what happens at line 4, but the flow leaves this step at line 3",
+	);
+});
+
+test("joins two stops of one step, and leaves it where the second one does", async () => {
+	const { content } = await build({
+		...GOOD,
+		"flow-1": {
+			stops: [{ ...leave, next: at("other.ts", 9) }, leave, send, back],
+		},
+	});
+	expect(content.flows[0]?.stops.map(({ step }) => step)).toEqual([
+		"s1",
+		"s2",
+		"s1",
+	]);
+	expect(content.flows[0]?.stops[1]?.way).toEqual(at("app.ts", 3));
+});
+
+test("asks about a missing link alone, and uses only an answer with a line of the two steps", async () => {
+	const gap = async (chain: unknown[], analysis = {}) => {
+		const { content, inputs } = await build(
+			{
+				...GOOD,
+				"flow-1": { stops: [{ ...leave, next: null }, send, back] },
+				"gap-s1-s2": { chain },
+			},
+			analysis,
+		);
+		return {
+			way: content.flows[0]?.stops[1]?.way,
+			wasAsked: "gap-s1-s2" in inputs,
+		};
+	};
+	const line = at("app.ts", 3);
+	expect(await gap([{ step: "s1", line }])).toEqual({
+		way: line,
+		wasAsked: true,
+	});
+	expect((await gap([])).way).toBeUndefined();
+	expect(
+		(await gap([{ step: "s1", line: at("other.ts", 3) }])).way,
+	).toBeUndefined();
+	// The code shows this one, so nobody has to look for it.
+	expect(await gap([], withCode(call("s1", "s2")))).toEqual({
+		way: null,
+		wasAsked: false,
+	});
+});
+
+test("names each planned flow that it does not show", async () => {
+	const { content } = await build({
+		...GOOD,
+		plan: plan("Remove", "Same", "Small", "Lost", "Gap"),
+		"flow-2": TRACE,
+		"flow-3": { stops: [{ ...leave, next: null }] },
+		"flow-5": {
+			stops: [
+				{ ...leave, next: null },
+				{ ...send, next: null },
+			],
+		},
+	});
+	expect(content.flows.map(({ name }) => name)).toEqual(["Remove"]);
+	expect(content.leftOutFlows).toEqual([
+		{ name: "Same", reason: "same" },
+		{ name: "Small", reason: "one-step" },
+		{ name: "Lost", reason: "failed" },
+		{ name: "Gap", reason: "gaps" },
+	]);
+});
+
+test("takes out a Before about something that the old code did not know", async () => {
+	const beforeOf = async (before: string) => {
+		const { content } = await build(
+			{
+				...GOOD,
+				"texts-1": {
+					steps: TEXTS.steps.map((each) => ({
+						...each,
+						beforeAfter: [{ before, after: "It now closes." }],
+					})),
+				},
+			},
+			{
+				base: { "app.ts": "function remove() { warn(); }" },
+				diff: [
+					added("app.ts", [
+						...APP.slice(0, 1),
+						"  hideToast();",
+						...APP.slice(2),
+					]),
+					...DIFF.slice(1),
+				].map((file) => ({ ...file, oldPath: file.newPath })),
+			},
+		);
+		return content.steps[0]?.texts?.beforeAfter?.[0]?.before;
+	};
+	expect(await beforeOf("Before, the toast stayed open.")).toBeUndefined();
+	const right = "Before, remove only gave a warning.";
+	expect(await beforeOf(right)).toBe(right);
+});
+
+test("a part that fails does not lose the other parts", async () => {
+	const large = Array.from({ length: 400 }, (_, index) => `line ${index}`);
+	const { content } = await build(
+		{ "steps-1": STEPS, "texts-1": { steps: [] } },
+		{ diff: [...DIFF, added("large.ts", large)] },
+	);
+	expect(content.steps.map(({ source, title }) => [source, title])).toEqual([
+		["agent", "Remove an item"],
+		["agent", "Send the item"],
+		["agent", "Check removing"],
+		["app", "Changes in large.ts"],
+	]);
+	expect(content.notes.failedCalls).toEqual({ steps: 1, plan: 1 });
+});
+
+test("a build with no steps fails with the reason of the agent", async () => {
+	const failed = await build({ plan: plan("Remove") }).catch(
+		(error: unknown) => error,
+	);
+	expect(failed).toBeInstanceOf(BuildError);
+	expect((failed as BuildError).failure).toEqual({
+		kind: "agent",
+		detail: "No answer to steps-1",
+	});
+});
+
+test("asks nothing more after a stop", async () => {
+	const controller = new AbortController();
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const asked: string[] = [];
+	const building = buildFlows(
+		{
+			pullRequest: {
+				title: "T",
+				description: "",
+				mergeBaseSha: "m",
+				headSha: "h",
+			},
+			diff: DIFF,
+			isIgnored: () => false,
+			readBase: async () => null,
+		},
+		{
+			call: async ({ name, schema }) => {
+				asked.push(name);
+				await promise;
+				const parsed = schema.safeParse(GOOD[name]);
+				return parsed.success
+					? { ok: true, output: parsed.data }
+					: { ok: false, error: "" };
+			},
+			analyse: async () => ({ status: "none", reason: "failed" }),
+			onChange: () => {},
+			signal: controller.signal,
+		},
+	);
+	controller.abort();
+	resolve();
+	await expect(building).rejects.toThrow();
+	expect(asked.sort()).toEqual(["plan", "steps-1"]);
+});
+
+test("puts a test and the styles in the batch of their code", () => {
+	const names = [
+		"src/a/__tests__/menu.test.tsx",
+		"src/b/other.ts",
+		"src/a/menu.tsx",
+		"src/a/menu.module.css",
+	];
+	const paths = fileBatches(names.map((name) => added(name, ["x"])))
+		.flat()
+		.map(({ newPath }) => newPath);
+	expect(paths.at(-1)).toBe("src/b/other.ts");
+});
