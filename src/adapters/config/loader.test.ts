@@ -133,6 +133,21 @@ describe("loadConfig", () => {
 
 		expect(config.prompts).toEqual({ "commit-system": "terse" });
 	});
+	test("starts with a prompt slot of a newer version, and keeps it in the file", async () => {
+		const path = await configPath();
+		const prompts = {
+			"commit-system": "terse",
+			"slot-of-a-newer-version": "own",
+		};
+		await Bun.write(path, JSON.stringify({ ...CONFIG_TEMPLATE, prompts }));
+
+		const config = await loadConfig(path);
+		await updateConfig({ appearance: { colorTheme: "light" } }, path);
+
+		expect(config.prompts["commit-system"]).toBe("terse");
+		const written = await Bun.file(path).json();
+		expect(written.prompts).toEqual(prompts);
+	});
 	test("preserves appearance and agent panel through legacy normalization", async () => {
 		const path = await configPath();
 		const legacy = {
