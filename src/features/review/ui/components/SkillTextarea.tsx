@@ -3,8 +3,10 @@ import {
 	Fragment,
 	type KeyboardEvent,
 	type ReactNode,
+	type Ref,
 	useCallback,
 	useId,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -32,6 +34,7 @@ export interface SkillTextareaProps {
 	skills: readonly SkillSummary[];
 	onOpenSkillsSettings?: () => void;
 	pickerRequest: number;
+	inputRef?: Ref<HTMLTextAreaElement>;
 	"aria-label"?: string;
 	placeholder?: string;
 	rows?: number;
@@ -65,6 +68,7 @@ export function SkillTextarea({
 	onKeyDown,
 	skills,
 	pickerRequest,
+	inputRef,
 	onOpenSkillsSettings,
 	"aria-label": ariaLabel,
 	placeholder,
@@ -75,6 +79,10 @@ export function SkillTextarea({
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const backdropRef = useRef<HTMLDivElement | null>(null);
 	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+	useImperativeHandle(
+		inputRef,
+		() => textareaRef.current as HTMLTextAreaElement,
+	);
 	const previousSlashQuery = useRef<SlashQuery | null>(null);
 	const previousPickerRequest = useRef(pickerRequest);
 	const lastCaret = useRef(value.length);

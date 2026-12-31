@@ -272,8 +272,9 @@ Existing flat prompt files migrate lazily, once on first access of their slot:
 `mr-code.md` is absent. Do not move these files manually; the first read
 preserves their text in the new layout. `mr-system` is no longer a prompt slot.
 
-Activating a preset, changing review-agent settings, or changing the color
-theme persists the choice with `updateConfig`. That helper rewrites
+Activating a preset, changing review-agent settings, changing the color theme,
+or floating, docking, collapsing, or opening the agent panel persists the choice
+with `updateConfig`. That helper rewrites
 `config.json` and does not preserve comments, so keep important notes outside
 the generated config.
 
@@ -403,7 +404,9 @@ three review columns. The left sidebar offers **Layers** and **Files** tabs:
 Layers tracks generated review layers and coverage, while Files provides
 changed-file navigation. The centre column is reserved for the selected diff;
 it does not contain a second files browser. The right column provides persistent,
-read-only agent chat. Overview opens first with the merge-request description;
+read-only agent chat. Two buttons in the chat header float it over the review or
+collapse it; an Agent button in the header then shows the progress of all chats
+and opens it again. Overview opens first with the merge-request description;
 use the header to switch to Code for layers, files, and diffs, or back to
 Overview. Comments stay local drafts until you explicitly send each one as a
 positioned GitLab discussion or GitHub review comment. Each published

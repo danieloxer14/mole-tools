@@ -153,6 +153,7 @@ function normalizeConfig(raw: unknown): unknown {
 		review: input.review,
 		prompts: input.prompts,
 		appearance: input.appearance,
+		agentPanel: input.agentPanel,
 		reviewBabysitter: input.reviewBabysitter,
 		updates: input.updates,
 	};

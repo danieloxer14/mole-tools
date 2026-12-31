@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import type { AgentPanelLayout } from "../../../adapters/config/schema";
 import type { HostDiscussion, MrApprovalState } from "../../../ports/git-host";
 import { splitSourceLines } from "../../../shared/diff-context";
 import type { ParsedFileDiff } from "../../../shared/diff-parse";
@@ -31,6 +32,11 @@ import {
 	initialColumnWidth,
 	type ReviewColumn,
 } from "./column-resize";
+import {
+	AgentPanel,
+	AgentPanelButton,
+	agentActivity,
+} from "./components/AgentPanel";
 import { ChangedFiles } from "./components/ChangedFiles";
 import {
 	changedFileCount,
@@ -97,10 +103,12 @@ import {
 	runReviewRefresh,
 } from "./review-refresh";
 import { createReviewStateRequestSequence } from "./review-state-request-sequence";
+import { fetchAgentPanelLayout, useAgentPanel } from "./use-agent-panel";
 import { useImportance } from "./use-importance";
 import { useOnePager } from "./use-one-pager";
 import { useSkills } from "./use-skills";
 import { useSplitterResize } from "./use-splitter-resize";
+import { useUnreadChats } from "./use-unread-chats";
 import "./app.css";
 
 type ReviewStateResponse = ReviewApiState;
@@ -453,7 +461,11 @@ function useToasts() {
 	return { dismissToast, pushToast, toasts };
 }
 
-function ReviewApp() {
+function ReviewApp({
+	initialPanelLayout,
+}: {
+	initialPanelLayout: AgentPanelLayout;
+}) {
 	const token = useMemo(tokenFromLocation, []);
 	const [data, setData] = useState<ReviewStateResponse | null>(null);
 	const [versionStatus, setVersionStatus] =
@@ -468,6 +480,11 @@ function ReviewApp() {
 	);
 
 	const { dismissToast, pushToast, toasts } = useToasts();
+	const pushErrorToast = useCallback(
+		(message: string) => pushToast({ kind: "error", message }),
+		[pushToast],
+	);
+	const agentPanel = useAgentPanel(token, initialPanelLayout, pushErrorToast);
 	const [columnMinimums] = useState<ColumnWidths>(() => ({
 		left: initialColumnWidth("left", window.innerWidth),
 		right: initialColumnWidth("right", window.innerWidth),
@@ -641,6 +658,10 @@ function ReviewApp() {
 				const drafts = new Map(
 					fetched.drafts.map((draft) => [draft.id, draft]),
 				);
+				// Chats are never deleted, so a chat missing here is newer.
+				const newerChats = (current?.chats ?? []).filter(
+					(chat) => !fetched.chats.some((known) => known.id === chat.id),
+				);
 				for (const id of deletedDraftIds.current) drafts.delete(id);
 				if (current) {
 					for (const draft of current.drafts) {
@@ -658,19 +679,15 @@ function ReviewApp() {
 							drafts.set(draft.id, draft);
 					}
 				}
-				return { ...fetched, drafts: [...drafts.values()] };
+				return {
+					...fetched,
+					chats: [...fetched.chats, ...newerChats],
+					drafts: [...drafts.values()],
+				};
 			});
 		},
 		[],
 	);
-	const fetchReviewState = useCallback(async () => {
-		const request = reviewStateRequests.current.beginFetch();
-		const revisionsAtRequest = new Map(draftRevisions.current);
-		const next = await fetchState(token);
-		if (reviewStateRequests.current.canApplyFetch(request))
-			mergeFetchedDrafts(next, revisionsAtRequest);
-		return next;
-	}, [token, mergeFetchedDrafts]);
 	const patchChat = useCallback((chatId: string, patch: ChatRuntimePatch) => {
 		setChatRuntimes((current) => {
 			const runtime = current[chatId] ?? EMPTY_CHAT_RUNTIME;
@@ -681,6 +698,56 @@ function ReviewApp() {
 			};
 		});
 	}, []);
+	const polledChatIds = useRef<readonly string[]>([]);
+	/** Loads turns this page does not stream, because a reload dropped them. */
+	const loadPolledChats = useCallback(
+		async (next: ReviewStateResponse) => {
+			const chatIds = [
+				...new Set([...polledChatIds.current, ...next.busyChatIds]),
+			].filter((chatId) => !chatControllers.current.has(chatId));
+			polledChatIds.current = next.busyChatIds.filter((chatId) =>
+				chatIds.includes(chatId),
+			);
+			await Promise.all(
+				chatIds.map(async (chatId) => {
+					const requestId = chatHistoryRequests.current.next(chatId);
+					try {
+						const entries = await fetchChatHistory(token, chatId);
+						if (
+							!chatHistoryRequests.current.isCurrent(chatId, requestId) ||
+							chatControllers.current.has(chatId)
+						)
+							return;
+						const last = entries.at(-1);
+						const cutOff =
+							!next.busyChatIds.includes(chatId) &&
+							(last?.role === "user" || last?.partial === true);
+						patchChat(chatId, (current) => ({
+							entries,
+							loaded: true,
+							...(cutOff && !current.stopping
+								? { error: "The agent stopped before it finished." }
+								: {}),
+						}));
+					} catch {
+						// Keep polling; a transient history failure must not hide
+						// the eventual assistant entry.
+					}
+				}),
+			);
+		},
+		[token, patchChat],
+	);
+	const fetchReviewState = useCallback(async () => {
+		const request = reviewStateRequests.current.beginFetch();
+		const revisionsAtRequest = new Map(draftRevisions.current);
+		const next = await fetchState(token);
+		// Entries first: once the state says a turn ended, polling stops.
+		await loadPolledChats(next);
+		if (reviewStateRequests.current.canApplyFetch(request))
+			mergeFetchedDrafts(next, revisionsAtRequest);
+		return next;
+	}, [token, loadPolledChats, mergeFetchedDrafts]);
 
 	const resizeColumn = (column: ReviewColumn, requestedWidth: number) => {
 		const shell = reviewShell.current;
@@ -876,20 +943,41 @@ function ReviewApp() {
 		chatScope === "one-pager"
 			? (selectedOnePagerChatId ?? data?.activeOnePagerChatId ?? null)
 			: (selectedChatId ?? data?.activeChatId ?? null);
+	const allChats = data?.chats ?? [];
+	const allBusyChatIds = allChats
+		.map((chat) => chat.id)
+		.filter(
+			(id) => chatRuntimes[id]?.sending || data?.busyChatIds.includes(id),
+		);
+	const failedChatIds = new Set(
+		allChats
+			.map((chat) => chat.id)
+			.filter((id) => (chatRuntimes[id]?.error ?? null) !== null),
+	);
+	const activeChatId =
+		allChats.find(
+			(chat) =>
+				chat.id === selectedScopeChatId &&
+				(chat.kind ?? "review") === chatScope,
+		)?.id ?? null;
+	const unreadChats = useUnreadChats(
+		allBusyChatIds,
+		agentPanel.open,
+		activeChatId,
+	);
 	const chatSummaries: ChatSummary[] = [];
-	let activeChatId: string | null = null;
-	for (const chat of data?.chats ?? []) {
+	for (const chat of allChats) {
 		if ((chat.kind ?? "review") !== chatScope) continue;
-		if (chat.id === selectedScopeChatId) activeChatId = chat.id;
 		chatSummaries.push({
 			id: chat.id,
 			title: chat.title,
 			createdAt: chat.createdAt,
 			agent: chat.agent,
 			model: chat.model,
-			busy:
-				(chatRuntimes[chat.id]?.sending ?? false) ||
-				(data?.busyChatIds ?? []).includes(chat.id),
+			busy: allBusyChatIds.includes(chat.id),
+			...(unreadChats.unread.has(chat.id)
+				? { unread: failedChatIds.has(chat.id) ? "failed" : "finished" }
+				: {}),
 		});
 	}
 	const activeChat = activeChatId
@@ -901,6 +989,14 @@ function ReviewApp() {
 	const activeChatBusy = activeChatSummary?.busy ?? false;
 	const activeChatLoaded =
 		activeChatId !== null && chatRuntimes[activeChatId]?.loaded === true;
+	const panelError =
+		commentError ??
+		(chatScope === "one-pager" ? onePagerChatCreateError : null);
+	// The chat shows this error, so a collapsed panel would hide it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only a new error is news, not a collapse after the reviewer saw it.
+	useEffect(() => {
+		if (panelError !== null && !agentPanel.open) pushErrorToast(panelError);
+	}, [panelError, pushErrorToast]);
 	const activeChatIndex =
 		activeChatId === null
 			? -1
@@ -1030,32 +1126,16 @@ function ReviewApp() {
 			if (!active) return;
 			try {
 				const latest = await fetchReviewState();
-				const chatIds = [
-					...new Set([...runningChatIds, ...latest.busyChatIds]),
-				];
-				await Promise.all(
-					chatIds.map(async (chatId) => {
-						const isOnePagerChat = latest.chats.some(
-							(chat) =>
-								chat.id === chatId && (chat.kind ?? "review") === "one-pager",
-						);
-						if (chatControllers.current.has(chatId)) return;
-						const requestId = chatHistoryRequests.current.next(chatId);
-						try {
-							const entries = await fetchChatHistory(token, chatId);
-							if (
-								active &&
-								chatHistoryRequests.current.isCurrent(chatId, requestId) &&
-								!chatControllers.current.has(chatId)
-							)
-								patchChat(chatId, { entries, loaded: true });
-							if (isOnePagerChat) onePager.scheduleRefresh();
-						} catch {
-							// Keep polling; a transient history failure must not hide
-							// the eventual assistant entry.
-						}
-					}),
-				);
+				if (
+					latest.chats.some(
+						(chat) =>
+							(chat.kind ?? "review") === "one-pager" &&
+							(runningChatIds.includes(chat.id) ||
+								latest.busyChatIds.includes(chat.id)) &&
+							!chatControllers.current.has(chat.id),
+					)
+				)
+					onePager.scheduleRefresh();
 				if (!active) return;
 				if (latest.busyChatIds.length > 0)
 					timer = window.setTimeout(refresh, 750);
@@ -1068,13 +1148,7 @@ function ReviewApp() {
 			active = false;
 			window.clearTimeout(timer);
 		};
-	}, [
-		token,
-		busyChatIds,
-		patchChat,
-		fetchReviewState,
-		onePager.scheduleRefresh,
-	]);
+	}, [busyChatIds, fetchReviewState, onePager.scheduleRefresh]);
 
 	const selectedFile =
 		data?.diff.find((file) => filePath(file) === selectedPath) ?? null;
@@ -2193,6 +2267,7 @@ function ReviewApp() {
 	};
 	const explainDiscussion = (discussionId: string) => {
 		if (creatingChat) return;
+		agentPanel.reveal();
 		setCreatingChat(true);
 		void fetch(apiUrl("/api/comments/explain", token), {
 			method: "POST",
@@ -2276,6 +2351,7 @@ function ReviewApp() {
 	};
 	const handleLineSelection = (selection: DiffLineSelection) => {
 		if (!activeChatId) return;
+		agentPanel.reveal();
 		patchChat(activeChatId, (current) => ({
 			tags: current.tags.some((tag) => chatTagsEqual(tag, selection))
 				? current.tags
@@ -2284,6 +2360,7 @@ function ReviewApp() {
 	};
 	const handleMarkdownTag = (selection: MarkdownBlockSelection) => {
 		if (!activeChatId) return;
+		agentPanel.reveal();
 		const tag: ChatTag = {
 			kind: "markdown",
 			path: selection.path,
@@ -2299,6 +2376,7 @@ function ReviewApp() {
 	};
 	const handleFileTag = (path: string) => {
 		if (!activeChatId) return;
+		agentPanel.reveal();
 		const tag: ChatTag = { kind: "file", path };
 		patchChat(activeChatId, (current) => ({
 			tags: current.tags.some((candidate) => chatTagsEqual(candidate, tag))
@@ -2308,6 +2386,7 @@ function ReviewApp() {
 	};
 	const handleDescriptionTag = (tag: DescriptionChatTag) => {
 		if (!activeChatId) return;
+		agentPanel.reveal();
 		patchChat(activeChatId, (current) => ({
 			tags: current.tags.some((candidate) => chatTagsEqual(candidate, tag))
 				? current.tags
@@ -2321,6 +2400,7 @@ function ReviewApp() {
 				"review") !== "one-pager"
 		)
 			return;
+		agentPanel.reveal();
 		patchChat(activeChatId, (current) => ({
 			tags: current.tags.some((candidate) => chatTagsEqual(candidate, tag))
 				? current.tags
@@ -2341,6 +2421,9 @@ function ReviewApp() {
 	const reviewShellStyle = {
 		"--left-column-width": `${columnWidths.left}px`,
 		"--right-column-width": `${columnWidths.right}px`,
+		...(agentPanel.open && agentPanel.floating
+			? { "--agent-panel-cover": "calc(var(--right-column-width) + 1.5rem)" }
+			: {}),
 	} as CSSProperties;
 
 	return (
@@ -2378,13 +2461,27 @@ function ReviewApp() {
 					setSettingsInitialTab("prompts");
 					setSettingsOpen(true);
 				}}
+				agentButton={
+					agentPanel.open ? null : (
+						<AgentPanelButton
+							ref={agentPanel.openButtonRef}
+							activity={agentActivity(
+								allChats,
+								allBusyChatIds,
+								unreadChats.endedWhileHidden,
+								failedChatIds,
+							)}
+							onOpen={agentPanel.show}
+						/>
+					)
+				}
 			/>
 			<Toasts toasts={toasts} onDismiss={dismissToast} />
 			<div
 				className={
 					reviewView === "overview"
-						? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(480px,1fr)_auto_var(--right-column-width)]"
-						: "grid min-h-0 min-w-0 flex-1 grid-cols-[var(--left-column-width)_auto_minmax(480px,1fr)_auto_var(--right-column-width)]"
+						? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(480px,1fr)_auto]"
+						: "grid min-h-0 min-w-0 flex-1 grid-cols-[var(--left-column-width)_auto_minmax(480px,1fr)_auto]"
 				}
 				ref={reviewShell}
 			>
@@ -2523,54 +2620,58 @@ function ReviewApp() {
 							: {})}
 					/>
 				) : null}
-				<ReviewSplitter
-					aria-label="Resize chat column"
-					aria-valuemax={rightColumnMaximum}
-					aria-valuemin={columnMinimums.right}
-					aria-valuenow={columnWidths.right}
-					onKeyDown={(event) => handleSplitterKeyDown(event, "right")}
-					onPointerCancel={splitterResize.onPointerEnd}
-					onPointerDown={(event) =>
-						splitterResize.onPointerDown(event, "right", columnWidths.right)
-					}
-					onPointerMove={splitterResize.onPointerMove}
-					onPointerUp={splitterResize.onPointerEnd}
-					onLostPointerCapture={splitterResize.onLostPointerCapture}
-				/>
-				<ChatPane
-					worktreePath={data.worktreePath}
-					skills={skills}
-					transcript={activeChat.entries}
-					tags={activeChat.tags}
-					tools={activeChat.tools}
-					streamingSegments={activeChat.streamingSegments}
-					error={
-						activeChat.error ??
-						commentError ??
-						(chatScope === "one-pager" ? onePagerChatCreateError : null)
-					}
-					sending={activeChat.sending}
-					busy={activeChatBusy}
-					stopping={activeChat.stopping}
-					chats={chatSummaries}
-					activeChatId={activeChatId}
-					onSelectChat={handleSelectChat}
-					onNewChat={() => handleNewChat()}
-					onOpenSkillsSettings={() => {
-						setSettingsInitialTab("skills");
-						setSettingsOpen(true);
-					}}
-					creatingChat={creatingChat}
-					draft={activeChat.draft}
-					onDraftChange={(value) => {
-						if (activeChatId) patchChat(activeChatId, { draft: value });
-					}}
-					onSend={handleChatSend}
-					onStop={handleChatStop}
-					onRemoveTag={removeChatTag}
-					onClearTags={clearTags}
-					onOpenFileRef={openFileRef}
-				/>
+				<AgentPanel open={agentPanel.open} floating={agentPanel.floating}>
+					<ReviewSplitter
+						aria-label="Resize chat column"
+						aria-valuemax={rightColumnMaximum}
+						aria-valuemin={columnMinimums.right}
+						aria-valuenow={columnWidths.right}
+						onKeyDown={(event) => handleSplitterKeyDown(event, "right")}
+						onPointerCancel={splitterResize.onPointerEnd}
+						onPointerDown={(event) =>
+							splitterResize.onPointerDown(event, "right", columnWidths.right)
+						}
+						onPointerMove={splitterResize.onPointerMove}
+						onPointerUp={splitterResize.onPointerEnd}
+						onLostPointerCapture={splitterResize.onLostPointerCapture}
+					/>
+					<ChatPane
+						worktreePath={data.worktreePath}
+						skills={skills}
+						transcript={activeChat.entries}
+						tags={activeChat.tags}
+						tools={activeChat.tools}
+						streamingSegments={activeChat.streamingSegments}
+						error={activeChat.error ?? panelError}
+						sending={activeChat.sending}
+						busy={activeChatBusy}
+						stopping={activeChat.stopping}
+						chats={chatSummaries}
+						activeChatId={activeChatId}
+						onSelectChat={handleSelectChat}
+						onNewChat={() => handleNewChat()}
+						onOpenSkillsSettings={() => {
+							setSettingsInitialTab("skills");
+							setSettingsOpen(true);
+						}}
+						creatingChat={creatingChat}
+						draft={activeChat.draft}
+						onDraftChange={(value) => {
+							if (activeChatId) patchChat(activeChatId, { draft: value });
+						}}
+						onSend={handleChatSend}
+						onStop={handleChatStop}
+						onRemoveTag={removeChatTag}
+						onClearTags={clearTags}
+						onOpenFileRef={openFileRef}
+						composerRef={agentPanel.composerRef}
+						panel={{
+							floating: agentPanel.floating,
+							onToggleFloating: agentPanel.toggleFloating,
+							onCollapse: agentPanel.collapse,
+						}}
+					/>
+				</AgentPanel>
 			</div>
 			<Dialog
 				open={externalFile !== null}
@@ -2690,6 +2791,10 @@ function ReviewApp() {
 const root = document.getElementById("root");
 if (!root) throw new Error("Review UI root is missing");
 const reviewRoot = root;
-void bootColorTheme(tokenFromLocation(), () => {
-	createRoot(reviewRoot).render(<ReviewApp />);
+const panelLayout = fetchAgentPanelLayout(tokenFromLocation());
+void bootColorTheme(tokenFromLocation(), async () => {
+	const initialPanelLayout = await panelLayout;
+	createRoot(reviewRoot).render(
+		<ReviewApp initialPanelLayout={initialPanelLayout} />,
+	);
 });

@@ -95,6 +95,13 @@ export const AppearanceConfigSchema = z.object({
 	colorTheme: ColorThemeSchema.default("default"),
 });
 
+/** Where the review UI shows its agent panel. */
+export const AgentPanelLayoutSchema = z.object({
+	open: z.boolean().default(true),
+	floating: z.boolean().default(false),
+});
+export type AgentPanelLayout = z.infer<typeof AgentPanelLayoutSchema>;
+
 /** Unknown config keys are stripped for forward compatibility across feature branches. */
 export const ConfigSchema = z.object({
 	providers: z.record(z.string().min(1), ProviderProfileSchema),
@@ -114,6 +121,7 @@ export const ConfigSchema = z.object({
 	review: ReviewConfigSchema,
 	prompts: z.partialRecord(PromptNameSchema, PresetNameSchema).default({}),
 	appearance: AppearanceConfigSchema.optional(),
+	agentPanel: AgentPanelLayoutSchema.optional(),
 	reviewBabysitter: ReviewBabysitterConfigSchema.optional(),
 	updates: z
 		.object({

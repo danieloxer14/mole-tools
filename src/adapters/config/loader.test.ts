@@ -133,7 +133,7 @@ describe("loadConfig", () => {
 
 		expect(config.prompts).toEqual({ "commit-system": "terse" });
 	});
-	test("preserves appearance through legacy normalization", async () => {
+	test("preserves appearance and agent panel through legacy normalization", async () => {
 		const path = await configPath();
 		const legacy = {
 			ollama: {
@@ -143,12 +143,14 @@ describe("loadConfig", () => {
 			jira: { enabled: false, branchPattern: "[A-Z]+-[0-9]+" },
 			diff: { ignore: [] },
 			appearance: { colorTheme: "light" },
+			agentPanel: { open: false, floating: true },
 		};
 		await Bun.write(path, JSON.stringify(legacy));
 
 		const config = await loadConfig(path);
 
 		expect(config.appearance).toEqual({ colorTheme: "light" });
+		expect(config.agentPanel).toEqual({ open: false, floating: true });
 	});
 	test("preserves babysitter settings through legacy normalization", async () => {
 		const path = await configPath();
