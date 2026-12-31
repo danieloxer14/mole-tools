@@ -2,11 +2,16 @@ import {
 	Bot,
 	Check,
 	ChevronDown,
+	CircleCheck,
 	Eraser,
 	Loader2,
+	PanelRight,
+	PanelRightClose,
+	PictureInPicture2,
 	Plus,
 	SendHorizontal,
 	Square,
+	TriangleAlert,
 	Wrench,
 	X,
 } from "lucide-react";
@@ -14,7 +19,9 @@ import {
 	type FormEvent,
 	type KeyboardEvent,
 	type MouseEvent as ReactMouseEvent,
+	type Ref,
 	useCallback,
+	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -60,11 +67,15 @@ export interface ChatToolActivity {
 	phase: "start" | "end";
 }
 
+export type ChatOutcome = "finished" | "failed";
+
 export interface ChatSummary {
 	id: string;
 	title: string;
 	createdAt: string;
 	busy: boolean;
+	/** How the last turn ended, until the reviewer sees this chat. */
+	unread?: ChatOutcome;
 	agent: PromptAgentName | null;
 	model: string | null;
 }
@@ -94,6 +105,12 @@ export interface ChatPaneProps {
 	onClearTags?: () => void;
 	onOpenFileRef?: (path: string) => void;
 	skills?: readonly SkillSummary[];
+	composerRef?: Ref<HTMLTextAreaElement>;
+	panel?: {
+		floating: boolean;
+		onToggleFloating: () => void;
+		onCollapse: () => void;
+	};
 }
 
 function tagLabel(tag: ChatTag): string {
@@ -354,8 +371,27 @@ function roleLabel(role: string): string {
 	if (role === "assistant") return "Assistant";
 	return role;
 }
-export function chatLabel(chat: ChatSummary, index: number): string {
+export function chatLabel(
+	chat: Pick<ChatSummary, "title">,
+	index: number,
+): string {
 	return chat.title || `New chat ${index + 1}`;
+}
+
+function ChatOutcomeIcon({ outcome }: { outcome: ChatOutcome }) {
+	return outcome === "failed" ? (
+		<TriangleAlert
+			className="size-4 text-destructive"
+			role="img"
+			aria-label="Turn failed"
+		/>
+	) : (
+		<CircleCheck
+			className="size-4 text-success"
+			role="img"
+			aria-label="New answer"
+		/>
+	);
 }
 
 export function ChatPane({
@@ -382,6 +418,8 @@ export function ChatPane({
 	onClearTags,
 	onOpenFileRef,
 	skills = EMPTY_SKILLS,
+	composerRef,
+	panel,
 }: ChatPaneProps) {
 	const currentSkillNames = useMemo(() => {
 		const names = new Set<string>();
@@ -406,6 +444,9 @@ export function ChatPane({
 		? chatLabel(activeChat, activeChatIndex)
 		: "No chats";
 	const isBusy = sending || busy;
+	const unreadOutcome =
+		chats.find((chat) => chat.unread === "failed")?.unread ??
+		chats.find((chat) => chat.unread)?.unread;
 
 	const forceScrollOnNextLayout = useRef(false);
 	const scrollToBottom = useCallback((force = false) => {
@@ -439,6 +480,15 @@ export function ChatPane({
 		streamingSegments,
 		transcript,
 	]);
+
+	// Docking, floating and collapsing change only the size of the transcript.
+	useEffect(() => {
+		const element = transcriptElement.current;
+		if (!element) return;
+		const observer = new ResizeObserver(() => scrollToBottom());
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [scrollToBottom]);
 
 	const handleTranscriptScroll = () => {
 		const element = transcriptElement.current;
@@ -485,6 +535,33 @@ export function ChatPane({
 						>
 							<Plus aria-hidden />
 						</IconButton>
+						{panel ? (
+							<>
+								<IconButton
+									label={
+										panel.floating ? "Dock agent panel" : "Float agent panel"
+									}
+									tooltip={
+										panel.floating
+											? "Dock the panel beside the review"
+											: "Float the panel over the review"
+									}
+									onClick={panel.onToggleFloating}
+								>
+									{panel.floating ? (
+										<PanelRight aria-hidden />
+									) : (
+										<PictureInPicture2 aria-hidden />
+									)}
+								</IconButton>
+								<IconButton
+									label="Collapse agent panel"
+									onClick={panel.onCollapse}
+								>
+									<PanelRightClose aria-hidden />
+								</IconButton>
+							</>
+						) : null}
 					</div>
 				</div>
 				<DropdownMenu>
@@ -495,11 +572,18 @@ export function ChatPane({
 								variant="outline"
 								size="xs"
 								className="w-full min-w-0 max-w-full justify-between"
-								aria-label="Switch chat"
+								aria-label={
+									unreadOutcome
+										? `Switch chat, ${unreadOutcome === "failed" ? "a turn failed" : "new answer"} in another chat`
+										: "Switch chat"
+								}
 							>
 								<span className="min-w-0 flex-1 truncate text-left [overflow-wrap:anywhere]">
 									{activeLabel}
 								</span>
+								{unreadOutcome ? (
+									<ChatOutcomeIcon outcome={unreadOutcome} />
+								) : null}
 								<Badge variant="outline">{chats.length}</Badge>
 								<ChevronDown className="size-4" aria-hidden />
 							</Button>
@@ -525,6 +609,8 @@ export function ChatPane({
 												role="img"
 												aria-label="Turn running"
 											/>
+										) : chat.unread ? (
+											<ChatOutcomeIcon outcome={chat.unread} />
 										) : (
 											<span className="size-4 shrink-0" aria-hidden />
 										)}
@@ -751,6 +837,7 @@ export function ChatPane({
 					skills={skills}
 					onOpenSkillsSettings={onOpenSkillsSettings}
 					pickerRequest={0}
+					inputRef={composerRef}
 				/>
 				<div className="flex min-w-0 items-center justify-between gap-2">
 					{!isBusy ? (

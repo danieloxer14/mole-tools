@@ -19,6 +19,8 @@ import {
 	type OmpModelCatalogProcessRunner,
 } from "../../adapters/agent/model-catalog-omp";
 import {
+	type AgentPanelLayout,
+	AgentPanelLayoutSchema,
 	ColorThemeSchema,
 	type Config,
 	ReviewConfigSchema,
@@ -200,7 +202,15 @@ export interface ReviewRoutesOptions {
 	config?:
 		| (Pick<Config, "jira"> &
 				Partial<
-					Pick<Config, "review" | "prompts" | "diff" | "appearance" | "updates">
+					Pick<
+						Config,
+						| "review"
+						| "prompts"
+						| "diff"
+						| "appearance"
+						| "agentPanel"
+						| "updates"
+					>
 				>)
 		| {
 				diff?: { ignore?: string[] };
@@ -784,6 +794,9 @@ export function createReviewRoutes(
 				(options.config as Config | undefined)?.appearance?.colorTheme ??
 				"default",
 		},
+		agentPanel: AgentPanelLayoutSchema.parse(
+			(options.config as Config | undefined)?.agentPanel ?? {},
+		),
 	};
 	let persistedReviewConfig: Config["review"] = ReviewConfigSchema.parse(
 		options.config?.review ?? {},
@@ -1099,6 +1112,18 @@ export function createReviewRoutes(
 			throw error;
 		}
 		return jsonResponse({ colorTheme: parsed.data.colorTheme });
+	}
+
+	async function updateAgentPanelLayout(request: Request): Promise<Response> {
+		const parsed = AgentPanelLayoutSchema.required().safeParse(
+			await parseBody(request),
+		);
+		if (!parsed.success)
+			return jsonResponse({ error: parsed.error.message }, 400);
+		const agentPanel: AgentPanelLayout = parsed.data;
+		await options.persistConfig?.({ agentPanel });
+		settings.agentPanel = agentPanel;
+		return jsonResponse(agentPanel);
 	}
 
 	async function promptRead(url: URL, slot: PromptName): Promise<Response> {
@@ -3837,6 +3862,18 @@ export function createReviewRoutes(
 				url.pathname === "/api/settings/appearance"
 			) {
 				return await updateAppearanceSettings(request);
+			}
+			if (
+				request.method === "GET" &&
+				url.pathname === "/api/settings/agent-panel"
+			) {
+				return jsonResponse(settings.agentPanel);
+			}
+			if (
+				request.method === "POST" &&
+				url.pathname === "/api/settings/agent-panel"
+			) {
+				return await updateAgentPanelLayout(request);
 			}
 			if (url.pathname.startsWith("/api/prompts/")) {
 				const suffix = url.pathname.slice("/api/prompts/".length);

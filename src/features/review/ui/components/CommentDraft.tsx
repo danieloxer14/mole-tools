@@ -212,7 +212,10 @@ export function CommentDraft({
 						Cancel
 					</Button>
 				</div>
-				<div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+				<div
+					className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2"
+					data-action-group="draft-actions"
+				>
 					{canEdit && fromChat ? (
 						<Tooltip>
 							<TooltipTrigger

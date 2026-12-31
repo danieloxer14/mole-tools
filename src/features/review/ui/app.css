@@ -281,7 +281,10 @@
 	.diff-table .diff-line[data-selected="true"] { background: color-mix(in oklch, var(--color-primary) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-primary) 40%, transparent); }
 	.diff-table .expand-context-row td, .diff-table .inter-hunk-context td { color: var(--color-muted-foreground); text-align: center; }
 	.diff-table .inter-hunk-context td { font-style: italic; }
-	.line-actions { display: flex; gap: --spacing(1); opacity: 0; position: absolute; right: --spacing(2); top: 50%; transform: translateY(-50%) translateX(--spacing(1)); transition: opacity 150ms ease-out, transform 150ms ease-out; z-index: 1; }
+	/* --agent-panel-cover is the width the floating agent panel hides. Actions sit left of it, without a layout change. */
+	[data-action-group] { position: relative; right: var(--agent-panel-cover, 0px); }
+	.line-actions { display: flex; gap: --spacing(1); opacity: 0; position: absolute; right: calc(--spacing(2) + var(--agent-panel-cover, 0px)); top: 50%; transform: translateY(-50%) translateX(--spacing(1)); transition: opacity 150ms ease-out, transform 150ms ease-out; z-index: 1; }
+	.diff-table.side-by-side td:nth-child(2) .line-actions { right: --spacing(2); }
 	.diff-table tr:hover .line-actions, .diff-table tr:focus-within .line-actions { opacity: 1; transform: translateY(-50%); }
 
 	.layer-markdown { box-sizing: border-box; min-width: 0; max-width: 100%; max-height: 18rem; overflow: auto; overflow-wrap: anywhere; }
@@ -342,7 +345,7 @@
 	.markdown-block { border-radius: var(--radius-md); margin: 0 --spacing(-2); padding: 0 --spacing(2); position: relative; transition: background-color 150ms ease-out; }
 	.markdown-block:hover { background: color-mix(in oklch, var(--color-muted) 40%, transparent); }
 	.markdown-block[data-drag-selected] { background: color-mix(in oklch, var(--color-primary) 10%, transparent); }
-	.markdown-block-actions { display: flex; gap: --spacing(1); opacity: 0; position: absolute; right: --spacing(-1); top: --spacing(1); transition: opacity 150ms ease-out; }
+	.markdown-block-actions { display: flex; gap: --spacing(1); opacity: 0; position: absolute; right: calc(--spacing(-1) + var(--agent-panel-cover, 0px)); top: --spacing(1); transition: opacity 150ms ease-out; }
 	.markdown-block:hover .markdown-block-actions, .markdown-block:focus-within .markdown-block-actions { opacity: 1; }
 	.markdown-block-tag, .markdown-block-comment { @apply inline-flex h-6 items-center rounded-md bg-secondary px-2 text-xs font-medium text-secondary-foreground transition-colors duration-150 ease-out hover:bg-secondary/80; }
 	.inline-comment-row td, .selection-comment-row td { background: var(--color-background); box-sizing: border-box; min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: --spacing(2); }

@@ -181,6 +181,7 @@ Implemented HTTP surface:
 | `POST /api/chat`                                     | Accept `{ chatId, message, tags[], openFile }` and stream text/tool/error frames.                                                                                                                                                                                                                                                       |
 | `POST /api/chat/cancel`                              | Accept `{ chatId }`, abort that chat's active turn, and return `204`.                                                                                                                                                                                                                                                                   |
 | `POST /api/chats`                                    | Create and activate a chat; return `201` with `{ chats, activeChatId }`.                                                                                                                                                                                                                                                                |
+| `GET` / `POST /api/settings/agent-panel`             | Read or save the agent panel layout `{ open, floating }`. A save needs both fields and writes only `agentPanel` in `config.json`. |
 | `POST /api/chats/active`                             | Accept `{ chatId }`, persist the selection, and return `204` (`404` for an unknown chat).                                                                                                                                                                                                                                               |
 | `POST /api/comments/draft`                           | Accept `{ selection, filePath }`; persist and return an empty local draft.                                                                                                                                                                                                                                                              |
 | `POST /api/comments/explain`                         | Accept `{ discussionId }`; create and activate a chat titled after that published discussion and return `201` with `{ chatId, chats, activeChatId, message }`, where `message` is the first-turn text the browser then sends through `POST /api/chat`. `400` for a missing id, `404` for an unknown discussion; neither creates a chat. |
@@ -243,7 +244,8 @@ agent chat.
   activity, context tags (diff line ranges, rendered-Markdown block ranges,
   whole files, and description tags), composer, New chat button, chat switcher,
   and Stop. General discussions appear in Overview with an Explain action per
-  discussion, not in the agent chat.
+  discussion, not in the agent chat. The panel can float or collapse, as
+  described in **Agent panel layout** below.
 
 In `Overview` view, the left review layers/changed-files pane, its splitter,
 and the centre diff column are replaced by one vertically scrolling page.
@@ -285,6 +287,46 @@ drag, including captured movement outside the handle. Matching `pointerup`,
 `pointercancel`, lost pointer capture, or the first matching move without the
 primary button ends the drag; button-up hover after termination does not
 resize. Keyboard controls remain available.
+
+### Agent panel layout
+
+The agent panel works the same in every review view. It is open and docked by
+default. Two buttons in its header change that:
+
+- **Float agent panel** / **Dock agent panel** switches between docked and
+  floating. Docked, the panel is the right column and takes width from the
+  review. Floating, it lies over the bottom right of the review, below the file
+  header. It never changes the size or the scroll position of the review, and
+  the page next to it stays usable. Its left edge still resizes it. The actions
+  of diff lines, Markdown blocks, discussions and comment drafts move left of
+  the floating panel, so they stay reachable.
+- **Collapse agent panel** hides the panel and gives its width to the review.
+  An Agent button then appears first in the header's action group and opens the
+  panel again in the mode it had.
+
+The Agent button covers every chat of the review, including one-pager chats. It
+shows one icon per state, each with its own shape: a spinner while a turn runs,
+a check when an answer finished, and a warning triangle when a turn failed. Its
+accessible name and tooltip name the chat, or give the number of chats. A status
+region announces the same text. Opening the panel clears the finished and failed
+icons. The review agents run without prompts, so there is no state for an agent
+that waits for the user.
+
+A chat whose turn ended while it was not on screen keeps a check or a triangle
+in the chat switcher until the reviewer selects it. This is page state; a reload
+clears it. After a reload during a turn, a turn that ended without a complete
+answer counts as failed.
+
+The panel stays mounted in every mode, so the draft, the transcript position and
+a running answer survive. The Agent button moves the keyboard focus to the
+composer, and Collapse moves it to the Agent button. Tagging and Explain open a
+collapsed panel and leave the focus where it is. An error that only the panel
+would show, such as a failed comment creation, also appears as a toast while the
+panel is collapsed.
+
+Both choices apply to all reviews. They are saved as `agentPanel`
+(`{ "open": true, "floating": false }`) in `config.json`, like the color theme,
+and the page reads them before its first render.
 
 When a newer version is available, the main header's right action group ends
 with an **Update X.Y.Z available** button. It opens an **Update mole-tools**

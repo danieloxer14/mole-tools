@@ -6803,6 +6803,74 @@ describe("appearance settings API", () => {
 		expect(await getResponse.json()).toEqual({ colorTheme: "default" });
 	});
 });
+describe("agent panel settings API", () => {
+	const url = `/api/settings/agent-panel?t=${token}`;
+	const save = (body: unknown) =>
+		request(url, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+
+	test("is open and docked by default and reads the configured layout", async () => {
+		const defaults = createReviewRoutes({ token, state: state() });
+		expect(await (await defaults(request(url))).json()).toEqual({
+			open: true,
+			floating: false,
+		});
+
+		const configured = createReviewRoutes({
+			token,
+			state: state(),
+			config: {
+				jira: { enabled: false },
+				agentPanel: { open: false, floating: true },
+			},
+		});
+		expect(await (await configured(request(url))).json()).toEqual({
+			open: false,
+			floating: true,
+		});
+	});
+
+	test("saves only the layout, so other settings on disk stay", async () => {
+		const persisted: Partial<Config>[] = [];
+		const routes = createReviewRoutes({
+			token,
+			state: state(),
+			persistConfig: async (partial) => {
+				persisted.push(partial);
+			},
+		});
+		const response = await routes(save({ open: false, floating: true }));
+		expect(response.status).toBe(200);
+		expect(persisted).toEqual([
+			{ agentPanel: { open: false, floating: true } },
+		]);
+		expect(await (await routes(request(url))).json()).toEqual({
+			open: false,
+			floating: true,
+		});
+	});
+
+	test("rejects a partial layout and keeps the old one when saving fails", async () => {
+		const routes = createReviewRoutes({
+			token,
+			state: state(),
+			persistConfig: async () => {
+				throw new Error("persist failed");
+			},
+		});
+		expect((await routes(save({ open: false }))).status).toBe(400);
+		expect((await routes(save({ open: false, floating: true }))).status).toBe(
+			500,
+		);
+		expect(await (await routes(request(url))).json()).toEqual({
+			open: true,
+			floating: false,
+		});
+	});
+});
 describe("skills API", () => {
 	test("implements the skills CRUD, version, and error contracts", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "skills-routes-"));

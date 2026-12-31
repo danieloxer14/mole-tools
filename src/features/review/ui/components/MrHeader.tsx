@@ -1,5 +1,5 @@
 import { Check, Copy, ExternalLink, RefreshCw, Settings } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type {
 	GitHostProvider,
 	MrApprovalState,
@@ -46,6 +46,8 @@ export interface MrHeaderProps {
 	} | null;
 	onUpdateAutoOpened: (version: string) => void;
 	onOpenSettings: () => void;
+	/** Shown while the agent panel is collapsed. */
+	agentButton?: ReactNode;
 }
 
 const PROVIDER_PRESENTATION: Record<
@@ -140,6 +142,7 @@ export function MrHeader({
 	update,
 	onUpdateAutoOpened,
 	onOpenSettings,
+	agentButton,
 }: MrHeaderProps) {
 	const [copied, setCopied] = useState(false);
 	const copyTimer = useRef<Timer | undefined>(undefined);
@@ -301,6 +304,7 @@ export function MrHeader({
 				className="ml-auto inline-flex shrink-0 items-center gap-2 whitespace-nowrap leading-none"
 				data-header-actions=""
 			>
+				{agentButton}
 				<IconButton
 					label="Refresh review and layers"
 					tooltip="Fetch latest MR state, sync when needed, and regenerate layers"
