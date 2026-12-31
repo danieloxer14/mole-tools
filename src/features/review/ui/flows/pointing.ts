@@ -61,8 +61,9 @@ const CARD_MS = 400;
 const LINE_MS = 500;
 /** From one option to the next. The pointer can go over an option on its way to the view. */
 const NEXT_OPTION_MS = 150;
-/** Enough to go over the space to the preview. */
+/** Enough to go over the space to the preview. From a list, the way is longer. */
 const CLOSE_MS = 250;
+const CLOSE_FROM_LIST_MS = 500;
 
 export const NOTHING: Pointing = {
 	over: null,
@@ -100,6 +101,9 @@ const isSame = (a: OpenPreview, b: OpenPreview | null | undefined): boolean =>
 	b.stepId === a.stepId &&
 	b.anchor === a.anchor;
 
+const closing = ({ closes, list }: Pointing): Pointing["closes"] =>
+	closes ?? { ms: list ? CLOSE_FROM_LIST_MS : CLOSE_MS };
+
 function enter(
 	state: Pointing,
 	{ source, anchor, canOpen }: Extract<PointingEvent, { type: "enter" }>,
@@ -114,8 +118,7 @@ function enter(
 	// The linked line is between an open list and a preview above it.
 	const isOnTheWay =
 		list !== null && (source.kind === "option" || source.kind === "line");
-	const closes =
-		preview && !isOnTheWay ? (state.closes ?? { ms: CLOSE_MS }) : null;
+	const closes = preview && !isOnTheWay ? closing(state) : null;
 	const isNextOption = list !== null && preview !== null;
 	// Each move on an option starts its time again, so only a pointer that rests changes it.
 	const isWaiting =
@@ -140,7 +143,7 @@ export function point(state: Pointing, event: PointingEvent): Pointing {
 				...state,
 				over: null,
 				opens: null,
-				closes: state.preview && (state.closes ?? { ms: CLOSE_MS }),
+				closes: state.preview && closing(state),
 			};
 		case "enterPreview":
 			return { ...state, over: null, opens: null, closes: null };

@@ -323,6 +323,12 @@
 	.link-label > svg { flex-shrink: 0; height: 0.75rem; width: 0.75rem; }
 	.link-label[data-link-active] { background: var(--color-link-mark); border-color: var(--color-link-mark); color: var(--color-background); }
 	.link-label:is(:hover, :focus-visible) { box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-link-mark) 50%, transparent); }
+	/* The dark layer behind a preview. The strong lines are above it, so they need an own background. */
+	.link-shade { animation: enter 150ms ease-out; background: var(--link-shade); left: 0; pointer-events: none; position: absolute; right: 0; z-index: 18; --tw-enter-opacity: 0; }
+	.flows-pane:has(> .link-shade) .link-line:has(.link-label[data-link-active]) { background-color: var(--color-background); position: relative; z-index: 19; }
+	.flows-pane:has(> .link-shade) .diff-line-add.link-line:has(.link-label[data-link-active]) { background-image: linear-gradient(var(--color-diff-add-bg) 0 0); }
+	/* The header of a file is above the strong lines, because they scroll below it. */
+	.flows-pane:has(> .link-shade) [data-diff-scroll] > header::after { background: var(--link-shade); content: ""; inset: 0; pointer-events: none; position: absolute; }
 	.diff-table tr:hover .line-actions, .diff-table tr:focus-within .line-actions { opacity: 1; transform: translateY(-50%); }
 	.diff-table tr.link-line .link-tools .line-actions { position: static; transform: none; }
 

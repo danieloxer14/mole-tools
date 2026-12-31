@@ -26,6 +26,7 @@ export function CodeLines({
 	indent = 0,
 	withNumbers = false,
 	header,
+	start,
 }: {
 	file: ParsedFileDiff;
 	/** The lines around, for the colours. */
@@ -36,6 +37,8 @@ export function CodeLines({
 	indent?: number;
 	withNumbers?: boolean;
 	header?: ReactNode;
+	/** The index of the line to bring into sight. */
+	start?: number;
 }) {
 	const path = filePath(file);
 	const language = path.split(".").pop() ?? "text";
@@ -49,7 +52,7 @@ export function CodeLines({
 						<td colSpan={2}>{header}</td>
 					</tr>
 				) : null}
-				{lines.map((line) => {
+				{lines.map((line, index) => {
 					const { kind, oldLine, newLine, text } = line;
 					const names = namesOn(ends, path, newLine, indent);
 					const { tokens, tokenized } = lineHighlight(
@@ -60,7 +63,7 @@ export function CodeLines({
 					return (
 						<tr
 							key={lineLabel(line)}
-							data-code-line={newLine ?? undefined}
+							data-start={index === start || undefined}
 							className={cn(
 								`diff-line diff-line-${kind}`,
 								names.length > 0 && "link-line",

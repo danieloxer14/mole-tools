@@ -165,16 +165,18 @@ function linksByStep(
 			});
 		}
 	}
+	type Kind = { kind: StepLinkKind };
+	const byKind = (a: Kind, b: Kind) =>
+		KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind);
 	const inOrder = (side: LinkedStep[] = []) =>
 		side.toSorted(
 			(a, b) =>
-				KIND_ORDER.indexOf(a.link.kind) - KIND_ORDER.indexOf(b.link.kind) ||
-				b.link.proof.places - a.link.proof.places,
+				byKind(a.link, b.link) || b.link.proof.places - a.link.proof.places,
 		);
 	return (id: string) => ({
 		callers: inOrder(sides.callers.get(id)),
 		needs: inOrder(sides.needs.get(id)),
-		links: lines.get(id) ?? [],
+		links: (lines.get(id) ?? []).toSorted(byKind),
 	});
 }
 

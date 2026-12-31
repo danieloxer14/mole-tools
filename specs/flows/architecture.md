@@ -463,16 +463,18 @@ All that the user sees is calculated from this object:
 | The column scrolls | To the first card that glows, after 200 ms |
 | The list | `list !== null` |
 
-There is no way to set the dark layer. It is drawn by `Preview.tsx`, together with the preview.
+There is no way to set the dark layer. `Preview.tsx` draws it in the pane of the code, together
+with the preview. So the layer cannot be there without a preview.
 
 **One preview.** `Preview.tsx` is there one time in the page, not in each card and each file.
 Cards, names, labels and options only send `enter`, `leave` and `press`. One table has the
 times: 400 ms for a card, 500 ms for a name, a label and an option, 150 ms for the next
-option, and 250 ms to close.
+option, and 250 ms to close. With an open list it is 500 ms to close, because the way from an
+option into the preview is longer.
 
 **Special cases, as rules of the reducer:**
 
-- *A card that appears under a still pointer* (P1.3). A card that is under the pointer when it is drawn says so in its `enter`, until a `leave`. Then `enter` starts no timer.
+- *A card that appears under a still pointer* (P1.3). A card that is under the pointer when it is drawn says so in its `enter`, until a `leave`. Then `enter` starts no timer. The same is true for an `enter` at the place of the last move, because the page moved and not the pointer. The page keeps this place with a listener on the window: an open menu does not give its events to the page.
 - *After a press on a link* (L2.2). A new store starts with `over` set to the link that the user came through.
 - *A name or a label.* Only a move of the pointer on it starts the timer, because a line can come under a still pointer.
 - *A drag.* A move with a pressed button, or with selected text, starts no timer.
@@ -485,10 +487,10 @@ place keeps the line and the list free.
 
 **The strong line in the dark layer.** The draft cut holes in the layer, with rectangles that
 it found in the page. The new version uses the CSS of the rows: when a preview is open, the
-pane has one attribute, and all rows except the strong ones get darker. It needs no
-rectangles, no scroll listener and no search in the page. *Risk:* the rows must get the same
-darkness as the space around them. If this looks bad in the first try, use the holes, but
-calculate them from the same `preview`.
+layer is one element over the code, and the strong rows are above it. It needs no
+rectangles, no scroll listener and no search in the page. A strong row that scrolls below
+the header of the file must stay below it, so the header is above both and has its own dark
+cover.
 
 **Performance.** The store is outside of the React state. A row or a card listens only to its
 own answer, as in the draft. So a move of the pointer does not draw the diff again.

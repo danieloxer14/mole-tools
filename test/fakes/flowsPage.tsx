@@ -228,11 +228,20 @@ export function openFlowsPage(
 		return found;
 	};
 	const text_ = () => document.body.textContent ?? "";
+	// Each event has its own place, as from a hand that moves.
+	let clientX = 0;
 	const pointer = (type: string, on: Element, init: MouseEventInit = {}) =>
 		on.dispatchEvent(
-			Object.assign(new window.MouseEvent(type, { bubbles: true, ...init }), {
-				pointerType: "mouse",
-			}),
+			Object.assign(
+				new window.MouseEvent(type, {
+					bubbles: true,
+					clientX: clientX++,
+					...init,
+				}),
+				{
+					pointerType: "mouse",
+				},
+			),
 		);
 	return {
 		seen,

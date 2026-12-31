@@ -316,7 +316,12 @@ function StepCard({
 			ref={card}
 			data-card={stepId}
 			data-came-from={isLast || undefined}
-			onPointerEnter={() => enter(!cameUnderPointer.current)}
+			onPointerEnter={({ clientX, clientY }) => {
+				// The card can also move under a pointer that is still.
+				const { x, y } = pointer.current;
+				if (clientX === x && clientY === y) cameUnderPointer.current = true;
+				enter(!cameUnderPointer.current);
+			}}
 			onPointerLeave={() => {
 				cameUnderPointer.current = false;
 				store.send({ type: "leave" });

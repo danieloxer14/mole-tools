@@ -61,7 +61,7 @@ export function StepPage({ step }: { step: StepView }) {
 				tabIndex={0}
 				onScroll={() => store.send({ type: "closePreview" })}
 				className={cn(
-					"flows-pane relative min-h-0 min-w-0 overflow-y-auto outline-none [--agent-panel-cover:var(--pane-cover)] focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
+					"flows-pane relative isolate min-h-0 min-w-0 overflow-y-auto outline-none [--agent-panel-cover:var(--pane-cover)] focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
 					!isAlone &&
 						"col-start-3 row-start-1 row-end-3 @min-[72rem]:row-end-2",
 				)}

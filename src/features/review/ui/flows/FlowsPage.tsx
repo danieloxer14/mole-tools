@@ -16,6 +16,7 @@ import { FlowTabs } from "./FlowTabs";
 import { LinkList } from "./LinkList";
 import { buildModel, buildStatus, countOutside, type StepView } from "./model";
 import { PlaceBar } from "./PlaceBar";
+import { Preview } from "./Preview";
 import {
 	movePlace,
 	type PlaceAction,
@@ -83,6 +84,15 @@ export function FlowsPage({
 	const sources = useMemo(() => new Map<string, Promise<string>>(), [diff]);
 
 	const pointer = useRef({ x: -1, y: -1 });
+	useEffect(() => {
+		// On the window, because an open menu keeps its events.
+		const keep = ({ clientX, clientY }: PointerEvent) => {
+			pointer.current = { x: clientX, y: clientY };
+		};
+		window.addEventListener("pointermove", keep, { capture: true });
+		return () =>
+			window.removeEventListener("pointermove", keep, { capture: true });
+	}, []);
 	const codeOf = useMemo(() => {
 		const known = new Map<StepView["step"], ReturnType<typeof stepFiles>>();
 		return ({ step }: StepView) => {
@@ -164,12 +174,7 @@ export function FlowsPage({
 				sources,
 			}}
 		>
-			<div
-				className="@container flex min-h-0 min-w-0 flex-1 flex-col"
-				onPointerMove={({ clientX, clientY }) => {
-					pointer.current = { x: clientX, y: clientY };
-				}}
-			>
+			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
 				{/* The floating agent panel starts below these rows. */}
 				<div ref={publishToPage} className="shrink-0">
 					<FlowTabs leftOutFlows={content.leftOutFlows} />
@@ -179,6 +184,7 @@ export function FlowsPage({
 					<StepPage step={step} />
 					{/* Its own list for each visit, so none is still closing. */}
 					<LinkList key={visit} />
+					<Preview step={step} />
 				</PointingContext.Provider>
 				{outside > 0 ? (
 					<p className="shrink-0 border-t px-3 py-1 text-xs text-muted-foreground">

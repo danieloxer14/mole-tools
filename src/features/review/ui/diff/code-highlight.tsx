@@ -242,5 +242,10 @@ export function CodeHighlight({
 						</Fragment>
 					);
 				});
-	return highlighted ? <span className="shiki">{content}</span> : content;
+	// The names stay the same elements when the colours come, because the pointer can be on one.
+	return highlighted || names.length > 0 ? (
+		<span className={highlighted ? "shiki" : undefined}>{content}</span>
+	) : (
+		content
+	);
 }
