@@ -80,6 +80,7 @@ import {
 } from "./components/ui/dialog";
 import { Spinner } from "./components/ui/spinner";
 import { projectWebUrl } from "./description-media";
+import type { DiffComments } from "./diff/types";
 import { createDraftEditQueue } from "./draft-edit-queue";
 import { loadFeatureFlags, useConfirmedFeatureFlag } from "./feature-flags";
 import { type DraftGeneration, fromChatAvailability } from "./from-chat";
@@ -2421,6 +2422,27 @@ function ReviewApp({
 	const clearTags = () => {
 		if (activeChatId) patchChat(activeChatId, { tags: [] });
 	};
+	const diffComments: DiffComments = {
+		discussions: data.discussions,
+		collapsedDiscussionIds: data.collapsedDiscussionIds,
+		onCollapsedDiscussionIdsChange: saveCollapsedDiscussionIds,
+		onExplainDiscussion: explainDiscussion,
+		explainDisabled: creatingChat,
+		drafts: data.drafts,
+		onLineSelection: handleLineSelection,
+		onCommentSelection: createCommentDraft,
+		onFileTag: handleFileTag,
+		onCancelDraft: cancelCommentDraft,
+		onEditDraft: updateCommentDraft,
+		onSendDraft: sendCommentDraft,
+		onRetryDraft: retryCommentDraft,
+		fromChat: {
+			availability: activeFromChatAvailability,
+			generations: draftGenerations,
+			onGenerate: generateFromChat,
+			onStop: stopFromChat,
+		},
+	};
 	const leftColumnMaximum = maximumColumnWidth("left");
 	const rightColumnMaximum = maximumColumnWidth("right");
 	const reviewShellStyle = {
@@ -2556,12 +2578,7 @@ function ReviewApp({
 						largeFileLineThreshold={data.largeFileLineThreshold}
 						fileContents={fileContents}
 						fileContentsError={fileContentsError}
-						discussions={data.discussions}
-						collapsedDiscussionIds={data.collapsedDiscussionIds}
-						onCollapsedDiscussionIdsChange={saveCollapsedDiscussionIds}
-						onExplainDiscussion={explainDiscussion}
-						explainDisabled={creatingChat}
-						drafts={data.drafts}
+						{...diffComments}
 						onModeChange={setDiffMode}
 						importance={selectedImportance}
 						summary={selectedSummary}
@@ -2588,21 +2605,8 @@ function ReviewApp({
 							});
 						}}
 						onExpandDiff={(file) => fetchExpandedDiff(token, filePath(file))}
-						onLineSelection={handleLineSelection}
-						onCommentSelection={createCommentDraft}
 						onMarkdownTag={handleMarkdownTag}
-						onFileTag={handleFileTag}
 						onMarkdownComment={createMarkdownCommentDraft}
-						onCancelDraft={cancelCommentDraft}
-						onEditDraft={updateCommentDraft}
-						onSendDraft={sendCommentDraft}
-						onRetryDraft={retryCommentDraft}
-						fromChat={{
-							availability: activeFromChatAvailability,
-							generations: draftGenerations,
-							onGenerate: generateFromChat,
-							onStop: stopFromChat,
-						}}
 					/>
 				</section>
 				{reviewView === "overview" ? (

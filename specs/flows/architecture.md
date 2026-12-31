@@ -333,17 +333,17 @@ limit. The user then has flows without cards.
 | --- | --- |
 | `code-highlight.tsx` | The colours of one line, its changed words, and marked names |
 | `diff-rows.ts` | Pure. From a file, its parts, the source and the opened gaps to a list of rows |
-| `DiffTable.tsx` | Draws the rows, with comments, tags, selection, drag and importance |
+| `DiffTable.tsx`, `DiffLineRow.tsx` | Draw the rows, with comments, tags, selection, drag and importance |
 | `DiffHeader.tsx` | The path, the counts, Find, the layout, whole file, tag and Viewed, with a place for more controls |
-| `use-find.ts`, `use-expand.ts` | The state of Find and of the opened gaps |
-| `DiscussionCard.tsx`, `RenderedMarkdown.tsx` | Moved out as they are |
+| `use-find.ts`, `use-opened-gaps.ts`, `use-collapsed-diff.ts`, `use-collapsed-discussions.ts` | One piece of state each |
+| `DiscussionCard.tsx`, `ImportanceStrip.tsx`, `Draft.tsx`, `RenderedMarkdown.tsx` | Moved out as they are |
 | `DiffView.tsx` | The Code tab: its own scroll area, header, file title, Markdown and table |
 
 **A row knows its place.** `diff-rows.ts` gives for each row the line, and its place in the
 *full* diff of the file, or `null` for a line that is not in the diff:
 
 ```ts
-interface DiffRow { line: DiffLine; place: { hunk: DiffHunk; index: number } | null; … }
+interface LineRow { line: DiffLine; place: { hunk: DiffHunk; hunkIndex: number; … } | null; … }
 ```
 
 A comment, a score and a drag need a place. A tag does not. So D4.4 has one implementation,
