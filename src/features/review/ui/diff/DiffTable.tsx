@@ -182,6 +182,7 @@ export function DiffTable({
 
 	const renderLine = ({ line, place, hunkHeader: hunk, findId }: LineRow) => {
 		const point = pointOf(line);
+		const { isOwn, mark } = decorate?.(line) ?? {};
 		const dragRow =
 			place && point ? { hunkIndex: place.hunkIndex, ...point } : undefined;
 		const isAnchor =
@@ -203,7 +204,8 @@ export function DiffTable({
 			<>
 				<DiffLineRow
 					line={line}
-					isOwn={decorate?.(line).isOwn}
+					isOwn={isOwn}
+					mark={mark}
 					changes={place?.changes}
 					mode={mode}
 					language={language}

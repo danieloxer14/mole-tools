@@ -32,6 +32,7 @@ const contentOf = (flows: Flow[], important: string[] = []): PlaceContent => ({
 			files: [],
 		})),
 		links: [{ from: "t", to: "c", kind: "tests", source: "ai", line: null }],
+		outsideUses: [],
 		flows,
 	}),
 	important,
@@ -316,7 +317,7 @@ describe("the saved place", () => {
 		expect(readPlace(saved(place), "build 1", withList)).toEqual({
 			...place,
 			visit: 0,
-			arrival: { line: null, test: null },
+			arrival: { line: null, test: null, from: null },
 		});
 	});
 

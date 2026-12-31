@@ -38,8 +38,8 @@ test("a test belongs to the first code that it tests, and not to another test", 
 test("an arrow is solid only for a call with one target, or the return from it", () => {
 	expect(arrivals(stops("a", "b", "a"), [code("a", "b")])).toEqual([
 		null,
-		"code",
-		"code",
+		"call",
+		"return",
 	]);
 	// The flow did not come from b, so this is not a return.
 	expect(arrivals(stops("a", "b"), [code("b", "a")])).toEqual([null, "ai"]);
@@ -50,7 +50,7 @@ test("an arrow is solid only for a call with one target, or the return from it",
 	]);
 	expect(
 		arrivals(stops("a", "b"), [code("a", "b"), code("a", "c", "calls", 9)])[1],
-	).toBe("code");
+	).toBe("call");
 	expect(arrivals(stops("a", "b"), [code("a", "b", "uses")])[1]).toBe("ai");
 	expect(arrivals(stops("a", "b"), [code("a", "b", "tests")])[1]).toBe("none");
 });

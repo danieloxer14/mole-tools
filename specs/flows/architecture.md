@@ -98,7 +98,7 @@ false build for the prototype.
 src/features/review/flows/          server, and pure code for both sides
   schema.ts           the types of the saved file. No file access.
   step-lines.ts       lines, ranges, and the parts of a diff that a step has
-  links.ts            joins links, decides the arrows and the gaps
+  links.ts            decides the arrows and the gaps, and which code a test belongs to
   coverage.ts         each changed line in exactly one step
   store.ts            reads and writes the flows folder
   job.ts              the one running build: start, join, watch, stop, retry
@@ -128,7 +128,10 @@ src/features/review/ui/flows/       the view
   flow-graph.ts  graph-layout.ts  reading-order.ts  member-code.ts  link-lines.ts
   FlowsView.tsx  FlowsPage.tsx  FlowTabs.tsx  PlaceBar.tsx  StepPage.tsx
   StepDiff.tsx  LinkedSteps.tsx  LinkedLine.tsx  LinkList.tsx  Preview.tsx
-  FlowGraph.tsx  MemberCode.tsx  parts.tsx
+  FlowGraph.tsx  MemberCode.tsx  CodeLines.tsx  parts.tsx
+  step-code.ts        the lines that a card shows
+  side-columns.ts     the widths of the two sides
+  use-arrival.ts      scrolls to the link, the test or the old place, one time for each visit
 ```
 
 Rules:
@@ -422,18 +425,20 @@ has a step. Before all flows are ready, the function is not called.
 ## 8. What the pointer is on
 
 `pointing.ts` replaces six pieces of the draft. It is a pure function from a state and an
-event to a new state, and a small store that runs one timer.
+event to a new state, and a small store that runs the timers in that state.
 
 ```ts
 type Source =
-  | { kind: "card" | "test"; stepId: string }
-  | { kind: "line" | "name" | "label"; lineId: string; targets: Target[] }
-  | { kind: "option"; lineId: string; target: Target };
+  | { kind: "card"; stepId: string }          // also the row of a test
+  | { kind: "line" | "name" | "label"; line: string; targets: Target[] }
+  | { kind: "option"; line: string; target: Target };
 
 interface Pointing {
   over: Source | null;                       // the pointer or the keyboard
-  list: { source: Source; anchor: Element } | null;
-  preview: { source: Source; target: Target; anchor: Element } | null;
+  list: { line: string; targets: Target[]; anchor: Element } | null;
+  preview: { source: Source; stepId: string; anchor: Element } | null;
+  opens: { preview; ms: number } | null;     // the store runs one timer for each
+  closes: { ms: number } | null;
 }
 ```
 
@@ -467,9 +472,10 @@ option, and 250 ms to close.
 
 **Special cases, as rules of the reducer:**
 
-- *A card that appears under a still pointer* (P1.3). A new store gets the source that is under the pointer at that moment. It opens no preview for it until a `leave`.
+- *A card that appears under a still pointer* (P1.3). A card that is under the pointer when it is drawn says so in its `enter`, until a `leave`. Then `enter` starts no timer.
 - *After a press on a link* (L2.2). A new store starts with `over` set to the link that the user came through.
-- *A drag.* `enter` with a pressed button, or with selected text, starts no timer.
+- *A name or a label.* Only a move of the pointer on it starts the timer, because a line can come under a still pointer.
+- *A drag.* A move with a pressed button, or with selected text, starts no timer.
 - *Into the preview.* `enter` on the preview stops the close timer. While the pointer is between an option and the preview, another option needs 150 ms, so passing over it changes nothing.
 
 **Where the preview goes** (`preview-spot.ts`) is a pure function from four rectangles: the

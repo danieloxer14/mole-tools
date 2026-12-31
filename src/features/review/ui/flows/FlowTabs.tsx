@@ -192,9 +192,16 @@ type Arrow = Pick<StopView, "way"> & {
 };
 
 const ARROW_WORDS: Record<Arrow["arrival"], string> = {
-	code: "A call in the code, or the return from one",
+	call: "A call in the code",
+	return: "The return from a call in the code",
 	ai: "Joined by the AI",
 	none: "Nothing in the code was found that leads to the next step",
+};
+
+/** A return goes against the call, so the arrow must not look like one. */
+const ARROW_LABELS: Partial<Record<Arrow["arrival"], string>> = {
+	return: "returns",
+	none: "no link",
 };
 
 function FlowArrow({ arrival, way }: Arrow) {
@@ -209,18 +216,18 @@ function FlowArrow({ arrival, way }: Arrow) {
 				aria-label={words}
 				className={cn(
 					"relative flex shrink-0 items-center text-muted-foreground",
-					arrival === "none" ? "w-12" : "w-5",
+					ARROW_LABELS[arrival] ? "w-12" : "w-5",
 				)}
 			>
-				{arrival === "none" ? (
+				{ARROW_LABELS[arrival] ? (
 					<span className="absolute inset-x-0 bottom-1/2 pb-1 text-center text-[10px] leading-none">
-						no link
+						{ARROW_LABELS[arrival]}
 					</span>
 				) : null}
 				<span
 					className={cn(
 						"flex-1 border-t",
-						arrival === "code"
+						arrival === "call" || arrival === "return"
 							? "border-foreground/70"
 							: "border-foreground/50 border-dotted",
 					)}

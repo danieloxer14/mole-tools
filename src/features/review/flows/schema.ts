@@ -83,7 +83,9 @@ const CodeLinkSchema = LinkEndsSchema.extend({
 	proof: LinkProofSchema,
 });
 export type CodeLink = z.infer<typeof CodeLinkSchema>;
+/** The agent finds only the code that a test checks. */
 const AiLinkSchema = LinkEndsSchema.extend({
+	kind: z.literal("tests"),
 	source: z.literal("ai"),
 	/** The line in `to` that the agent named. Null when its answers differ. */
 	line: CodePlaceSchema.nullable(),

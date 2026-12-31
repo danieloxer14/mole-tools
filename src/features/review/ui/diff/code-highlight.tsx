@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type BundledLanguage, codeToTokens, type ThemedToken } from "shiki";
 import { splitSourceLines } from "../../../../shared/diff-context";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
@@ -11,12 +11,16 @@ interface CodeHighlightProps {
 	tokens?: readonly ThemedToken[];
 	tokenized?: boolean;
 	changes?: readonly TextRange[];
+	/** Names to mark, in the order of the line. */
+	names?: readonly TextRange[];
+	renderName?: (name: TextRange, code: ReactNode) => ReactNode;
 }
 
 type CodeToken = Pick<ThemedToken, "content" | "htmlStyle">;
 
 interface CodeSegment {
-	changed: boolean;
+	/** The range that it is in. */
+	range: TextRange | undefined;
 	start: number;
 	pieces: (CodeToken & { start: number })[];
 }
@@ -127,22 +131,24 @@ export function lineHighlight(
 	};
 }
 
-/** Split syntax tokens at changed-range edges, grouped into changed/unchanged runs. */
+/** Splits syntax tokens at the edges of the ranges, and groups them by range. */
 function codeSegments(
 	tokens: readonly CodeToken[],
-	changes: readonly TextRange[],
+	ranges: readonly TextRange[],
+	/** Where the tokens start in the line. */
+	offset = 0,
 ): CodeSegment[] {
 	const segments: CodeSegment[] = [];
-	let changeIndex = 0;
-	let start = 0;
+	let index = 0;
+	let start = offset;
 	for (const { content, htmlStyle } of tokens) {
 		const tokenStart = start;
 		const tokenEnd = tokenStart + content.length;
 		while (start < tokenEnd) {
-			let change = changes[changeIndex];
-			if (change && change.end <= start) change = changes[++changeIndex];
-			const changed = change !== undefined && change.start <= start;
-			const boundary = changed ? change?.end : change?.start;
+			while ((ranges[index]?.end ?? Infinity) <= start) index++;
+			const next = ranges[index];
+			const range = next && next.start <= start ? next : undefined;
+			const boundary = range ? range.end : next?.start;
 			const end = Math.min(tokenEnd, boundary ?? tokenEnd);
 			const piece = {
 				start,
@@ -150,22 +156,45 @@ function codeSegments(
 				htmlStyle,
 			};
 			const segment = segments.at(-1);
-			if (segment?.changed === changed) segment.pieces.push(piece);
-			else segments.push({ changed, start, pieces: [piece] });
+			if (segment && segment.range === range) segment.pieces.push(piece);
+			else segments.push({ range, start, pieces: [piece] });
 			start = end;
 		}
 	}
 	return segments;
 }
 
-const NO_CHANGES: readonly TextRange[] = [];
+const NO_RANGES: readonly TextRange[] = [];
+
+/** The code of a line, or of a part of it, with its changed words. */
+const withChanges = (
+	tokens: readonly CodeToken[],
+	changes: readonly TextRange[],
+	offset = 0,
+): ReactNode[] =>
+	codeSegments(tokens, changes, offset).map((segment) => {
+		const pieces = segment.pieces.map((piece) => (
+			<span key={piece.start} style={piece.htmlStyle}>
+				{piece.content}
+			</span>
+		));
+		return segment.range ? (
+			<span key={segment.start} className="diff-word">
+				{pieces}
+			</span>
+		) : (
+			<Fragment key={segment.start}>{pieces}</Fragment>
+		);
+	});
 
 export function CodeHighlight({
 	text,
 	language,
 	tokens,
 	tokenized = false,
-	changes = NO_CHANGES,
+	changes = NO_RANGES,
+	names = NO_RANGES,
+	renderName = (_, code) => <span className="link-name">{code}</span>,
 }: CodeHighlightProps) {
 	const [lineTokens, setLineTokens] = useState<readonly CodeToken[] | null>(
 		null,
@@ -198,22 +227,20 @@ export function CodeHighlight({
 	}, [language, text, tokenized]);
 
 	const highlighted = tokenized ? tokens : lineTokens;
-	if (!highlighted && changes.length === 0) return <>{text}</>;
-	const content = codeSegments(highlighted ?? [{ content: text }], changes).map(
-		(segment) => {
-			const pieces = segment.pieces.map((piece) => (
-				<span key={piece.start} style={piece.htmlStyle}>
-					{piece.content}
-				</span>
-			));
-			return segment.changed ? (
-				<span key={segment.start} className="diff-word">
-					{pieces}
-				</span>
-			) : (
-				<Fragment key={segment.start}>{pieces}</Fragment>
-			);
-		},
-	);
+	if (!highlighted && changes.length === 0 && names.length === 0)
+		return <>{text}</>;
+	const code = highlighted ?? [{ content: text }];
+	// A name is one control, also when only a part of it changed.
+	const content =
+		names.length === 0
+			? withChanges(code, changes)
+			: codeSegments(code, names).map(({ range, start, pieces }) => {
+					const part = withChanges(pieces, changes, start);
+					return (
+						<Fragment key={start}>
+							{range ? renderName(range, part) : part}
+						</Fragment>
+					);
+				});
 	return highlighted ? <span className="shiki">{content}</span> : content;
 }

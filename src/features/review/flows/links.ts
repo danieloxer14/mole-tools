@@ -16,10 +16,11 @@ export function testHosts(links: readonly StepLink[]): Map<string, string> {
 }
 
 /**
- * How a flow gets to a stop. `code`: the code has this call, or returns from it. `ai`:
- * the agent joined the two. `none`: nobody found a way. Null for the first stop.
+ * How a flow gets to a stop. `call`: the code has this call. `return`: the flow comes back
+ * from a call that this stop made. `ai`: the agent joined the two. `none`: nobody found a
+ * way. Null for the first stop.
  */
-export type Arrival = "code" | "ai" | "none" | null;
+export type Arrival = "call" | "return" | "ai" | "none" | null;
 
 export function arrivals(
 	stops: readonly FlowStop[],
@@ -49,8 +50,8 @@ export function arrivals(
 		const isReturn = stops
 			.slice(0, index - 1)
 			.some((stop) => stop.step === step);
-		if (hasSureCall(before, step) || (isReturn && hasSureCall(step, before)))
-			return "code";
+		if (hasSureCall(before, step)) return "call";
+		if (isReturn && hasSureCall(step, before)) return "return";
 		return way !== null || areJoined(links, before, step) ? "ai" : "none";
 	});
 }

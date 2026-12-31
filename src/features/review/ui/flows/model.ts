@@ -2,11 +2,14 @@ import type { HostDiscussion } from "../../../../ports/git-host";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import { type Arrival, arrivals, testHosts } from "../../flows/links";
 import {
+	type CodeLink,
 	type CodePlace,
+	type CodeSpan,
 	type FlowStep,
 	type FlowsContent,
 	isTestStep,
 	type LineRange,
+	type StepLinkKind,
 } from "../../flows/schema";
 import {
 	type ChangedLine,
@@ -24,6 +27,38 @@ import { readingOrder } from "./reading-order";
  * a viewed mark or a comment makes only the status again.
  */
 
+/** What a link says, read from its start and from its end. */
+export const LINK_WORDS: Record<StepLinkKind, { to: string; from: string }> = {
+	calls: { to: "Calls", from: "Called by" },
+	implements: { to: "Implements", from: "Implemented by" },
+	uses: { to: "Uses", from: "Used by" },
+	tests: { to: "Tests", from: "Tested by" },
+};
+/** The order of the cards. */
+const KIND_ORDER = Object.keys(LINK_WORDS);
+
+/** A step on one side of the open step. */
+export interface LinkedStep {
+	stepId: string;
+	/** For example "Calls" or "Used by". */
+	word: string;
+	link: CodeLink;
+	/** Both steps are test code. The view hides these at first. */
+	betweenTests: boolean;
+}
+
+/** A name in the step where a link starts or ends. */
+export interface LinkedLine {
+	/** The name in this step. */
+	at: CodeSpan;
+	/** The step at the other end, and the name there. */
+	stepId: string;
+	other: CodeSpan;
+	kind: StepLinkKind;
+	/** `to`: this step has the call. `from`: it has the code that is called. */
+	direction: "to" | "from";
+}
+
 export interface StepView {
 	id: string;
 	/** Its number, such as "12". A test of step 12 has "12a". */
@@ -38,6 +73,14 @@ export interface StepView {
 	/** Tests of this step that belong to other code. */
 	alsoTestedBy: readonly string[];
 	paths: readonly string[];
+	/** The steps that call or use this one. */
+	callers: readonly LinkedStep[];
+	/** The steps that this one calls or uses. */
+	needs: readonly LinkedStep[];
+	/** Every place of these links in this step. */
+	links: readonly LinkedLine[];
+	/** Unchanged code that uses this step. */
+	outsideUses: readonly CodePlace[];
 }
 
 export interface StopView {
@@ -63,6 +106,8 @@ export interface FlowsModel {
 	byId: ReadonlyMap<string, StepView>;
 }
 
+export const placeKey = ({ path, line }: CodePlace) => `${path}:${line}`;
+
 type Span = Omit<LineRange, "path">;
 
 const letters = (index: number): string =>
@@ -76,11 +121,72 @@ function groupOf(step: FlowStep): (typeof GROUPS)[number] {
 	return isTestStep(step) ? "test" : "code";
 }
 
+/** The links of each step, for its two sides and for its lines. */
+function linksByStep(
+	links: FlowsContent["links"],
+	isTestCode: (stepId: string) => boolean,
+) {
+	const sides = {
+		callers: new Map<string, LinkedStep[]>(),
+		needs: new Map<string, LinkedStep[]>(),
+	};
+	const lines = new Map<string, LinkedLine[]>();
+	const add = <T>(all: Map<string, T[]>, id: string, item: T) => {
+		const own = all.get(id);
+		if (own) own.push(item);
+		else all.set(id, [item]);
+	};
+	for (const link of links) {
+		if (link.source === "ai" || link.kind === "tests") continue;
+		const { from, to, kind, proof } = link;
+		const words = LINK_WORDS[kind];
+		const betweenTests = isTestCode(from) && isTestCode(to);
+		add(sides.needs, from, { stepId: to, word: words.to, link, betweenTests });
+		add(sides.callers, to, {
+			stepId: from,
+			word: words.from,
+			link,
+			betweenTests,
+		});
+		for (const { from: use, declared } of proof.marks) {
+			add(lines, from, {
+				at: use,
+				stepId: to,
+				other: declared,
+				kind,
+				direction: "to",
+			});
+			add(lines, to, {
+				at: declared,
+				stepId: from,
+				other: use,
+				kind,
+				direction: "from",
+			});
+		}
+	}
+	const inOrder = (side: LinkedStep[] = []) =>
+		side.toSorted(
+			(a, b) =>
+				KIND_ORDER.indexOf(a.link.kind) - KIND_ORDER.indexOf(b.link.kind) ||
+				b.link.proof.places - a.link.proof.places,
+		);
+	return (id: string) => ({
+		callers: inOrder(sides.callers.get(id)),
+		needs: inOrder(sides.needs.get(id)),
+		links: lines.get(id) ?? [],
+	});
+}
+
 export function buildModel({
 	steps: saved,
 	links,
 	flows,
-}: Pick<FlowsContent, "steps" | "links" | "flows">): FlowsModel {
+	outsideUses,
+}: Pick<
+	FlowsContent,
+	"steps" | "links" | "flows" | "outsideUses"
+>): FlowsModel {
 	const hosts = testHosts(links);
 	const byHost = Map.groupBy(saved, ({ id }) => hosts.get(id) ?? null);
 	const testsOf = (id: string) => (byHost.get(id) ?? []).map((test) => test.id);
@@ -111,6 +217,12 @@ export function buildModel({
 	]);
 
 	const savedById = new Map(saved.map((step) => [step.id, step]));
+	const isTestCode = (id: string) => {
+		const step = savedById.get(id);
+		return hosts.has(id) || (step !== undefined && groupOf(step) === "test");
+	};
+	const linksOf = linksByStep(links, isTestCode);
+	const usesOf = Map.groupBy(outsideUses, ({ step }) => step);
 	const steps = labels.flatMap(([id, label]): StepView[] => {
 		const step = savedById.get(id);
 		if (!step) return [];
@@ -120,7 +232,7 @@ export function buildModel({
 				id,
 				label,
 				step,
-				isTest: host !== null || groupOf(step) === "test",
+				isTest: isTestCode(id),
 				host,
 				tests: testsOf(id),
 				alsoTestedBy: (testers.get(id) ?? [])
@@ -128,6 +240,12 @@ export function buildModel({
 					.map(({ from }) => from),
 				paths: [
 					...new Set([...step.ranges, ...step.files].map(({ path }) => path)),
+				],
+				...linksOf(id),
+				outsideUses: [
+					...new Map(
+						(usesOf.get(id) ?? []).map(({ from }) => [placeKey(from), from]),
+					).values(),
 				],
 			},
 		];

@@ -134,13 +134,13 @@ Source: the row of stops: **Daniel, 12-30**. The details: Default, seen.
 
 An arrow says how the program gets from one stop to the next.
 
-- **F3.1** A solid arrow means that the code shows a call with one possible target, or the return to a stop that made the call.
+- **F3.1** A solid arrow means that the code shows a call with one possible target, or the return to a stop that made the call. A return says **returns** above its arrow, because the call goes the other way.
 - **F3.2** A dotted arrow means that the AI joined the two stops. Its tooltip has the file and the line.
 - **F3.3** A dotted arrow with **no link** means that nobody found the line, also after one more question about only that arrow.
 - **F3.4** A flow with one gap still shows when it has more good arrows than gaps. A flow with more gaps is left out.
 - **F3.5** A shared type, a shared value or a test never makes an arrow solid.
 
-Source: ask again, and then show a dotted arrow: **Daniel, 12-31** (he approved the improvement). The three forms and the limit of one gap: Default, seen.
+Source: ask again, and then show a dotted arrow: **Daniel, 12-31** (he approved the improvement). The three forms and the limit of one gap: Default, seen. The word **returns**: Default, new.
 
 ### F4. Left-out flows
 
@@ -390,7 +390,7 @@ Source: keep the Tests icon and feature: **Daniel, 12-30**. Stricter test links:
 
 ### L1. The line of a link is marked
 
-- **L1.1** In the open step, each line where a link starts or ends has a mark: the name has a line below it, and a label at the end says for example `Called by 2` or `Uses 14`.
+- **L1.1** In the open step, each line where a link starts or ends has a mark: the name has a line below it, and a label at the end says for example `Called by 2`, or `Uses 3 steps` for more than one.
 - **L1.2** All places of a link are marked, and each name on a line has its own mark.
 - **L1.3** The mark on the calling side is on the line that calls or uses. On the other side it is on the line that declares the name, also when the PR did not change that line.
 - **L1.4** A declaring line that no part of the step shows gets its own small part.

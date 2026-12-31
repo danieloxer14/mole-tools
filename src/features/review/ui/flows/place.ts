@@ -38,7 +38,12 @@ export interface PlaceState extends z.infer<typeof SavedStateSchema> {
 	/** One more with each move, so the page knows when to scroll. */
 	visit: number;
 	/** What to show on arrival. */
-	arrival: { line: CodePlace | null; test: string | null };
+	arrival: {
+		line: CodePlace | null;
+		test: string | null;
+		/** The step at the other end of the link that the user followed. */
+		from: string | null;
+	};
 }
 
 export type TabId = { tab: "flow"; flowId: string } | { tab: "important" };
@@ -69,7 +74,7 @@ export interface Target extends Stop {
 }
 
 const TRAIL_LENGTH = 50;
-const NOTHING_TO_SHOW = { line: null, test: null };
+const NOTHING_TO_SHOW = { line: null, test: null, from: null };
 
 const tabKey = (tab: TabId): string =>
 	tab.tab === "flow" ? `flow ${tab.flowId}` : tab.tab;
@@ -219,7 +224,11 @@ function open(
 	return arrive(
 		state,
 		{ at: isNext ? next.at : state.now.at, stepId: opened },
-		{ line: line ?? null, test: host === null ? null : stepId },
+		{
+			line: line ?? null,
+			test: host === null ? null : stepId,
+			from: line ? state.now.stepId : null,
+		},
 	);
 }
 

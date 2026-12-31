@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
 	diffContextGaps,
 	revealedContextLines,
 } from "../../../shared/diff-context";
 import { parseFileDiff } from "../../../shared/diff-parse";
 import type { LineRange } from "./schema";
-import { stepFiles } from "./step-lines";
+import { stepFiles, withMoreLines } from "./step-lines";
 
 const body = [
 	" c1",
@@ -116,4 +116,51 @@ test("a part of a new file has the header of a new file", () => {
 		return stepFiles({ ranges }, [added])[0]?.parts[0]?.header;
 	});
 	expect(headers).toEqual(["@@ -0,0 +1,1 @@", "@@ -0,0 +2,1 @@"]);
+});
+
+describe("more lines of a file", () => {
+	const source = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`);
+	const file = parseFileDiff({
+		path: "a.ts",
+		statOnly: false,
+		patch:
+			"diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -9,2 +9,2 @@\n line 9\n-old\n+line 10",
+		insertions: 1,
+		deletions: 1,
+	});
+	const own = { file, parts: file.hunks };
+	const linesOf = (parts: readonly { lines: readonly { text: string }[] }[]) =>
+		parts.map(({ lines }) => lines.map(({ text }) => text));
+
+	test("an unchanged line gets a part with the lines around it", () => {
+		const { parts } = withMoreLines(own, source.join("\n"), [2], []);
+		expect(linesOf(parts)).toEqual([
+			["line 1", "line 2", "line 3", "line 4", "line 5"],
+			["line 9", "old", "line 10"],
+		]);
+		expect(parts[1]?.header).toBe("@@ -9,2 +9,2 @@");
+	});
+
+	test("a range starts its own part, and no line is there two times", () => {
+		const range = { startLine: 11, endLine: 12 };
+		const { parts, starts } = withMoreLines(
+			own,
+			source.join("\n"),
+			[],
+			[range],
+		);
+		expect(linesOf(parts)).toEqual([
+			["line 9", "old", "line 10"],
+			["line 11", "line 12"],
+		]);
+		expect(parts.map((part) => starts.get(part))).toEqual([undefined, range]);
+		const shown = withMoreLines(
+			own,
+			source.join("\n"),
+			[],
+			[{ startLine: 10, endLine: 10 }],
+		);
+		expect(shown.parts).toBe(own.parts);
+		expect(shown.starts.size).toBe(0);
+	});
 });

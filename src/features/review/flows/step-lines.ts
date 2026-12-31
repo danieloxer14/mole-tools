@@ -1,4 +1,4 @@
-import { firstLine } from "../../../shared/diff-context";
+import { firstLine, splitSourceLines } from "../../../shared/diff-context";
 import type {
 	DiffHunk,
 	DiffLine,
@@ -145,32 +145,165 @@ export function stepFiles(
 function partsOf(hunk: DiffHunk, own: readonly boolean[]): DiffHunk[] {
 	const shown = shownLines(hunk, own);
 	const section = sectionIn(hunk.header);
-	const parts: DiffHunk[] = [];
-	let oldCursor = firstLine(hunk.oldStart, hunk.oldLines);
-	let newCursor = firstLine(hunk.newStart, hunk.newLines);
-	let start = 0;
-	while (start < shown.length) {
-		let end = start + 1;
-		while (end < shown.length && shown[end] === shown[start]) end++;
-		const lines = hunk.lines.slice(start, end);
-		const oldLines = lines.filter(({ oldLine }) => oldLine !== null).length;
-		const newLines = lines.filter(({ newLine }) => newLine !== null).length;
-		// Unchanged lines behind the code of another step say nothing alone.
-		if (shown[start] && own.slice(start, end).some(Boolean)) {
-			const oldStart = startOf(oldCursor, oldLines);
-			const newStart = startOf(newCursor, newLines);
-			parts.push({
-				header: `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@${section}`,
-				oldStart,
-				oldLines,
-				newStart,
-				newLines,
-				lines,
-			});
+	return (
+		splitLines(hunk.lines, shown, {
+			old: firstLine(hunk.oldStart, hunk.oldLines),
+			new: firstLine(hunk.newStart, hunk.newLines),
+		})
+			// Unchanged lines behind the code of another step say nothing alone.
+			.filter(({ start, lines }) =>
+				own.slice(start, start + lines.length).some(Boolean),
+			)
+			.map((run) => toPart(run, section))
+	);
+}
+
+/** Lines that show, one after the other. */
+interface Run {
+	/** The index of the first line. */
+	start: number;
+	lines: DiffLine[];
+	oldStart: number;
+	newStart: number;
+}
+
+/** The runs of lines that show. `startsAt` begins a new one in the middle. */
+function splitLines(
+	lines: readonly DiffLine[],
+	shown: readonly boolean[],
+	first: { old: number; new: number },
+	startsAt: (index: number) => boolean = () => false,
+): Run[] {
+	const runs: Run[] = [];
+	let oldStart = first.old;
+	let newStart = first.new;
+	for (const [index, line] of lines.entries()) {
+		if (shown[index]) {
+			const run = runs.at(-1);
+			if (run && run.start + run.lines.length === index && !startsAt(index))
+				run.lines.push(line);
+			else runs.push({ start: index, lines: [line], oldStart, newStart });
 		}
-		oldCursor += oldLines;
-		newCursor += newLines;
-		start = end;
+		if (line.oldLine !== null) oldStart++;
+		if (line.newLine !== null) newStart++;
 	}
-	return parts;
+	return runs;
+}
+
+function toPart(run: Run, section: string): DiffHunk {
+	const { lines } = run;
+	const oldLines = lines.filter(({ oldLine }) => oldLine !== null).length;
+	const newLines = lines.filter(({ newLine }) => newLine !== null).length;
+	const oldStart = startOf(run.oldStart, oldLines);
+	const newStart = startOf(run.newStart, newLines);
+	return {
+		header: `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@${section}`,
+		oldStart,
+		oldLines,
+		newStart,
+		newLines,
+		lines,
+	};
+}
+
+/** Every line of a file that still exists, with the changes of its diff. */
+export function fileLines(
+	{ hunks }: Pick<ParsedFileDiff, "hunks">,
+	source: string,
+): DiffLine[] {
+	const sourceLines = splitSourceLines(source);
+	const lines: DiffLine[] = [];
+	let oldLine = 1;
+	let newLine = 1;
+	const addUnchanged = (end: number) => {
+		for (; newLine < end; oldLine++, newLine++)
+			lines.push({
+				kind: "context",
+				oldLine,
+				newLine,
+				text: sourceLines[newLine - 1] ?? "",
+			});
+	};
+	for (const hunk of hunks) {
+		addUnchanged(firstLine(hunk.newStart, hunk.newLines));
+		for (const line of hunk.lines) {
+			lines.push(line);
+			if (line.oldLine !== null) oldLine++;
+			if (line.newLine !== null) newLine++;
+		}
+	}
+	addUnchanged(sourceLines.length + 1);
+	return lines;
+}
+
+export interface CodeRange {
+	startLine: number;
+	endLine: number;
+}
+
+/** The place of a range of final lines, with the lines that its first line replaces. */
+export function rangeIn(
+	all: readonly DiffLine[],
+	{ startLine, endLine }: CodeRange,
+): { start: number; end: number } | null {
+	let start = all.findIndex(({ newLine }) => newLine === startLine);
+	const end = all.findLastIndex(
+		({ newLine }) => newLine !== null && newLine <= endLine,
+	);
+	if (start < 0 || end < start) return null;
+	while (all[start - 1]?.kind === "del") start--;
+	return { start, end };
+}
+
+/**
+ * The parts, with more lines of the same file. An unchanged line in `lines` gets the
+ * unchanged lines around it. A range starts its own part, unless the parts have its first
+ * line. `starts` has the range of each such part.
+ */
+export function withMoreLines<T extends CodeRange>(
+	{ file, parts }: Pick<StepFile, "file" | "parts">,
+	source: string,
+	lines: readonly number[],
+	ranges: readonly T[],
+): { parts: readonly DiffHunk[]; starts: ReadonlyMap<DiffHunk, T> } {
+	const all = fileLines(file, source);
+	const idOf = ({ oldLine, newLine }: DiffLine) => `${oldLine}:${newLine}`;
+	const sections = new Map(
+		parts.flatMap(({ header, lines }) =>
+			lines.map((line) => [idOf(line), sectionIn(header)]),
+		),
+	);
+	const shown = all.map((line) => sections.has(idOf(line)));
+	const count = shown.filter(Boolean).length;
+	for (const number of lines) {
+		const index = all.findIndex(({ newLine }) => newLine === number);
+		const isUnchanged = (at: number) => all[at]?.kind === "context";
+		if (shown[index] || !isUnchanged(index)) continue;
+		let start = index;
+		let end = index;
+		while (index - start < CONTEXT_LINES && isUnchanged(start - 1)) start--;
+		while (end - index < CONTEXT_LINES && isUnchanged(end + 1)) end++;
+		shown.fill(true, start, end + 1);
+	}
+	const rangeAt = new Map<number, T>();
+	for (const range of ranges) {
+		const found = rangeIn(all, range);
+		if (!found) continue;
+		if (!shown[found.start]) rangeAt.set(found.start, range);
+		shown.fill(true, found.start, found.end + 1);
+	}
+	const starts = new Map<DiffHunk, T>();
+	if (shown.filter(Boolean).length === count) return { parts, starts };
+	const next = splitLines(all, shown, { old: 1, new: 1 }, (index) =>
+		rangeAt.has(index),
+	).map((run) => {
+		const section = run.lines
+			.map((line) => sections.get(idOf(line)))
+			.find(Boolean);
+		const part = toPart(run, section ?? "");
+		const range = rangeAt.get(run.start);
+		if (range) starts.set(part, range);
+		return part;
+	});
+	return { parts: next, starts };
 }

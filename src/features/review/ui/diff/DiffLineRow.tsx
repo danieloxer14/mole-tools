@@ -1,14 +1,14 @@
 import { MessageSquarePlus, Tag } from "lucide-react";
-import {
-	type KeyboardEvent,
-	type MouseEvent,
-	type ReactNode,
-	useCallback,
-} from "react";
+import { type KeyboardEvent, type MouseEvent, useCallback } from "react";
 import type { DiffLine } from "../../../../shared/diff-parse";
 import { type FindRender, lineTextMatches } from "../components/find";
 import type { DiffDragRow, DragAction } from "../components/line-drag";
 import { Button } from "../components/ui/button";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "../components/ui/tooltip";
 import type { ContestableImportanceSpan } from "../importance";
 import type { TextRange } from "../word-diff";
 import {
@@ -17,26 +17,34 @@ import {
 	lineHighlight,
 } from "./code-highlight";
 import { ImportanceStrip } from "./ImportanceStrip";
-import type { ContestImportanceHandler, DiffMode } from "./types";
+import type { ContestImportanceHandler, DiffMode, LineMark } from "./types";
 
 type DragStart = (action: DragAction, event: MouseEvent<HTMLElement>) => void;
+
+const LINE_ACTIONS = {
+	tag: { Icon: Tag, words: "Tag line" },
+	comment: { Icon: MessageSquarePlus, words: "Comment" },
+};
 
 /** With a drag, the press starts it, and the release does the action. */
 function LineAction({
 	action,
+	isSmall,
 	onAction,
 	onDragStart,
-	children,
 }: {
 	action: DragAction;
+	/** Only the icon, with its words in a tooltip. */
+	isSmall: boolean;
 	onAction: () => void;
 	onDragStart?: DragStart;
-	children: ReactNode;
 }) {
-	return (
+	const { Icon, words } = LINE_ACTIONS[action];
+	const button = (
 		<Button
 			type="button"
-			size="xs"
+			size={isSmall ? "icon-xs" : "xs"}
+			aria-label={isSmall ? words : undefined}
 			variant="secondary"
 			{...(onDragStart
 				? {
@@ -57,16 +65,27 @@ function LineAction({
 						onKeyDown: (event) => event.stopPropagation(),
 					})}
 		>
-			{children}
+			<Icon aria-hidden />
+			{isSmall ? null : words}
 		</Button>
+	);
+	return isSmall ? (
+		<Tooltip>
+			<TooltipTrigger render={button} />
+			<TooltipContent>{words}</TooltipContent>
+		</Tooltip>
+	) : (
+		button
 	);
 }
 
 function LineActions({
+	isSmall,
 	onTag,
 	onComment,
 	onDragStart,
 }: {
+	isSmall: boolean;
 	onTag?: () => void;
 	onComment?: () => void;
 	onDragStart?: DragStart;
@@ -75,20 +94,20 @@ function LineActions({
 	return (
 		<span className="line-actions">
 			{onTag ? (
-				<LineAction action="tag" onAction={onTag} onDragStart={onDragStart}>
-					<Tag aria-hidden />
-					Tag line
-				</LineAction>
+				<LineAction
+					action="tag"
+					isSmall={isSmall}
+					onAction={onTag}
+					onDragStart={onDragStart}
+				/>
 			) : null}
 			{onComment ? (
 				<LineAction
 					action="comment"
+					isSmall={isSmall}
 					onAction={onComment}
 					onDragStart={onDragStart}
-				>
-					<MessageSquarePlus aria-hidden />
-					Comment
-				</LineAction>
+				/>
 			) : null}
 		</span>
 	);
@@ -156,6 +175,7 @@ function selectProps(onSelect: (event: { shiftKey: boolean }) => void) {
 export function DiffLineRow({
 	line,
 	isOwn,
+	mark,
 	changes,
 	mode,
 	language,
@@ -174,6 +194,7 @@ export function DiffLineRow({
 }: {
 	line: DiffLine;
 	isOwn?: boolean;
+	mark?: LineMark;
 	changes?: readonly TextRange[];
 	mode: DiffMode;
 	language: string;
@@ -202,6 +223,8 @@ export function DiffLineRow({
 			text={text}
 			language={language}
 			changes={changes}
+			names={side === "new" ? mark?.names : undefined}
+			renderName={mark?.renderName}
 			{...lineHighlight(
 				highlightedCode,
 				side,
@@ -209,12 +232,22 @@ export function DiffLineRow({
 			)}
 		/>
 	);
-	const actions = (
+	const lineActions = (
 		<LineActions
+			isSmall={mark !== undefined}
 			onTag={onTag}
 			onComment={onComment}
 			onDragStart={onDragStart}
 		/>
+	);
+	// On a marked line, the controls have their own space.
+	const actions = mark ? (
+		<span className="link-tools">
+			{lineActions}
+			{mark.label}
+		</span>
+	) : (
+		lineActions
 	);
 	const sideCell = (side: "new" | "old") => {
 		const isEmpty = kind === (side === "old" ? "add" : "del");
@@ -239,7 +272,9 @@ export function DiffLineRow({
 				lineTextMatches(text, find.query) ? "find-match" : "",
 				find.currentId === findId ? "find-match-current" : "",
 				...(isOwn === false ? ["other-line"] : []),
+				...(mark ? ["link-line"] : []),
 			].join(" ")}
+			{...mark?.rowProps}
 			{...(onSelect ? selectProps(onSelect) : {})}
 			data-find-line={findId}
 			data-selected={selected ? "true" : undefined}

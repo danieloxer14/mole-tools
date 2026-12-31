@@ -5,10 +5,13 @@ import { Checkbox } from "./ui/checkbox";
 export function ViewedCheckbox({
 	viewed,
 	onViewedChange,
+	name = "Viewed",
 	...label
 }: Omit<ComponentProps<"label">, "children" | "className" | "htmlFor"> & {
 	viewed: boolean;
 	onViewedChange?: (viewed: boolean) => void;
+	/** For a screen reader, when there are more of them. */
+	name?: string;
 }) {
 	const id = useId();
 	return (
@@ -19,7 +22,7 @@ export function ViewedCheckbox({
 		>
 			<Checkbox
 				id={id}
-				aria-label="Viewed"
+				aria-label={name}
 				checked={viewed}
 				onCheckedChange={(checked) => onViewedChange?.(checked === true)}
 			/>

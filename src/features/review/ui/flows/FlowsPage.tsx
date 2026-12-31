@@ -8,11 +8,13 @@ import {
 } from "react";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { FlowsContent } from "../../flows/schema";
+import { stepFiles } from "../../flows/step-lines";
 import { Button } from "../components/ui/button";
 import { publishToPage } from "../diff/DiffHeader";
 import { FlowsContext, type FlowsHost } from "./context";
 import { FlowTabs } from "./FlowTabs";
-import { buildModel, buildStatus, countOutside } from "./model";
+import { LinkList } from "./LinkList";
+import { buildModel, buildStatus, countOutside, type StepView } from "./model";
 import { PlaceBar } from "./PlaceBar";
 import {
 	movePlace,
@@ -22,6 +24,7 @@ import {
 	savePlace,
 	startPlace,
 } from "./place";
+import { createPointing, PointingContext } from "./pointing";
 import { StepPage } from "./StepPage";
 
 /** The flows of one build: the tabs, and the open step. */
@@ -41,11 +44,11 @@ export function FlowsPage({
 	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
 	host: FlowsHost;
 }) {
-	const { steps, links, flows, viewed } = content;
+	const { steps, links, flows, outsideUses, viewed } = content;
 	const { drafts, discussions } = host.comments;
 	const model = useMemo(
-		() => buildModel({ steps, links, flows }),
-		[steps, links, flows],
+		() => buildModel({ steps, links, flows, outsideUses }),
+		[steps, links, flows, outsideUses],
 	);
 	const scores =
 		host.importance.status === "ready" && !outOfDate
@@ -78,6 +81,24 @@ export function FlowsPage({
 	const pane = useRef<HTMLElement>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: A new diff has new files.
 	const sources = useMemo(() => new Map<string, Promise<string>>(), [diff]);
+
+	const pointer = useRef({ x: -1, y: -1 });
+	const codeOf = useMemo(() => {
+		const known = new Map<StepView["step"], ReturnType<typeof stepFiles>>();
+		return ({ step }: StepView) => {
+			const code = known.get(step) ?? stepFiles(step, diff);
+			known.set(step, code);
+			return code;
+		};
+	}, [diff]);
+	const visit = place?.visit;
+	// A new one for each visit, so nothing that was open stays open.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: The arrival belongs to the visit.
+	const pointing = useMemo(() => {
+		const from = place?.arrival.from;
+		return createPointing(from ? { kind: "card", stepId: from } : null);
+	}, [visit]);
+	useEffect(() => () => pointing.end(), [pointing]);
 
 	const latest = useRef({ place, placeContent });
 	latest.current = { place, placeContent };
@@ -138,16 +159,27 @@ export function FlowsPage({
 				move,
 				setViewed,
 				pane,
+				pointer,
+				codeOf,
 				sources,
 			}}
 		>
-			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+			<div
+				className="@container flex min-h-0 min-w-0 flex-1 flex-col"
+				onPointerMove={({ clientX, clientY }) => {
+					pointer.current = { x: clientX, y: clientY };
+				}}
+			>
 				{/* The floating agent panel starts below these rows. */}
 				<div ref={publishToPage} className="shrink-0">
 					<FlowTabs leftOutFlows={content.leftOutFlows} />
 					<PlaceBar onViewedNext={viewedNext} />
 				</div>
-				<StepPage step={step} />
+				<PointingContext.Provider value={pointing}>
+					<StepPage step={step} />
+					{/* Its own list for each visit, so none is still closing. */}
+					<LinkList key={visit} />
+				</PointingContext.Provider>
 				{outside > 0 ? (
 					<p className="shrink-0 border-t px-3 py-1 text-xs text-muted-foreground">
 						{outside === 1

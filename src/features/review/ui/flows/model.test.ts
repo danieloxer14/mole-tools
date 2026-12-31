@@ -58,7 +58,7 @@ const aiTest = (from: string, to: string): AiLink => ({
 });
 
 const model = (steps: FlowStep[], links: (CodeLink | AiLink)[] = []) =>
-	buildModel({ steps, links, flows: [] });
+	buildModel({ steps, links, flows: [], outsideUses: [] });
 const labels = (...input: Parameters<typeof model>) =>
 	Object.fromEntries(model(...input).steps.map(({ id, label }) => [id, label]));
 
@@ -168,6 +168,7 @@ test("a flow keeps each stop with its own note and arrow, and counts a step one 
 	const built = buildModel({
 		steps: ["a", "b", "c", "outside"].map(code),
 		links: [link("a", "b")],
+		outsideUses: [],
 		flows: [
 			{
 				id: "f1",
@@ -184,8 +185,8 @@ test("a flow keeps each stop with its own note and arrow, and counts a step one 
 	const [flow] = built.flows;
 	expect(flow?.stops).toEqual([
 		{ stepId: "a", note: "Press", way: null, arrival: null },
-		{ stepId: "b", note: "Send", way: null, arrival: "code" },
-		{ stepId: "a", note: "Show", way: null, arrival: "code" },
+		{ stepId: "b", note: "Send", way: null, arrival: "call" },
+		{ stepId: "a", note: "Show", way: null, arrival: "return" },
 		{ stepId: "c", note: "Close", way, arrival: "ai" },
 	]);
 	const marks = buildStatus(built, {

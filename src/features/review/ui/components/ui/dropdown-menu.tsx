@@ -21,16 +21,18 @@ function DropdownMenuContent({
 	side = "bottom",
 	sideOffset = 4,
 	className,
+	anchor,
 	...props
 }: MenuPrimitive.Popup.Props &
 	Pick<
 		MenuPrimitive.Positioner.Props,
-		"align" | "alignOffset" | "side" | "sideOffset"
+		"align" | "alignOffset" | "anchor" | "side" | "sideOffset"
 	>) {
 	return (
 		<MenuPrimitive.Portal>
 			<MenuPrimitive.Positioner
 				className="isolate z-50 outline-none"
+				anchor={anchor}
 				align={align}
 				alignOffset={alignOffset}
 				side={side}

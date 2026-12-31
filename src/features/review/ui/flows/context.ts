@@ -1,11 +1,12 @@
 import { createContext, type RefObject, useContext } from "react";
 import type { HostDiscussion } from "../../../../ports/git-host";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import type { StepFile } from "../../flows/step-lines";
 import type { Draft } from "../../state";
 import type { DiffComments, DiffMode } from "../diff/types";
 import type { ContestableImportanceSpan } from "../importance";
 import type { UseImportanceResult } from "../use-importance";
-import type { FlowsModel, FlowsStatus } from "./model";
+import type { FlowsModel, FlowsStatus, StepView } from "./model";
 import type { PlaceAction, PlaceContent, PlaceState } from "./place";
 
 /** What the review app gives to the Flows view. */
@@ -45,6 +46,10 @@ export interface FlowsContextValue {
 	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
 	/** The element that scrolls the open step. */
 	pane: RefObject<HTMLElement | null>;
+	/** The last place of the pointer in the window. */
+	pointer: RefObject<{ x: number; y: number }>;
+	/** The code of a step, also of one that is not open. */
+	codeOf: (step: StepView) => readonly StepFile[];
 	/** The files that the view asked for. */
 	sources: Map<string, Promise<string>>;
 }

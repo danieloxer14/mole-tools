@@ -6,7 +6,7 @@ import {
 	filePath,
 	hasLine,
 	type StepFile,
-	stepFiles,
+	withMoreLines,
 } from "../../flows/step-lines";
 import { findMatches } from "../components/find";
 import { Alert } from "../components/ui/alert";
@@ -21,6 +21,8 @@ import { useFind } from "../diff/use-find";
 import { confirmLargeFile } from "../file-contents";
 import { useFlowsContext } from "./context";
 import { useFileSource } from "./file-source";
+import { toLineMark } from "./LinkedLine";
+import { linkLines } from "./link-lines";
 import {
 	discussionLine,
 	draftLine,
@@ -28,6 +30,7 @@ import {
 	stepsWithSpan,
 } from "./model";
 import { WithHint } from "./parts";
+import { usePointingStore } from "./pointing";
 
 const IMPORT = /^\s*(import\b|export\b.*\bfrom\b|$)/;
 
@@ -39,11 +42,10 @@ const NO_COMMENTS: DiffComments = {};
 
 /** The code of a step. Each file has its own header, and the first has the mark. */
 export function StepDiff({ step }: { step: StepView }) {
-	const { diff } = useFlowsContext();
-	const files = useMemo(() => stepFiles(step.step, diff), [step.step, diff]);
+	const { codeOf } = useFlowsContext();
 	return (
 		<>
-			{files.map((file, index) => (
+			{codeOf(step).map((file, index) => (
 				<StepFileDiff
 					key={filePath(file.file)}
 					step={step}
@@ -96,6 +98,31 @@ function StepFileDiff({
 		.filter((discussion) => discussionMatchesDiff(discussion, file))
 		.map(({ id }) => id);
 	const imports = useFoldedImports({ file, parts }, comments);
+	const store = usePointingStore();
+	const linked = useMemo(
+		() => linkLines(step, path, (id) => model.byId.get(id)?.label ?? ""),
+		[step, path, model],
+	);
+	const marks = useMemo(
+		() =>
+			new Map(
+				[...linked].map(([line, links]) => [line, toLineMark(links, store)]),
+			),
+		[linked, store],
+	);
+	// A name can be declared on a line that the PR did not change.
+	const shown = useMemo(
+		() =>
+			contents.text === null || linked.size === 0
+				? imports.parts
+				: withMoreLines(
+						{ file, parts: imports.parts },
+						contents.text,
+						[...linked.keys()],
+						[],
+					).parts,
+		[file, imports.parts, contents.text, linked],
+	);
 	const importance = useMemo(
 		() =>
 			host.importance.status === "ready" && !outOfDate
@@ -195,10 +222,13 @@ function StepFileDiff({
 					) : null}
 					<DiffTable
 						file={file}
-						parts={wholeFile ? parts : imports.parts}
+						parts={wholeFile ? parts : shown}
 						decorate={(line) => {
 							const place = changedLineOf(file, line);
-							return place ? { isOwn: hasLine(step.step, place) } : {};
+							return {
+								isOwn: place ? hasLine(step.step, place) : undefined,
+								mark: marks.get(line.newLine ?? 0),
+							};
 						}}
 						mode={host.diffMode}
 						fileContents={contents.text}
