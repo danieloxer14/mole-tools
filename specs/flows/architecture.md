@@ -1,6 +1,6 @@
 # Flows: architecture
 
-**Status:** Plan. **Features:** [features.md](features.md). **Build order:** [plan.md](plan.md).
+**Status:** Approved on 2026-12-31. **Features:** [features.md](features.md). **Build order:** [plan.md](plan.md).
 
 IDs such as `P5.2` are criteria in the feature list. "The draft" is commit `39eead7` of the
 Flows prototype.
@@ -205,7 +205,7 @@ function buildFlows(input: BuildInput, tools: {
 A test gives it a false `call` and a false `analyse`. It needs no agent, no folder and no
 process.
 
-**The layers call is gone.** Steps are numbered by one reading order (open question 1). Code
+**The layers call is gone.** Steps are numbered by one reading order. Code
 steps come first, then tests with no code. So a test that gets its code later never
 changes the number of a code step (C4.2).
 

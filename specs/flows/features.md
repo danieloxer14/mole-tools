@@ -1,6 +1,6 @@
 # Flows: features and acceptance criteria
 
-**Status:** Plan. Nothing in this document is built in the real app.
+**Status:** Approved by Daniel on 2026-12-31. The build follows [plan.md](plan.md).
 **Design:** [architecture.md](architecture.md). **Build order:** [plan.md](plan.md).
 **Parent feature:** [Interactive review](../review/interactive-review.md)
 
@@ -250,7 +250,7 @@ Source: the same requirements as the file titles: **Daniel, 12-31**. The three p
 - **S4.2** A test has the number of its code with a letter, such as `12a`.
 - **S4.3** The number does not depend on flows, scores or viewed marks.
 
-Source: numbers: Default, seen. The form of the number is open question 1.
+Source: Default, seen. One number in reading order, with no layer: he was told on 12-31 and did not object.
 
 ### S5. A step made without AI
 
@@ -674,9 +674,9 @@ Source: the prompt is in the settings and can be changed: **Daniel, 12-30**. One
 ### M2. Older versions and the config
 
 - **M2.1** A version that does not know a prompt slot in `config.json` starts, ignores the slot, and keeps it when it writes the file.
-- **M2.2** This is true from the release that has Flows. Version 0.14.0 and older cannot get it. See open question 5.
+- **M2.2** This is true from the release that has Flows, and the release notes say so. Version 0.14.0 and older cannot get it.
 
-Source: Default, new. A test on `main` shows that an unknown slot stops the app today.
+Source: Default, seen (he was told on 12-31). A test on `main` shows that an unknown slot stops the app today.
 
 ## 13. Failures and limits
 
@@ -708,9 +708,9 @@ Source: use the TypeScript call graph: **Daniel, 12-30**. Embedded in the app: *
 
 ### X4. Other languages
 
-- **X4.1** A PR in another language has steps, flows and texts. The page says that cards and linked lines need TypeScript or JavaScript.
+- **X4.1** A PR in another language has steps, flows and texts. It has no cards, no linked lines and no links in the graph, and the page says that these need TypeScript or JavaScript.
 
-Source: the AI gives the other links: **Daniel, 12-30**. Since 12-31 the AI writes only arrows and test links, because about half of its call links were wrong. See open question 3.
+Source: **Daniel, 12-31**, for the first version. It replaces "the AI gives the other links" (12-30): about half of the call links of the AI were wrong, so it writes only arrows and test links.
 
 ### X5. Limits of the input
 
@@ -792,11 +792,11 @@ These are defaults, and this document marks them so:
 
 I read the conversation again from the end to the start. The first pass had missed these:
 
-- **The release waits for Flows** (Daniel, 12-31). It is in the plan and in open question 5.
+- **The release waits for Flows** (Daniel, 12-31). It is in the plan.
 - **"Viewed" shows two facts at once.** The brighter orange is for "viewed" and "came from" together (K3.3).
 - **The edge must be thinner than in the Code list** (K2.5).
 - **The graph shows the viewed state with the border**, and not only with a check (G2.2).
-- **The AI for other links.** He decided it on 12-30, and the improvement of 12-31 made it smaller. He was told, but no one asked him. It is open question 3.
+- **The AI for other links.** He decided it on 12-30, and the improvement of 12-31 made it smaller. He agreed to it later that day (X4.1).
 - **The title of a file stays in sight in Code** (Daniel, 12-31). He did not ask for it in Flows. In the draft the title of a step scrolls away. This stays a default (S3.5).
 
 ## 17. Differences between this list and the draft
@@ -827,10 +827,13 @@ the keys of the graph. The build must check them.
 
 ## 18. Open questions for Daniel
 
-The most important one is first.
+None. He answered them on 12-31:
 
-1. **The numbers of steps.** Today a step has a number such as `3.12`. The 3 is its layer, and Layers is gone. **Recommendation:** use one number in reading order, such as `12`, and `12a` for a test. This also removes one AI call for each build, which took 1 to 2 minutes beside the others.
-2. **Real AI runs before the release.** All tests used Codex, and all PRs but one were from one repo. The default agent of mole-tools is Claude. **Recommendation:** allow up to 8 runs: two PRs with Claude, one PR in another language, one small PR, one other repo, and three for repairs.
-3. **Other languages.** A PR with no TypeScript or JavaScript has flows, but no cards, no linked lines and no graph links. **Recommendation:** accept this for the first version, and say it on the page. Links from the AI alone were wrong in about half of the cases.
-4. **On or off after the release.** **Recommendation:** off, like the one pager, until he has used it on some PRs.
-5. **Older versions.** When somebody chooses an own preset for the Flows prompt, version 0.14.0 does not start any more with that config. Only an earlier release could prevent it for later versions, and he wants no release before Flows. **Recommendation:** put the fix in the same release, and say it in the release notes.
+| Question | Answer | Source |
+| --- | --- | --- |
+| Start the build with this plan | Yes | **Daniel** |
+| Real AI runs | Up to 8, on his own PRs: half midway, and the rest before the release | **Daniel** |
+| Other languages | No cards, linked lines or graph links in the first version (X4.1) | **Daniel** |
+| The numbers of steps | One number, such as `12` (S4) | Default, seen |
+| On or off after the release | The flag is off | Default, seen |
+| Older versions | The fix is in the same release, with a note (M2.2) | Default, seen |

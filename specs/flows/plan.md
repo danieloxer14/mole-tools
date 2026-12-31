@@ -1,6 +1,6 @@
 # Flows: build order
 
-**Status:** Plan. **Features:** [features.md](features.md). **Design:** [architecture.md](architecture.md).
+**Status:** Approved on 2026-12-31. **Features:** [features.md](features.md). **Design:** [architecture.md](architecture.md).
 
 The build is in this worktree. Each slice is one or more local commits, leaves the app
 usable, and is behind the flag `flows` where the user can see it. The draft is only a
@@ -11,7 +11,7 @@ source to copy from. Nothing is merged from its branch.
 - Affected tests, `biome check`, and the type check. `main` has 62 type errors, and a slice adds none.
 - `neo-standards check` for the change. When it is refused for this worktree, go on and say so.
 - Tests use small invented code. No name, title, text or code from a private PR is in a file, a test or a commit message.
-- No real AI run before slice 13, and there only with Daniel's yes.
+- Real AI runs: at most 8, on Daniel's own PRs. At most 4 after slice 5, and the rest in slice 13. One run is one full build of one PR, and a stopped run counts.
 - For a check in the browser, use an invented PR with a false agent that gives saved answers. A private saved result can be used too. A script outside the repo changes it to the new form.
 - "Browser check" means: 1280 and 1728 pixels, dark and light, Agent panel docked, floating and hidden, inline and side by side, with the mouse and with the keys.
 - The feature list is the reference. When a slice shows that a criterion is wrong, change the list in the same commit.
@@ -255,7 +255,7 @@ Until this slice, a very large PR can fail. The flag is off, so this is only for
 **Scope:**
 
 1. Check the full feature list one time in the compiled app.
-2. With Daniel's yes: real AI runs (open question 2). Measure X7. Repair the prompt when needed.
+2. The rest of the 8 real AI runs. Measure X7. Repair the prompt when needed.
 3. Update `CONTEXT.md`, `README.md`, `specs/review/interactive-review.md`, and set the two ADRs to Accepted.
 4. `scripts/release.ts` adds the licence and the notices of TypeScript to the release. Today the release has only the app.
 5. Release notes: the new view and its flag, the size of the app, and the limit for older versions (M2.2).
@@ -268,22 +268,19 @@ Until this slice, a very large PR can fail. The flag is off, so this is only for
 
 The release itself needs Daniel's approval, as always.
 
-## What each open question changes
+## The first real AI runs, after slice 5
 
-| Question | If he does not agree with the recommendation |
-| --- | --- |
-| 1. Numbers of steps | Slice 4a gets the layers call, a layer in the schema, and layers in the prompt. Decide before slice 4. |
-| 2. Real AI runs | Slice 13 goes without them. The build is then not proved with Claude. |
-| 3. Other languages | A new slice after 8: links from the AI, with their own look. |
-| 4. On or off | One value in `feature-flags.ts`. |
-| 5. Older versions | Slice 1 goes out in its own release first. |
+They go through the real app: the button, the progress, the parts, Stop and Retry. They use a
+copy of the settings and of the review folder. Only PRs of Daniel are used, and nothing is
+posted. The question is if the build works well enough with Claude. Slice 6 starts after the
+report.
 
 ## Largest risks, and where they show
 
 | Risk | Slice |
 | --- | --- |
 | The split of the diff changes the Code tab | 2 |
-| The build does not work well with Claude or OMP | 13. An earlier run after slice 5 would show it sooner. |
+| The build does not work well with Claude or OMP | 5, with the first AI runs, and 13 |
 | The analysis reaches 4 GB in a large repo | 5 |
 | The dark layer made with styles does not look good | 7 |
 | The list of important changes is long on other PRs | 10, 13 |
