@@ -315,7 +315,7 @@ test("a comment has the path and the line of the full diff", async () => {
 });
 
 test("a PR with no flow says why, and leads to Code", async () => {
-	const { untilText, press, seen } = await open({
+	const { untilText, press, seen, text } = await open({
 		answers: {
 			...ANSWERS,
 			"flow-1": {
@@ -327,6 +327,8 @@ test("a PR with no flow says why, and leads to Code", async () => {
 	press("Create flows");
 	await untilText("This PR has no flows.");
 	await untilText("Remove: one step has all of it");
+	expect(text()).toContain("There are no links from the code");
+	expect(text()).not.toContain("arrows");
 	press("Open Code");
 	expect(seen.openedInCode).toEqual([undefined]);
 });

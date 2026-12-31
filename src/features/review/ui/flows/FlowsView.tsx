@@ -86,7 +86,7 @@ function Body({
 					</Row>
 				) : null}
 				{progress ? null : (
-					<Notes notes={shown.content.notes} onRetry={create} />
+					<Notes notes={shown.content.notes} hasFlows onRetry={create} />
 				)}
 				<FlowsPage
 					key={shown.buildId}
@@ -199,20 +199,21 @@ const NO_ANALYSIS: Record<
 	string
 > = {
 	"no-typescript":
-		"Links from the code need TypeScript or JavaScript, and this PR has none. All arrows are from the AI.",
-	time: "There are no links from the code, because the analysis took too long. All arrows are from the AI.",
+		"Links from the code need TypeScript or JavaScript, and this PR has none.",
+	time: "There are no links from the code, because the analysis took too long.",
 	memory:
-		"There are no links from the code, because the analysis needed too much memory. All arrows are from the AI.",
-	failed:
-		"There are no links from the code, because the analysis failed. All arrows are from the AI.",
+		"There are no links from the code, because the analysis needed too much memory.",
+	failed: "There are no links from the code, because the analysis failed.",
 };
 
 /** What the build could not do. */
 function Notes({
 	notes: { noAnalysis, failedCalls },
+	hasFlows = false,
 	onRetry,
 }: {
 	notes: FlowsContent["notes"];
+	hasFlows?: boolean;
 	onRetry: () => void;
 }) {
 	const failed = Object.values(failedCalls).reduce(
@@ -234,7 +235,12 @@ function Notes({
 					</Button>
 				</Row>
 			) : null}
-			{noAnalysis ? <Row>{NO_ANALYSIS[noAnalysis]}</Row> : null}
+			{noAnalysis ? (
+				<Row>
+					{NO_ANALYSIS[noAnalysis]}
+					{hasFlows ? " All arrows are from the AI." : null}
+				</Row>
+			) : null}
 		</>
 	);
 }
@@ -258,7 +264,7 @@ function StopButton({ onStop }: { onStop: () => void }) {
 
 function Row({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex shrink-0 items-center gap-3 border-b px-3 py-1 text-xs">
+		<div className="flex shrink-0 items-center gap-3 border-b px-3 py-1 text-xs last:border-b-0">
 			{children}
 		</div>
 	);
