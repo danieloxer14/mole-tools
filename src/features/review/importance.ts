@@ -12,6 +12,7 @@ import {
 import { markdownFence } from "./comment-from-chat";
 import { MAX_LAYER_DESCRIPTION_CHARS, truncateText } from "./layers";
 import type { ReviewState } from "./state";
+import { SummaryTextsSchema } from "./summary-texts";
 
 export { importanceRevisionKey } from "../../shared/importance-revision-key";
 
@@ -44,54 +45,9 @@ export const ImportanceSpanSchema = z
 		message: "endLine must be greater than or equal to startLine",
 		path: ["endLine"],
 	});
-function singleLine(value: unknown): string {
-	return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-}
-/** Reader-facing text is optional: an unusable value is dropped, never a reason to reject the scores. */
-const FileSummaryTextSchema = z
-	.string()
-	.transform(singleLine)
-	.pipe(z.string().min(1))
-	.optional()
-	.catch(undefined);
-/** Like the text, but an unusable bullet is dropped alone. No usable bullet means no list. */
-function fileSummaryBulletsSchema<Bullet>(
-	maximum: number,
-	parse: (value: unknown) => Bullet | null,
-) {
-	return z
-		.array(z.unknown())
-		.transform((values) => {
-			const bullets = values
-				.map(parse)
-				.filter((bullet) => bullet !== null)
-				.slice(0, maximum);
-			return bullets.length > 0 ? bullets : undefined;
-		})
-		.optional()
-		.catch(undefined);
-}
-
-export interface FileDifference {
-	/** Absent when nothing took this place before, as in a new file. */
-	before?: string;
-	after: string;
-}
-
-function parseFileDifference(value: unknown): FileDifference | null {
-	if (!isImportanceRecord(value)) return null;
-	const before = singleLine(value.before);
-	const after = singleLine(value.after);
-	if (!after) return null;
-	return before ? { before, after } : { after };
-}
-export const ImportanceFileSchema = z.object({
+export const ImportanceFileSchema = SummaryTextsSchema.extend({
 	path: z.string().min(1),
 	spans: z.array(ImportanceSpanSchema),
-	title: FileSummaryTextSchema,
-	why: FileSummaryTextSchema,
-	beforeAfter: fileSummaryBulletsSchema(3, parseFileDifference),
-	notObvious: fileSummaryBulletsSchema(2, (value) => singleLine(value) || null),
 });
 
 function isImportanceRecord(value: unknown): value is Record<string, unknown> {

@@ -12,7 +12,6 @@ import {
 } from "react";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { ImportanceRating } from "../importance";
-import { IMPORTANCE_BG_CLASS, importanceTitle } from "../importance";
 import {
 	ChangedFilesHeader,
 	type ChangedFilesMode,
@@ -20,6 +19,7 @@ import {
 	viewedFileCount,
 } from "./ChangedFilesHeader";
 import { scrollSelectedFileRow } from "./file-tree-scroll";
+import { ImportanceCircle } from "./ImportanceCircle";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import {
@@ -470,23 +470,7 @@ function ChangedFileRow({
 					−{entry.file.deletions}
 				</span>
 			</span>
-			{rating !== undefined && (
-				<Tooltip>
-					<TooltipTrigger
-						render={
-							<button
-								type="button"
-								aria-label={`${importanceTitle(rating.score)}: ${rating.reason}`}
-								className={`size-2.5 shrink-0 appearance-none rounded-full border-0 p-0 ${IMPORTANCE_BG_CLASS[rating.score]}`}
-							/>
-						}
-					/>
-					<TooltipContent className="flex-col items-start gap-0.5">
-						<span className="font-medium">{importanceTitle(rating.score)}</span>
-						<span>{rating.reason}</span>
-					</TooltipContent>
-				</Tooltip>
-			)}
+			{rating !== undefined && <ImportanceCircle rating={rating} />}
 			<Tooltip>
 				<TooltipTrigger
 					render={

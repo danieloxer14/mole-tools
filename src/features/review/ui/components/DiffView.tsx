@@ -22,6 +22,7 @@ import { FileSummary, type FileSummaryTexts } from "./FileSummary";
 import { findMatches } from "./find";
 import { Alert } from "./ui/alert";
 import { Button } from "./ui/button";
+import { ViewedCheckbox } from "./ViewedCheckbox";
 
 export type { FileViewMode } from "../diff/DiffHeader";
 export type {
@@ -180,8 +181,13 @@ function FileDiff({
 							}
 						: undefined
 				}
-				viewed={viewed}
-				onViewedChange={onViewedChange}
+				controls={
+					<ViewedCheckbox
+						title="Mark file viewed"
+						viewed={viewed}
+						onViewedChange={onViewedChange}
+					/>
+				}
 			>
 				{summary?.title ? (
 					<FileSummary
@@ -191,6 +197,8 @@ function FileDiff({
 						notObvious={summary.notObvious}
 						open={summaryOpen}
 						onOpenChange={onSummaryOpenChange}
+						// A full-width last row of the wrapping, padded header.
+						className="-mx-4 -mb-2 min-w-0 basis-[calc(100%+2rem)] border-t px-4"
 					/>
 				) : null}
 			</DiffHeader>

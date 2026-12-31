@@ -91,6 +91,9 @@ test("shows one custom tooltip on keyboard focus without a native title", async 
 		expect(button?.getAttribute("title")).toBeNull();
 
 		await act(async () => {
+			document.body.dispatchEvent(
+				new window.KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+			);
 			button?.focus();
 			await Bun.sleep(0);
 		});

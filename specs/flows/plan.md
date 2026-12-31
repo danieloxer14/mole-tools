@@ -71,13 +71,14 @@ imports the diff.
 
 ## Slice 3. The diff can show parts of a file
 
-**Scope:** The table takes parts of a full diff, a `decorate` function, and titles between
-parts. The small shared parts move: `summary-texts.ts`, `ViewedCheckbox`, `ImportanceCircle`,
-`preview-card`, and a `FileSummary` that Flows can use.
+**Scope:** The table takes parts of a full diff, and a `decorate` function for the sign of the
+step. The small shared parts move: `summary-texts.ts`, `ViewedCheckbox`, `ImportanceCircle`, and
+a `FileSummary` that Flows can use. What has no user yet comes with its user: marked names,
+labels and `preview-card` in slice 6, and titles between parts in slice 8.
 
 **Files:** `ui/diff/`, `src/shared/diff-context.ts` and its test, `importance.ts` (only the text
 schema), `ui/components/FileSummary.tsx`, `ChangedFiles.tsx`, `ViewedCheckbox.tsx`,
-`ImportanceCircle.tsx`, `ui/components/ui/preview-card.tsx`, `app.css`.
+`ImportanceCircle.tsx`, `app.css`.
 
 **Completes:** no feature alone. It is the base of D1 to D6.
 

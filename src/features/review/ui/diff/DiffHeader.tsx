@@ -15,7 +15,6 @@ import {
 import type { ReactNode, Ref } from "react";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import { IconButton } from "../components/IconButton";
-import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import {
 	SegmentedToggleGroup,
@@ -48,8 +47,8 @@ interface DiffHeaderProps {
 	scope?: Choice<FileScope>;
 	onTagFile?: () => void;
 	comments?: { areCollapsed: boolean; onToggle: () => void };
-	viewed: boolean;
-	onViewedChange?: (viewed: boolean) => void;
+	/** At the end of the first row. */
+	controls: ReactNode;
 	/** The last row of the header. */
 	children?: ReactNode;
 }
@@ -65,8 +64,7 @@ export function DiffHeader({
 	scope,
 	onTagFile,
 	comments,
-	viewed,
-	onViewedChange,
+	controls,
 	children,
 }: DiffHeaderProps) {
 	const commentsLabel = comments?.areCollapsed
@@ -131,19 +129,7 @@ export function DiffHeader({
 					</IconButton>
 				) : null}
 			</div>
-			<label
-				className="flex shrink-0 items-center gap-2 text-xs whitespace-nowrap text-muted-foreground"
-				title="Mark file viewed"
-				htmlFor="diff-viewed"
-			>
-				<Checkbox
-					id="diff-viewed"
-					aria-label="Viewed"
-					checked={viewed}
-					onCheckedChange={(checked) => onViewedChange?.(checked === true)}
-				/>
-				<span>Viewed</span>
-			</label>
+			{controls}
 			{children}
 		</header>
 	);

@@ -287,6 +287,10 @@
 	[data-action-group] { position: relative; right: var(--agent-panel-cover, 0px); }
 	.line-actions { display: flex; gap: --spacing(1); opacity: 0; position: absolute; right: calc(--spacing(2) + var(--agent-panel-cover, 0px)); top: 50%; transform: translateY(-50%) translateX(--spacing(1)); transition: opacity 150ms ease-out, transform 150ms ease-out; z-index: 1; }
 	.diff-table.side-by-side td:nth-child(2) .line-actions { right: --spacing(2); }
+	/* A change that the view is about, next to changes of others. */
+	.diff-table .line-number:has(> .own-sign) { position: relative; }
+	.diff-table .own-sign { background: var(--color-primary); border-radius: 1px; bottom: 0; display: none; position: absolute; right: 1px; top: 0; width: 3px; }
+	.diff-table:has(.other-line) .own-sign { display: block; }
 	.diff-table tr:hover .line-actions, .diff-table tr:focus-within .line-actions { opacity: 1; transform: translateY(-50%); }
 
 	.layer-markdown { box-sizing: border-box; min-width: 0; max-width: 100%; max-height: 18rem; overflow: auto; overflow-wrap: anywhere; }

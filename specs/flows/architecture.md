@@ -350,11 +350,13 @@ A comment, a score and a drag need a place. A tag does not. So D4.4 has one impl
 and Flows cannot have other rules than Code.
 
 **Code** gives the table one part: the full file. **Flows** gives it the parts of the step.
-`partialDiffGaps` of the draft replaces `diffContextGaps`, because a full diff is only the
-case with all parts.
+`diffContextGaps` takes the parts too, because a full diff is only the case with all parts.
+So a line has one place, one name for Find and one header for a tag, in each part of the diff.
+It also repairs a small fault in Code: a deleted file offered its lines a second time.
 
-**What Flows adds comes as one prop**, `decorate(row)`. It can give a name to mark, a label at
-the end of the line, and the sign for "this step". The table knows nothing about links.
+**What Flows adds comes as one prop**, `decorate(row)`. It starts with the sign for "this
+step". Slice 6 adds a name to mark and a label at the end of the line, and slice 8 adds titles
+between parts. The table knows nothing about links.
 
 **The comments come as one object.** Code and Flows both need the same 12 props for drafts,
 discussions and tags. They become one `DiffComments` object, made one time in `main.tsx`.

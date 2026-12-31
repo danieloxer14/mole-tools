@@ -26,6 +26,11 @@ export type ContestImportanceHandler = (
 	restoreFocusTarget: HTMLButtonElement,
 ) => void;
 
+export interface LineDecoration {
+	/** True for a change that the view is about, false for another change. */
+	isOwn?: boolean;
+}
+
 export interface CommentDraftActions {
 	onCancelDraft?: CommentDraftProps["onCancel"];
 	onEditDraft?: CommentDraftProps["onEdit"];

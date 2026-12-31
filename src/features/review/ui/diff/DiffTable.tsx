@@ -2,9 +2,12 @@ import { ChevronsUpDown, Minus } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 import {
 	type ContextGap,
+	diffContextGaps,
+	type HiddenLines,
 	splitSourceLines,
 } from "../../../../shared/diff-context";
 import {
+	type DiffHunk,
 	type DiffLine,
 	type ParsedFileDiff,
 	sidePath,
@@ -22,18 +25,13 @@ import { useCodeHighlights } from "./code-highlight";
 import { DiffLineRow } from "./DiffLineRow";
 import { DiscussionCard, discussionMatchesLine } from "./DiscussionCard";
 import { DraftCard, draftEndsAt } from "./Draft";
-import {
-	type DiffRow,
-	diffRows,
-	gapsOf,
-	type LineRow,
-	linePlaces,
-} from "./diff-rows";
+import { type DiffRow, diffRows, type LineRow, linePlaces } from "./diff-rows";
 import type {
 	ContestImportanceHandler,
 	DiffComments,
 	DiffLineSelection,
 	DiffMode,
+	LineDecoration,
 } from "./types";
 import type { CollapsedDiscussions } from "./use-collapsed-discussions";
 import { type OpenedGaps, useOpenedGaps } from "./use-opened-gaps";
@@ -52,6 +50,8 @@ function pointOf({ kind, oldLine, newLine }: DiffLine): LinePoint | null {
 /** The lines of a file diff, with their comments, tags and scores. */
 export function DiffTable({
 	file,
+	parts = file.hunks,
+	decorate,
 	mode,
 	fileContents,
 	wholeFile,
@@ -61,7 +61,12 @@ export function DiffTable({
 	importance,
 	onContestImportance,
 }: {
+	/** The full diff of the file. */
 	file: ParsedFileDiff;
+	/** The hunks to show, when the table shows only parts of the diff. */
+	parts?: readonly DiffHunk[];
+	/** What the view around the table knows about a line. */
+	decorate?: (line: DiffLine) => LineDecoration;
 	mode: DiffMode;
 	fileContents: string | null;
 	wholeFile: boolean;
@@ -94,10 +99,16 @@ export function DiffTable({
 		() => (fileContents === null ? null : splitSourceLines(fileContents)),
 		[fileContents],
 	);
-	const gaps = useMemo(() => gapsOf(file, sourceLines), [file, sourceLines]);
+	const lineCount =
+		file.status === "deleted" ? null : (sourceLines?.length ?? null);
+	const gaps = useMemo(
+		() => diffContextGaps(hunks, lineCount, parts),
+		[hunks, lineCount, parts],
+	);
 	const openedGaps = useOpenedGaps(wholeFile);
 	const rows = diffRows({
 		file,
+		parts,
 		places,
 		gaps,
 		sourceLines,
@@ -192,6 +203,7 @@ export function DiffTable({
 			<>
 				<DiffLineRow
 					line={line}
+					isOwn={decorate?.(line).isOwn}
 					changes={place?.changes}
 					mode={mode}
 					language={language}
@@ -356,7 +368,7 @@ function GapButtons({
 	openedGaps: { open, openAll, close },
 }: {
 	gap: ContextGap;
-	hidden: { startLine: number; endLine: number } | null;
+	hidden: HiddenLines | null;
 	openedGaps: OpenedGaps;
 }) {
 	if (hidden === null)
@@ -376,6 +388,9 @@ function GapButtons({
 			<Button type="button" variant="ghost" size="xs" onClick={() => open(gap)}>
 				<ChevronsUpDown aria-hidden />
 				Expand lines {hidden.startLine}-{hidden.endLine}
+				{hidden.changes > 0
+					? `, with ${hidden.changes} other changed ${hidden.changes === 1 ? "line" : "lines"}`
+					: null}
 			</Button>
 			{gap.position !== "between" ? (
 				<Button

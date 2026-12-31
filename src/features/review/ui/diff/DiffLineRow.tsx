@@ -96,10 +96,12 @@ function LineActions({
 
 function NumberCell({
 	number,
+	isOwn = false,
 	rating,
 	onContest,
 }: {
 	number: number | null;
+	isOwn?: boolean;
 	rating?: ContestableImportanceSpan | null;
 	onContest?: ContestImportanceHandler;
 }) {
@@ -109,6 +111,10 @@ function NumberCell({
 				<ImportanceStrip rating={rating} onContest={onContest} />
 			) : null}
 			{number ?? ""}
+			{isOwn ? (
+				// The styles show it only when the table has changes of others too.
+				<span role="img" aria-label="In the open step" className="own-sign" />
+			) : null}
 		</td>
 	);
 }
@@ -149,6 +155,7 @@ function selectProps(onSelect: (event: { shiftKey: boolean }) => void) {
 /** One line of the diff, in one or in two columns. */
 export function DiffLineRow({
 	line,
+	isOwn,
 	changes,
 	mode,
 	language,
@@ -166,6 +173,7 @@ export function DiffLineRow({
 	onContestImportance,
 }: {
 	line: DiffLine;
+	isOwn?: boolean;
 	changes?: readonly TextRange[];
 	mode: DiffMode;
 	language: string;
@@ -230,6 +238,7 @@ export function DiffLineRow({
 				`diff-line diff-line-${kind}`,
 				lineTextMatches(text, find.query) ? "find-match" : "",
 				find.currentId === findId ? "find-match-current" : "",
+				...(isOwn === false ? ["other-line"] : []),
 			].join(" ")}
 			{...(onSelect ? selectProps(onSelect) : {})}
 			data-find-line={findId}
@@ -245,7 +254,7 @@ export function DiffLineRow({
 						rating={rating}
 						onContest={onContestImportance}
 					/>
-					<NumberCell number={newLine} />
+					<NumberCell number={newLine} isOwn={isOwn} />
 					<td className="line-text">
 						<span className="line-prefix">
 							{kind === "add" ? "+" : kind === "del" ? "−" : " "}
@@ -258,12 +267,14 @@ export function DiffLineRow({
 				<>
 					<NumberCell
 						number={oldLine}
+						isOwn={kind === "del" && isOwn}
 						rating={kind === "add" ? null : rating}
 						onContest={onContestImportance}
 					/>
 					{sideCell("old")}
 					<NumberCell
 						number={newLine}
+						isOwn={kind === "add" && isOwn}
 						rating={kind === "del" ? null : rating}
 						onContest={onContestImportance}
 					/>
