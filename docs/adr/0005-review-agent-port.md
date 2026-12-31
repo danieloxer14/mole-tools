@@ -74,7 +74,7 @@ cancelled.
 |---|---|---|---|---|
 | `OmpAgentAdapter` | `omp` | `-p --mode json --cwd <cwd> --append-system-prompt <file> --tools <allowlist> [--model <model>] [-r <session>] [--add-dir <writeDir>] -- <message>` | Captures the provider `session` event. Resume uses `-r <session>`. | `read,grep,glob,bash`; a layer run adds `write` and its output directory. |
 | `ClaudeAgentAdapter` | `claude` | `-p --output-format stream-json --include-partial-messages --verbose --session-id <uuid> --append-system-prompt <prompt text> --allowedTools Read Grep Glob Bash [--add-dir <writeDir>] --add-dir <cwd> -- <message>` | Mints a UUID for a new turn, emits it after Claude's `system/init`, and reuses it with `--session-id` on resume. | `Read,Grep,Glob,Bash`; `writeDir` adds a bounded directory for layer output. |
-| `CodexAgentAdapter` | `codex` | `exec --json --skip-git-repo-check -C <cwd> --sandbox <read-only\|workspace-write> -c 'projects={<TOML cwd>={trust_level="untrusted"}}' [-m <model>] -c developer_instructions=<prompt text as TOML string> [--add-dir <writeDir>] [resume <session>] -- <message>` | Captures `thread.started.thread_id`; resume uses `codex exec … resume <session>`, and a different `thread.started` id replaces the stored session. | Marks `cwd` untrusted so project-local Codex configuration cannot grant reviewed code MCP commands or broader access. `read-only` sandbox for chat; a `writeDir` turn uses `workspace-write` plus `--add-dir <writeDir>`, which also leaves `cwd` writable. |
+| `CodexAgentAdapter` | `codex` | `exec --json --skip-git-repo-check -C <cwd> --sandbox <read-only\|workspace-write> -c 'projects={<TOML cwd>={trust_level="untrusted"}}' -c 'approval_policy="never"' [-m <model>] -c developer_instructions=<prompt text as TOML string> [--add-dir <writeDir>] [resume <session>] -- <message>` | Captures `thread.started.thread_id`; resume uses `codex exec … resume <session>`, and a different `thread.started` id replaces the stored session. | Marks `cwd` untrusted so project-local Codex configuration cannot grant reviewed code MCP commands or broader access. `read-only` sandbox for chat; a `writeDir` turn uses `workspace-write` plus `--add-dir <writeDir>`, which also leaves `cwd` writable. |
 
 The Claude adapter reads `systemPromptFile` and passes its contents because the
 Claude CLI accepts prompt text for `--append-system-prompt`. The OMP adapter
@@ -88,6 +88,14 @@ read-only chat turns. It prevents reviewed repository configuration from
 controlling the reviewer's local Codex process. `workspace-write` remains an
 intentional exception for layer and comment output: those turns need to write
 results, and the review worktree is writable as well.
+
+Every Codex turn also sets `approval_policy="never"`. Older Codex versions
+forced this policy in `codex exec`. Since Codex 0.174.0 they no longer do, and an
+untrusted project without an explicit policy asks for approval before every
+command. Nobody can answer in `codex exec`, so Codex refused all of them. With
+`never`, commands run inside the sandbox without a question, and Codex refuses a
+request to leave the sandbox without asking anyone. The policy does not change
+the sandbox or the untrusted-project override.
 
 The optional top-level `review` config selects the adapter (`omp`, `claude`, or
 `codex`), its binary, an agent-specific model and effort, the layer timeout, and

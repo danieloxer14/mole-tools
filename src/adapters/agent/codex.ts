@@ -260,6 +260,10 @@ export class CodexAgentAdapter implements ReviewAgent {
 				`projects={${tomlBasicString(turn.cwd)}={trust_level="untrusted"}}`,
 			);
 		}
+		// Without an explicit policy, Codex 0.174+ derives one that asks before
+		// every command in an untrusted project, and exec rejects each request.
+		// "never" runs commands inside the sandbox and refuses to leave it.
+		args.push("-c", 'approval_policy="never"');
 		if (this.model) args.push("-m", this.model);
 		if (this.effort) {
 			args.push("-c", `model_reasoning_effort=${this.effort}`);
