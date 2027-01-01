@@ -24,6 +24,8 @@ import type { ReviewApiState, ReviewProgressResponse } from "../routes";
 import type { ChatKind, Draft, LineSelection } from "../state";
 import type { ChatEntry, ChatEntryWithOptimistic } from "../store";
 import type { VersionStatus } from "../version-check";
+import { ApprovalQuestion } from "./analytics/dashboard/ApprovalQuestion";
+import { Dashboard } from "./analytics/dashboard/Dashboard";
 import { ObserverContext, useObserver } from "./analytics/use-observer";
 import { responseErrorMessage } from "./api-json";
 import { createRequestSequence } from "./chat-request-sequence";
@@ -597,6 +599,9 @@ function ReviewApp({
 		null,
 	);
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [analyticsOpen, setAnalyticsOpen] = useState(false);
+	/** After an approval in the app, until the user answers or closes it. */
+	const [asksAboutApproval, setAsksAboutApproval] = useState(false);
 	const [settingsInitialTab, setSettingsInitialTab] =
 		useState<SettingsTab>("prompts");
 	const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
@@ -1020,7 +1025,7 @@ function ReviewApp({
 			place: reviewView === "overview" ? overviewPlace : "diff",
 			file: selectedPath,
 			headSha,
-			isCovered: settingsOpen,
+			isCovered: settingsOpen || analyticsOpen,
 			isChatOpen: agentPanel.open,
 			chat: { id: activeChatId, kind: chatScope },
 		});
@@ -1032,6 +1037,7 @@ function ReviewApp({
 		overviewPlace,
 		selectedPath,
 		settingsOpen,
+		analyticsOpen,
 		agentPanel.open,
 		activeChatId,
 		chatScope,
@@ -1319,6 +1325,7 @@ function ReviewApp({
 				setData((current) =>
 					current ? { ...current, approval: next } : current,
 				);
+				setAsksAboutApproval(action === "approve");
 			})
 			.catch((reason: unknown) => {
 				pushToast({
@@ -2513,6 +2520,7 @@ function ReviewApp({
 				}
 				onUpdateAutoOpened={acknowledgeUpdateShown}
 				onOpenRemote={() => observer?.openedRemote()}
+				onOpenAnalytics={observer ? () => setAnalyticsOpen(true) : null}
 				onRefresh={refreshReview}
 				onOpenSettings={() => {
 					setSettingsInitialTab("prompts");
@@ -2818,6 +2826,24 @@ function ReviewApp({
 					/>
 				</DialogContent>
 			</Dialog>
+			{observer ? (
+				<>
+					<Dashboard
+						token={token}
+						isOpen={analyticsOpen}
+						onClose={() => setAnalyticsOpen(false)}
+					/>
+					{asksAboutApproval ? (
+						<ApprovalQuestion
+							onAnswer={(understanding) => {
+								observer.rated(understanding);
+								setAsksAboutApproval(false);
+							}}
+							onClose={() => setAsksAboutApproval(false)}
+						/>
+					) : null}
+				</>
+			) : null}
 			<ImportanceContestDialog
 				target={contestTarget}
 				onClose={() => setContestTarget(null)}

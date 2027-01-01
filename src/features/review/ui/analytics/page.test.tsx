@@ -242,6 +242,14 @@ test("the full page sends what the user did, and nothing while the feature is of
 				],
 			}),
 		);
+		const host = { approved: false, fails: false };
+		const approvalState = () => ({
+			approved: host.approved,
+			currentUser: "sam",
+			approvalsLeft: null,
+			approvedBy: [],
+			rules: [],
+		});
 		const flags = new FeatureFlagStore(join(dir, "features.json"));
 		const routes = createReviewRoutes({
 			token,
@@ -250,6 +258,18 @@ test("the full page sends what the user did, and nothing while the feature is of
 			promptSourceDir: join(dir, "prompts"),
 			featureFlagStore: flags,
 			persistConfig: async () => {},
+			gitHost: {
+				fetchApprovalState: async () => approvalState(),
+				approveMr: async () => {
+					if (host.fails) throw new Error("The host said no");
+					host.approved = true;
+					return approvalState();
+				},
+				unapproveMr: async () => {
+					host.approved = false;
+					return approvalState();
+				},
+			},
 		});
 		const sent: Observation[] = [];
 		let requests = 0;
@@ -294,6 +314,14 @@ test("the full page sends what the user did, and nothing while the feature is of
 
 		press("button", "Code");
 		await wait(1_200);
+		const hasButton = (label: string) =>
+			container.querySelector(`button[aria-label="${label}"]`) !== null;
+		expect(hasButton("Review analytics")).toBe(false);
+		press("button", "Approve");
+		await wait(20);
+		expect(hasButton("Close the question")).toBe(false);
+		press("button", "Unapprove");
+		await wait(20);
 		expect(requests).toBe(0);
 		press("button", "Overview");
 
@@ -342,6 +370,36 @@ test("the full page sends what the user did, and nothing while the feature is of
 			"mode_changed files",
 			"pr_opened_in_remote files",
 		]);
+
+		expect(hasButton("Review analytics")).toBe(true);
+		host.fails = true;
+		press("button", "Approve");
+		await wait(20);
+		expect(hasButton("Close the question")).toBe(false);
+		host.fails = false;
+		press("button", "Approve");
+		await wait(20);
+		press("button", "4 of 5");
+		await wait(20);
+		expect(hasButton("Close the question")).toBe(false);
+		// Another approval is another question. Without an approval there is none.
+		press("button", "Unapprove");
+		await wait(20);
+		press("button", "Approve");
+		await wait(20);
+		expect(hasButton("Close the question")).toBe(true);
+		press("button", "Unapprove");
+		await wait(20);
+		expect(hasButton("Close the question")).toBe(false);
+		press("button", "Approve");
+		await wait(20);
+		press("button", "Close the question");
+		await wait(20);
+		expect(
+			sent.flatMap((each) =>
+				each.event === "review_rated" ? [each.understanding] : [],
+			),
+		).toEqual([4]);
 	} finally {
 		container.remove();
 		await rm(dir, { recursive: true, force: true });

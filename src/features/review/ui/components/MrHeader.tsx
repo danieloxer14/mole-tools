@@ -1,4 +1,11 @@
-import { Check, Copy, ExternalLink, RefreshCw, Settings } from "lucide-react";
+import {
+	ChartColumn,
+	Check,
+	Copy,
+	ExternalLink,
+	RefreshCw,
+	Settings,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type {
 	GitHostProvider,
@@ -50,6 +57,8 @@ export interface MrHeaderProps {
 	onUpdateAutoOpened: (version: string) => void;
 	onOpenSettings: () => void;
 	onOpenRemote?: () => void;
+	/** Null when the feature is off. */
+	onOpenAnalytics?: (() => void) | null;
 	/** Shown while the agent panel is collapsed. */
 	agentButton?: ReactNode;
 }
@@ -148,6 +157,7 @@ export function MrHeader({
 	onUpdateAutoOpened,
 	onOpenSettings,
 	onOpenRemote,
+	onOpenAnalytics,
 	agentButton,
 }: MrHeaderProps) {
 	const [copied, setCopied] = useState(false);
@@ -339,6 +349,11 @@ export function MrHeader({
 				>
 					<RefreshCw aria-hidden />
 				</IconButton>
+				{onOpenAnalytics ? (
+					<IconButton label="Review analytics" onClick={onOpenAnalytics}>
+						<ChartColumn aria-hidden />
+					</IconButton>
+				) : null}
 				<IconButton
 					href={mr.webUrl}
 					label={PROVIDER_PRESENTATION[mr.provider].externalLinkLabel}

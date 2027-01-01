@@ -83,6 +83,18 @@ interface InteractiveRender {
 	root: Root;
 }
 
+test("the analytics button is directly left of the remote link, and only when it is on", () => {
+	const labels = (onOpenAnalytics: (() => void) | null) =>
+		[
+			...render({ onOpenAnalytics }).querySelectorAll(
+				"[data-header-actions] :is(a, button)",
+			),
+		].map((each) => each.getAttribute("aria-label"));
+	const on = labels(() => {});
+	expect(on[on.indexOf("Open in GitLab") - 1]).toBe("Review analytics");
+	expect(labels(null)).not.toContain("Review analytics");
+});
+
 function renderInteractive(
 	overrides: Partial<MrHeaderProps> = {},
 ): InteractiveRender {

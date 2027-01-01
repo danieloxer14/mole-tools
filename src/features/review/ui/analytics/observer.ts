@@ -207,6 +207,11 @@ export class Observer {
 		this.send({ event: "pr_opened_in_remote" });
 	}
 
+	/** The answer to the question after an approval, from 1 to 5. */
+	rated(understanding: number): void {
+		this.send({ event: "review_rated", understanding });
+	}
+
 	// The time.
 
 	/** Each second, and when the page comes to the front or goes away. */
