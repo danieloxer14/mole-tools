@@ -4,37 +4,16 @@ This glossary captures domain language for the single `mole-tools` bounded conte
 
 ## Terms
 
-### Feature
-A user-facing tool represented by a `Feature` object in `src/core/feature.ts` and registered in `src/core/registry.ts`. A feature has a command name, one-line description, zod argument schema, and a `run(ctx, args)` flow.
-
-### Registered command
-A CLI command exposed to users. Most registered commands come directly from the feature registry. The `help` command is intentionally special-cased because it must run without config loading or Ink.
-
-### Help feature
-The discoverability function that lists available tools and explains how to call each one. It is registry-backed so newly registered features appear automatically.
-
-### Commit auto mode
-A strictly non-interactive commit invocation enabled by `mole-tools commit --auto`. It accepts the generated, format-valid message and creates the local commit without showing the message selection. It deliberately never pushes; staged-change validation, Jira lookup, diff collection, generation, and failure handling remain unchanged. A future commit-flow decision that cannot be safely automated fails rather than prompting or silently choosing a default.
-
-### LLM model route
-A feature-owned provider/model selection in global configuration, for example `models.commit: { provider: "ollama", name: "qwen3" }`; `models.mergeRequest` has the same `{ provider, name }` shape. Provider connection details are stored separately under `providers`, and the two routes select their provider and model independently.
-
-### User-supplied generation context
-Optional, invocation-scoped, non-blank free text supplied through the `--context` CLI option to guide an LLM-generated commit message or merge-request title and description. Its internal whitespace is preserved; it has no tool-level length limit and is not persisted. Prompt builders render it immediately after the feature prompt as a clearly labelled guiding-instruction section, before Jira, commit, and diff evidence. For a merge-request invocation that commits staged changes, the same context guides the internal commit generation as well as merge-request generation.
-
-### Feature help metadata
-Optional command-level documentation colocated on a feature. It may include invocation syntax, examples, and notes. It does not replace generated data from the feature's name, description, or zod args.
-
-### Zod argument metadata
-Descriptions and examples attached to individual zod argument schemas with `.describe(...)` and `.meta({ examples: [...] })`. This is the canonical place for option-level help text.
+### mole-tools
+A tool for reviews only. Its one command is `mole-tools review <url>`. An unknown
+command is an error that shows the usage; a start without a command shows the usage.
 
 ### Git host provider
 The provider for remote merge-request and review operations: GitLab via `glab`
-or GitHub via `gh`. Review selects it from the review URL; `merge-request`
-selects it from the `origin` remote.
+or GitHub via `gh`. Review selects it from the review URL.
 
 ### Interactive review (`mole-tools review`)
-The feature that reviews one GitLab merge request or GitHub pull request in a
+The command that reviews one GitLab merge request or GitHub pull request in a
 local web UI with `Code` and `Overview` review views, and a `Flows` view behind
 its feature flag. Invoke it as
 `mole-tools review <mr-or-pr-url> [--mode code|plan] [--no-open] [--refresh]`.
@@ -68,15 +47,14 @@ creates cache clone under `~/.config/mole-tools/repos/` and worktree under
 `~/.config/mole-tools/worktrees/<host>/<project>/mr-<iid>/`. Chat and comment
 agents have read-only tools, including Bash for read-only inspection commands.
 Layer output is written outside worktree. CLI exit stops server but leaves
-worktree and review state on disk; cleanup is deliberate through
-`worktree-prune`, not automatic.
+worktree and review state on disk; cleanup is deliberate (`git worktree
+remove`), not automatic.
 
 ### ReviewAgent
 Provider-neutral port for review turns. It exposes `preflight()` and a
 streaming `run({ sessionId?, cwd, systemPromptFile, message, writeDir?,
 signal? })`. Adapters normalize `omp` or `claude` NDJSON into session, text,
-tool, error, turn-end, and diagnostic events. `Llm` remains one-shot and
-continues to serve commit and merge-request generation. Each run obtains its
+tool, error, turn-end, and diagnostic events. Each run obtains its
 agent from the effective selection for its prompt version or chat binding;
 review agents are not cached as one shared instance across runs.
 
@@ -270,6 +248,3 @@ more important files fill the bar faster. Fill and accessibility value use the
 19-point scale and saturate at 100%. A marker shows the target; fill blends
 through importance colours toward level 5 and stays level 5 at the target. A
 subtle flame animates once reached, static with reduced motion.
-
-### Plain stdout help
-Deterministic text printed directly to stdout, without mounting Ink and without loading config. Used for `mole-tools help` and `mole-tools help <command>`.

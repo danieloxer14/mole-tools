@@ -1,6 +1,6 @@
 # ADR 0001: Registry-backed plain help command
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0012](0012-keep-only-the-review.md): the `help` command is gone.
 - **Date:** 2026-07-09
 
 ## Context

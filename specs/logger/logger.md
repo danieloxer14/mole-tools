@@ -10,9 +10,9 @@
 
 ## 2. Goals
 
-- Provide one process-wide logger for each non-help CLI invocation.
+- Provide one process-wide logger for each review.
 - Persist structured JSON Lines (`.jsonl`) diagnostics to a file under the user's mole-tools configuration directory.
-- Enable file logging for every normal command without a flag or config setting.
+- Enable file logging for every review without a flag or config setting.
 - Expose a small inline API for intentional instrumentation:
   - `logger.debug(event, data?)`
   - `logger.info(event, data?)`
@@ -36,7 +36,7 @@
 
 ### 4.1 Log location and lifecycle
 
-Every command that follows the normal feature execution path creates one log file in:
+Every `mole-tools review` creates one log file in:
 
 ```text
 ~/.config/mole-tools/logs/
@@ -44,7 +44,7 @@ Every command that follows the normal feature execution path creates one log fil
 
 The filename includes an ISO-safe start timestamp, process ID, and random suffix, so concurrent processes never append to the same file. The logger is initialized before configuration loading, enabling diagnostics for config/bootstrap failures. It is flushed and closed before the command completes.
 
-The special `mole-tools help` path remains plain stdout/stderr only: it does not initialize the logger or create a log file.
+`--help`, `--version` and an unknown command do not initialize the logger or create a log file.
 
 ### 4.2 Event format
 
@@ -61,12 +61,12 @@ Each line is one JSON object. Every event includes:
 }
 ```
 
-`event` is a stable dotted identifier such as `reviewers.members-resolved` or `glab.resolve-handle.response`; it is not a rendered sentence. `data` contains structured diagnostic state.
+`event` is a stable dotted identifier such as `review.layers.jira-failed` or `glab.resolve-handle.response`; it is not a rendered sentence. `data` contains structured diagnostic state.
 
 Example:
 
 ```json
-{"timestamp":"2026-07-13T16:00:00.000Z","level":"debug","event":"reviewers.members-resolved","runId":"…","pid":1234,"data":{"members":[{"id":"42","handle":"alex"}]}}
+{"timestamp":"2026-07-13T16:00:00.000Z","level":"warn","event":"review.layers.jira-failed","runId":"…","pid":1234,"data":{"key":"PROJ-123"}}
 ```
 
 ### 4.3 Safe value representation
@@ -94,7 +94,7 @@ Normal application code imports the singleton directly:
 ```ts
 import { logger } from "../../core/logger";
 
-logger.debug("reviewers.handles-parsed", { handles });
+logger.warn("review.layers.jira-failed", { key, error });
 ```
 
 Initialization is owned by `src/index.tsx`, around the normal feature-command execution path. The initialization/reset seam accepts an in-memory sink; tests must not depend on the developer's home directory.
@@ -105,12 +105,12 @@ The current `Context` interface has no logger property. Existing instrumentation
 
 `src/core/logger.ts` implements the structured singleton, recursive sanitization, injectable sink, per-run ID, JSONL writer, flush/close lifecycle, and no-op failure fallback. `src/index.tsx` initializes logging before normal-command config loading and closes it in `finally`; the help route bypasses config, Ink, and logger initialization.
 
-Focused logger test coverage remains open: no `src/core/logger.test.ts` exists yet, so event-shape, sanitization, sink-failure, and lifecycle criteria requiring focused assertions remain unverified. Existing logger calls already cross the instrumentation boundary in `src/adapters/git-host/glab.ts`, `src/features/merge-request/reviewers.ts`, `src/features/review/layers.ts`, and `src/features/review/store.ts`; this ticket does not change them.
+Focused logger test coverage remains open: no `src/core/logger.test.ts` exists yet, so event-shape, sanitization, sink-failure, and lifecycle criteria requiring focused assertions remain unverified. Existing logger calls already cross the instrumentation boundary in `src/adapters/git-host/glab.ts`, `src/features/review/layers.ts`, and `src/features/review/store.ts`; this ticket does not change them.
 
 ## 6. Acceptance criteria
 
-- [ ] A normal feature command creates exactly one JSONL file in `~/.config/mole-tools/logs`.
-- [ ] `mole-tools help` creates no log file and retains its current stdout/stderr behavior.
+- [ ] A review creates exactly one JSONL file in `~/.config/mole-tools/logs`.
+- [ ] `--help`, `--version` and an unknown command create no log file.
 - [ ] A logger event is a single valid JSON line containing timestamp, level, event, run ID, PID, and optional safe data.
 - [ ] `debug`, `info`, `warn`, and `error` preserve their supplied level and event name.
 - [ ] Objects, arrays, `Error` values, circular data, and unsupported values can be logged without a thrown serialization error.
@@ -118,11 +118,11 @@ Focused logger test coverage remains open: no `src/core/logger.test.ts` exists y
 - [ ] Oversized/deep data is bounded and visibly marked as truncated.
 - [ ] Sink initialization, write, serialization, and flush failures do not change feature execution, CLI output, or process exit behavior.
 - [ ] Tests can replace/reset the singleton and assert events without writing to the real user log directory.
-- [ ] This work adds no logger calls to `selectReviewers`, adapters, or other product flows.
+- [ ] This work adds no logger calls to adapters or product flows.
 
 ## 7. Implementation constraints and seams
 
-- `src/index.tsx` owns CLI routing. Its `help` command intentionally bypasses config loading and Ink; preserve that special path.
+- `src/index.tsx` owns CLI routing.
 - The current `Context` interface has no logger property; do not couple the singleton to context.
 - Bun is the project runtime; use Bun-supported file APIs and validate with `bun test`.
 - Existing tests use `bun:test`, with fakes under `test/fakes/` and colocated adapter/feature tests. Logger infrastructure tests should be colocated with `src/core/logger.ts`.
@@ -130,4 +130,4 @@ Focused logger test coverage remains open: no `src/core/logger.test.ts` exists y
 
 ## 8. Follow-up work
 
-A later feature can add sparse inline `logger.debug` events to workflows such as `selectReviewers` and to adapters where raw API/subprocess responses are available. Existing logger calls are already present in those areas; future work must choose event names and data fields case by case without treating this foundation ticket as authorization to change instrumentation.
+A later feature can add sparse inline `logger.debug` events to the review and to adapters where raw API/subprocess responses are available. Existing logger calls are already present in those areas; future work must choose event names and data fields case by case without treating this foundation ticket as authorization to change instrumentation.

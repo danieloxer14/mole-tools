@@ -30,7 +30,7 @@ GitHub Enterprise hosts are supported for review.
 
 The feature requires authenticated `glab` (GitLab) or `gh` (GitHub) and the
 configured review agent binary on `PATH`. The optional top-level `review`
-config is independent of `models`/`RoutingPurpose`:
+config selects the agent:
 
 ```jsonc
 {
@@ -82,9 +82,7 @@ model, and effort independently for each blank field. An explicit `omp`,
 values use the agent's CLI defaults, except an omitted Claude model uses
 `--model opus`, the latest Opus CLI alias. Explicit Claude models are forwarded
 unchanged. The Anthropic Models API catalog reflects its API key entitlement
-and does not prove entitlement for the separate Claude CLI account. Commit and
-MR prompt slots ignore review frontmatter and continue to use their `models.*`
-LLM routes; existing prompt versions without effort keep that field unset.
+and does not prove entitlement for the separate Claude CLI account. Existing prompt versions without effort keep that field unset.
 
 ### Settings dialog and model catalogs
 
@@ -130,7 +128,7 @@ model-specific reasoning levels and receives
 The worktree is review input, not a checkout to edit. Chat and comment agents
 are read-only, and layer output is written outside it. The CLI does **not**
 automatically remove the detached worktree when the server stops. Use
-`mole-tools worktree-prune` or remove a known stale worktree deliberately after
+`git worktree remove` to remove a stale worktree deliberately, after
 checking its path. The server runs only while the CLI is paused; pressing Enter
 stops the server but leaves repository cache, worktree, review state, transcript,
 and generated layer output on disk for the next run.
