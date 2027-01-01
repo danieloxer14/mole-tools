@@ -149,11 +149,12 @@ test("the flag can change while a step is open, and the step stays", () => {
 		groupId: null,
 		flowId: "f2",
 	});
+	// With no move between, the user is on the path of the group again.
 	page.setHost({ groupsFlows: true });
 	expect(observer.flowsNow).toMatchObject({
 		stepId: "menu",
 		groupId: "group f1",
-		flowId: "f2",
+		flowId: null,
 	});
 });
 
