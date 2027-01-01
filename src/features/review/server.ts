@@ -5,6 +5,9 @@ import {
 } from "./routes";
 import page from "./ui/index.html";
 
+/** The hidden command of the build check: the page of a review, without a review. */
+export const PAGE_COMMAND = "__review-page";
+
 export interface ReviewServerOptions
 	extends Omit<ReviewRoutesOptions, "token" | "shutdown"> {
 	hostname?: string;

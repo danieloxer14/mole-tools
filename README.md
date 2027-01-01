@@ -851,7 +851,7 @@ Every feature exposes its CLI options with descriptions and examples directly th
 
 ```bash
 bun install                          # install dependencies
-bun run build                        # compile to standalone binary (macOS arm64)
+bun run build                        # compile to standalone binary (macOS arm64), and check it
 ./mole-tools --version               # verify binary works
 ```
 # UI styles: Tailwind v4 + shadcn (base-luma). Production build runs scripts/build.ts because the CLI compiler skips bundler plugins.

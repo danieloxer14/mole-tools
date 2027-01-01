@@ -23,6 +23,8 @@ memory. This is too much for the process that serves the review.
 4. The analysis reads only the changed files, the files that name them, and what these import. It does not read installed packages.
 5. When there is no result, the build of the flows goes on without links from the code, and the page says why.
 6. The release has the licence and the notices of TypeScript, from `licences/`.
+7. The compiler is a second file in the compiled app. Bun reads all of a file before it runs it, so without this each command starts about 60 ms later. `splitting` of Bun would do the same, but Bun 1.3.14 then loses a file of the page, and the page is empty.
+8. `scripts/build.ts` starts the app that it made. It asks for each file of the page, and starts the analysis. When one is missing, the build fails, and so does the release.
 
 The hidden command is not in the help and is not a public interface.
 
@@ -39,7 +41,7 @@ The hidden command is not in the help and is not a public interface.
 
 ## Consequences
 
-- The app grows by about 9.5 MB, from 85 to about 95 MB.
+- The app grows by about 10 MB, from 85 to about 95 MB.
 - Only TypeScript and JavaScript have links from the code.
 - A very large repo can reach the memory limit. The user then has flows without cards.
 - TypeScript 5.9 will get old. The move to version 7 needs a new decision.
