@@ -128,7 +128,6 @@ describe("review feature", () => {
 		try {
 			const paths = getReviewPaths(ref, join(dir, "config.json"));
 			const vcs = new FakeVcs({
-				repoRoot: "/workspace/repo",
 				remoteUrl: "git@gitlab.example.com:group/api.git",
 				mergeBase: "merge-base",
 				diffRange: [
@@ -190,7 +189,6 @@ describe("review feature", () => {
 		try {
 			const paths = getReviewPaths(ref, join(dir, "config.json"));
 			const vcs = new FakeVcs({
-				repoRoot: "/workspace/repo",
 				remoteUrl: "git@gitlab.example.com:group/api.git",
 				mergeBase: "merge-base",
 				diffRange: [],
@@ -238,7 +236,6 @@ describe("review feature", () => {
 			const store = new ReviewStore(paths);
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				diffRange: [
 					{
 						path: "src/app.ts",
@@ -287,7 +284,6 @@ describe("review feature", () => {
 		try {
 			const paths = getReviewPaths(ref, join(dir, "config.json"));
 			const vcs = new FakeVcs({
-				repoRoot: "/workspace/other",
 				diffRange: [],
 			});
 			await setupReview({ vcs, ref, mr, cwd: "/workspace/other", paths });
@@ -314,7 +310,7 @@ describe("review feature", () => {
 					layerError: "Error: Unknown tool in --tools: list.",
 				}),
 			);
-			const vcs = new FakeVcs({ repoRoot: "/workspace/repo", diffRange: [] });
+			const vcs = new FakeVcs({ diffRange: [] });
 			const result = await setupReview({
 				vcs,
 				ref,

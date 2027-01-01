@@ -11,9 +11,6 @@ export interface FakeGitHostOptions {
 	listDiscussions?: (ref: MrRef) => Promise<HostDiscussion[]>;
 	fetchMr?: (ref: MrRef) => Promise<MrDetail>;
 	createDiscussion?: (input: CreateDiscussionInput) => Promise<HostDiscussion>;
-	fetchApprovalState?: (ref: MrRef) => Promise<MrApprovalState>;
-	approveMr?: (ref: MrRef) => Promise<MrApprovalState>;
-	unapproveMr?: (ref: MrRef) => Promise<MrApprovalState>;
 }
 
 export class FakeGitHost implements GitHost {
@@ -55,25 +52,15 @@ export class FakeGitHost implements GitHost {
 		);
 	}
 
-	async fetchApprovalState(ref: MrRef): Promise<MrApprovalState> {
-		return (
-			(await this.options.fetchApprovalState?.(ref)) ?? {
-				approved: false,
-				currentUser: null,
-				approvedBy: [],
-			}
-		);
+	async fetchApprovalState(): Promise<MrApprovalState> {
+		return { approved: false, currentUser: null, approvedBy: [] };
 	}
 
-	async approveMr(ref: MrRef): Promise<MrApprovalState> {
-		return this.options.approveMr
-			? this.options.approveMr(ref)
-			: this.fetchApprovalState(ref);
+	async approveMr(): Promise<MrApprovalState> {
+		return this.fetchApprovalState();
 	}
 
-	async unapproveMr(ref: MrRef): Promise<MrApprovalState> {
-		return this.options.unapproveMr
-			? this.options.unapproveMr(ref)
-			: this.fetchApprovalState(ref);
+	async unapproveMr(): Promise<MrApprovalState> {
+		return this.fetchApprovalState();
 	}
 }

@@ -8,14 +8,11 @@ import type {
 	WorktreeInfo,
 } from "../../src/ports/vcs";
 export interface FakeVcsOptions {
-	repoRoot?: string;
 	remoteUrl?: string | null;
 	cloneError?: Error;
-	fetchError?: Error;
 	mergeBaseError?: Error;
 	addWorktreeError?: Error;
 	diffRangeError?: Error;
-	rangeDiff?: FileDiff[];
 	diffRange?: FileDiff[];
 	diffRangeIgnoringWhitespace?: FileDiff[];
 	log?: CommitMeta[];
@@ -47,7 +44,6 @@ export class FakeVcs implements Vcs {
 
 	async fetchRef(repoRoot: string, remote: string, ref: string): Promise<void> {
 		this.fetchRefCalls.push({ repoRoot, remote, ref });
-		if (this.opts.fetchError) throw this.opts.fetchError;
 	}
 
 	async mergeBase(repoRoot: string, a: string, b: string): Promise<string> {
@@ -75,14 +71,9 @@ export class FakeVcs implements Vcs {
 		}
 		if (this.opts.diffRangeError) throw this.opts.diffRangeError;
 		if (options?.ignoreWhitespace === true) {
-			return (
-				this.opts.diffRangeIgnoringWhitespace ??
-				this.opts.diffRange ??
-				this.opts.rangeDiff ??
-				[]
-			);
+			return this.opts.diffRangeIgnoringWhitespace ?? this.opts.diffRange ?? [];
 		}
-		return this.opts.diffRange ?? this.opts.rangeDiff ?? [];
+		return this.opts.diffRange ?? [];
 	}
 
 	async remoteUrl(repoRoot: string, remote: string): Promise<string | null> {

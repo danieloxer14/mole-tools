@@ -410,7 +410,7 @@ test("a sync is one event, and Refresh without new commits is none", async () =>
 		diffRefs: { baseSha: "base", startSha: "base", headSha: "head" },
 	};
 	const review = await setup({
-		vcs: new FakeVcs({ rangeDiff: FILES.slice(1) }),
+		vcs: new FakeVcs({ diffRange: FILES.slice(1) }),
 		fetchMr: async () => mr,
 	});
 	expect((await review.post("/api/sync", {})).status).toBe(200);

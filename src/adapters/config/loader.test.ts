@@ -219,6 +219,35 @@ describe("updateConfig", () => {
 		});
 	});
 
+	test("keeps the settings of a file with comments", async () => {
+		const path = await configPath();
+		await Bun.write(
+			path,
+			'{\n  // my note\n  "jira": { "enabled": false }, // off\n  "own": "a // b"\n}\n',
+		);
+
+		await updateConfig({ appearance: { colorTheme: "light" } }, path);
+
+		expect(await Bun.file(path).json()).toEqual({
+			jira: { enabled: false },
+			own: "a // b",
+			appearance: { colorTheme: "light" },
+		});
+	});
+
+	test("does not save into an invalid config", async () => {
+		const path = await configFile({ jira: { enabled: "yes" }, own: 1 });
+
+		await expect(
+			updateConfig({ appearance: { colorTheme: "light" } }, path),
+		).rejects.toThrow(/jira\.enabled/);
+
+		expect(await Bun.file(path).json()).toEqual({
+			jira: { enabled: "yes" },
+			own: 1,
+		});
+	});
+
 	test("rejects a change that makes the config invalid, and keeps the file", async () => {
 		const path = await configFile(OLD_CONFIG);
 

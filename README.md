@@ -36,7 +36,7 @@ JSONC (JSON with `//` comments) is supported natively.
 
 #### Review — Agent and Model Selection
 
-`review.model` is passed to the selected review agent (`omp --model <name>`, `claude --model <name>`, or `codex exec -m <name>`); Omit `review` to use the default Claude agent and binary; Claude reviews then pass `--model opus`, which Claude CLI resolves to its latest Opus alias. Effort remains at the CLI default unless configured.
+`review.model` is passed to the selected review agent (`omp --model <name>`, `claude --model <name>`, or `codex exec -m <name>`). Omit `review` to use the default Claude agent and binary; Claude reviews then pass `--model opus`, which Claude CLI resolves to its latest Opus alias. Effort remains at the CLI default unless configured.
 
 ```jsonc
 // OMP: choose a model visible to the selected OMP executable.

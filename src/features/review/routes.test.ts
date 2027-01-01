@@ -859,7 +859,6 @@ describe("review routes", () => {
 		];
 		const hidden = canonical.slice(1);
 		const vcs = new FakeVcs({
-			repoRoot: state().repoRoot,
 			diffRangeIgnoringWhitespace: hidden,
 		});
 		const routes = createReviewRoutes({
@@ -927,7 +926,6 @@ describe("review routes", () => {
 			rawDiff("src/whitespace.ts", "@@ -1 +1 @@\n-old \n+new\n"),
 		];
 		const vcs = new DeferredHiddenVcs({
-			repoRoot: state().repoRoot,
 			diffRangeIgnoringWhitespace: [],
 		});
 		const routes = createReviewRoutes({
@@ -1021,7 +1019,6 @@ describe("review routes", () => {
 		];
 		const hidden = canonical.slice(0, 1);
 		const vcs = new FakeVcs({
-			repoRoot: state().repoRoot,
 			diffRangeIgnoringWhitespace: hidden,
 		});
 		const routes = createReviewRoutes({
@@ -1073,7 +1070,6 @@ describe("review routes", () => {
 				rawDiff("src/app.ts", "@@ -1 +1 @@\n-old\n+new\n"),
 			];
 			const vcs = new FakeVcs({
-				repoRoot: state().repoRoot,
 				diffRangeIgnoringWhitespace: canonical.slice(1),
 			});
 			const create = () =>
@@ -2827,7 +2823,6 @@ describe("review routes", () => {
 			const store = new ReviewStore(paths);
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				log: [
 					{
 						sha: "commit-1",
@@ -2924,7 +2919,6 @@ describe("review routes", () => {
 			});
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				worktrees: [{ path: previous.worktreePath }],
 			});
 			const latest = {
@@ -3031,7 +3025,6 @@ describe("review routes", () => {
 			});
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				worktrees: [{ path: previous.worktreePath }],
 			});
 			let fetchDiscussions = true;
@@ -3135,7 +3128,6 @@ describe("review routes", () => {
 				sessionId: previous.chats[0]?.sessionId,
 			});
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: [
@@ -3255,7 +3247,6 @@ describe("review routes", () => {
 				},
 			];
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: nextDiff,
@@ -3323,7 +3314,6 @@ describe("review routes", () => {
 			const store = new ReviewStore(paths);
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: [

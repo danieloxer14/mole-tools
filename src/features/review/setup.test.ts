@@ -68,7 +68,6 @@ async function runSetup(
 ): Promise<ReviewSetupResult> {
 	return setupReview({
 		vcs: new FakeVcs({
-			repoRoot: paths.repoPath,
 			worktrees: [],
 			mergeBase: "base",
 			diffRange: [],
@@ -414,7 +413,6 @@ describe("setupReview chat state", () => {
 				};
 				const result = await setupReview({
 					vcs: new FakeVcs({
-						repoRoot: paths.repoPath,
 						worktrees: [],
 						diffRange: [],
 					}),
@@ -462,7 +460,6 @@ describe("setupReview chat state", () => {
 			store.writeCount = 0;
 			const input = {
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					diffRange: [],
 				}),
@@ -653,7 +650,6 @@ describe("syncReview viewed files", () => {
 
 			const result = await syncReview({
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					mergeBase: "base-2",
 					diffRange: nextDiff,
@@ -742,7 +738,6 @@ describe("syncReview viewed files", () => {
 
 			const result = await syncReview({
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					mergeBase: "base-2",
 					diffRange: [],
@@ -791,7 +786,6 @@ describe("syncReview MR description", () => {
 
 			const syncInput = {
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					mergeBase: "base-2",
 					diffRange: [],
@@ -924,7 +918,6 @@ test("defaults new state and preserves an explicit hidden choice through sync", 
 
 		const synced = await syncReview({
 			vcs: new FakeVcs({
-				repoRoot: paths.repoPath,
 				worktrees: [],
 				mergeBase: "base-2",
 				diffRange: [],

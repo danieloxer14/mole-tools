@@ -42,9 +42,9 @@ cli
 	)
 	// The URL after `review` wins over `--url`.
 	.option("--url <value>", "Set url")
-	.option("--mode <value>", "Set mode")
-	.option("--no-open", "Set noOpen")
-	.option("--refresh", "Set refresh")
+	.option("--mode <value>", "Review lens: code (default) or plan")
+	.option("--no-open", "Do not open a browser")
+	.option("--refresh", "Sync to the current head before opening")
 	.action(async (url: string, { open, ...options }) => {
 		await initializeLogger();
 		try {

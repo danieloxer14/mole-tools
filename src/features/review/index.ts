@@ -33,19 +33,10 @@ export interface ReviewFlowResult extends ReviewSetupResult {
 }
 
 export const reviewArgs = z.object({
-	url: z
-		.string()
-		.min(1)
-		.describe("Full GitLab merge request or GitHub pull request URL"),
-	mode: z
-		.enum(["code", "plan"])
-		.optional()
-		.describe("Review lens: code diff or change plan (defaults to code)"),
-	noOpen: z.boolean().default(false).describe("Do not open a browser"),
-	refresh: z
-		.boolean()
-		.default(false)
-		.describe("Re-sync to the current MR head before opening"),
+	url: z.string().min(1),
+	mode: z.enum(["code", "plan"]).optional(),
+	noOpen: z.boolean(),
+	refresh: z.boolean().default(false),
 });
 
 export type ReviewArgs = z.infer<typeof reviewArgs>;
