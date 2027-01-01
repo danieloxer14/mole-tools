@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { logger } from "../../../../core/logger";
+import { isCompiled } from "../../../../shared/is-compiled";
 import { type Analysis, CodeFactsSchema } from "../schema";
 import { isTypeScriptPath } from "./edges";
 import type { AnalysedStep } from "./step-links";
@@ -102,7 +103,7 @@ async function runLimited(
 
 /** The compiled app has its code inside. From source, Bun needs the first file. */
 function appCommand(): string[] {
-	return Bun.main.startsWith("/$bunfs/")
+	return isCompiled()
 		? [process.execPath]
 		: [process.execPath, join(import.meta.dir, "../../../../index.tsx")];
 }

@@ -15,6 +15,13 @@ export const FEATURE_FLAGS = [
 			"Follow what a user does through the changed code, one small step at a time, in a third main view beside Overview and Code. A button starts the agent that makes the flows.",
 		defaultEnabled: false,
 	},
+	{
+		id: "analytics",
+		label: "Analytics",
+		description:
+			"Record what you do in a review, such as the time on each file, to compare Flows with Layers and Files. The names of pull requests and files are in it, and no code or comments. It stays on this computer.",
+		defaultEnabled: false,
+	},
 ] as const;
 
 export type FeatureFlagId = (typeof FEATURE_FLAGS)[number]["id"];
