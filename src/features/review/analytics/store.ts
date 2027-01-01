@@ -246,8 +246,13 @@ export class AnalyticsStore implements PastEvents {
 				.run(facts.scoreOf(file, side, start_line, end_line), event_id);
 	}
 
+	/** Puts all events in the main file, so that a copy of this one file is complete. */
 	close(): void {
-		this.db.close();
+		try {
+			this.db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+		} finally {
+			this.db.close();
+		}
 	}
 }
 

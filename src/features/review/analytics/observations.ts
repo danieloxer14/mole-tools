@@ -25,6 +25,11 @@ export const ObservationSchema = z.discriminatedUnion("event", [
 	z.object({ event: z.literal("mode_changed"), ...observed }),
 	z.object({ event: z.literal("pr_opened_in_remote"), ...observed }),
 	z.object({
+		event: z.literal("review_rated"),
+		...observed,
+		understanding: z.number().int().min(1).max(5),
+	}),
+	z.object({
 		event: z.literal("diff_viewed"),
 		...observed,
 		file: z.string(),

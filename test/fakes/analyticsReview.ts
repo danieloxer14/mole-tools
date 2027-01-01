@@ -16,7 +16,8 @@ export type Row = Record<string, string | number | null>;
 
 /** Reads the events of a file, in the order in which they happened. */
 export function readEvents(path: string, event: EventName): Row[] {
-	const db = new Database(path, { readonly: true });
+	// Without the files beside it, SQLite cannot open it only to read.
+	const db = new Database(path, { readwrite: true });
 	try {
 		return db
 			.query<Row, [string]>(

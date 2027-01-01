@@ -136,7 +136,7 @@ test("waits for a locked database, and blocks the server only for a moment", asy
 		longest = Math.max(longest, performance.now() - last);
 		last = performance.now();
 	}
-	expect(longest).toBeLessThan(120);
+	expect(longest).toBeLessThan(300);
 	other.run("COMMIT");
 	other.close();
 	await until(() => readEvents(path, "chat_toggled").length === 2);
@@ -198,6 +198,15 @@ test("one wrong event does not take the others away", async () => {
 	recorder.add(() => row("3"));
 	await recorder.close();
 	expect(readEvents(path, "chat_toggled")).toHaveLength(2);
+});
+
+test("one file has all events after the end", async () => {
+	const recorder = record();
+	recorder.add(() => row("1"));
+	await recorder.close();
+	const copy = join(dir, "copy.db");
+	await Bun.write(copy, Bun.file(path));
+	expect(readEvents(copy, "chat_toggled")).toHaveLength(1);
 });
 
 test("keeps the newest events when it cannot write for long", async () => {

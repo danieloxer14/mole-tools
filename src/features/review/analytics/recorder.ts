@@ -59,6 +59,21 @@ export class Recorder {
 		this.tasks.add(running);
 	}
 
+	get path(): string {
+		return this.options.path;
+	}
+
+	/** False when it gave up on the file. */
+	get isRecording(): boolean {
+		return !this.isOff;
+	}
+
+	/** Saves what waits. After an error, the events go on waiting. */
+	async save(): Promise<void> {
+		await Promise.all(this.tasks);
+		await this.write();
+	}
+
 	isEnabled(): Promise<boolean> {
 		return this.options.isEnabled().catch(() => false);
 	}

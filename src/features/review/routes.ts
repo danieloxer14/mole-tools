@@ -83,8 +83,13 @@ import {
 	type AgentSelection,
 	effectiveAgentSelection,
 } from "./agent-selection";
+import { handleDashboard } from "./analytics/dashboard/route";
 import type { Recorder } from "./analytics/recorder";
-import { type EndMessage, ReviewAnalytics } from "./analytics/review-analytics";
+import {
+	type EndMessage,
+	prIdOf,
+	ReviewAnalytics,
+} from "./analytics/review-analytics";
 import { runChatTurn, validateChatTags } from "./chat";
 import { type ChatTag, isOnePagerChatTag } from "./chat-tags";
 import {
@@ -4017,6 +4022,11 @@ export function createReviewRoutes(
 			if (request.method === "POST" && url.pathname === "/api/analytics") {
 				return await analytics.observe(request);
 			}
+			const dashboardResponse = await handleDashboard(request, url, {
+				recorder: options.analytics ?? null,
+				currentPr: async () => prIdOf((await currentState()).mr),
+			});
+			if (dashboardResponse) return dashboardResponse;
 			const flowsResponse = await flows.handle(request, url);
 			if (flowsResponse) return flowsResponse;
 			if (request.method === "GET" && url.pathname === "/api/settings") {

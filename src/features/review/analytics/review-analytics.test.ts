@@ -754,3 +754,72 @@ test("a comment that the host refused is not sent", async () => {
 	await review.post(`/api/comments/${draft.id}/send`, {});
 	expect(await review.end("comment_sent")).toEqual([]);
 });
+
+const ALL_TIME = { from: null, to: null, prs: null };
+
+test("the dashboard has what happened a moment ago", async () => {
+	const review = await setup();
+	await review.send("/api/state");
+	await review.observe("layers", [{ event: "diff_viewed", file: "app.ts" }]);
+	const { status, text } = await review.post(
+		"/api/analytics/dashboard",
+		ALL_TIME,
+	);
+	expect(status).toBe(200);
+	expect(JSON.parse(text)).toMatchObject({
+		currentPr: "gitlab.example.com/group/project!42",
+		isRecording: true,
+		prs: [{ name: "Remove items", hasData: true }],
+		general: { openedLines: 1 },
+	});
+	expect(
+		(await review.post("/api/analytics/dashboard", { from: "today" })).status,
+	).toBe(400);
+});
+
+test("exports and deletes, and the review goes on recording", async () => {
+	const review = await setup();
+	await review.send("/api/state");
+	const file = await review.send("/api/analytics/export?names=hidden");
+	expect(file.headers.get("content-disposition")).toContain("without-names");
+	const bytes = Buffer.from(await file.arrayBuffer()).toString("latin1");
+	expect(bytes).toStartWith("SQLite format 3");
+	expect(bytes).not.toContain("Remove items");
+	expect(
+		(await review.post("/api/analytics/delete", { prs: null })).status,
+	).toBe(204);
+	expect(readEvents(review.path, "pr_opened")).toEqual([]);
+	await review.observe("layers", [{ event: "diff_viewed", file: "app.ts" }]);
+	// The PR has its name again.
+	expect(await review.end("pr_opened")).toHaveLength(1);
+	expect(readEvents(review.path, "diff_viewed")).toHaveLength(1);
+});
+
+test("there is no dashboard while the feature is off", async () => {
+	const review = await setup();
+	await review.flags.set("analytics", false);
+	for (const path of ["dashboard", "delete"])
+		expect((await review.post(`/api/analytics/${path}`, ALL_TIME)).status).toBe(
+			404,
+		);
+	expect((await review.send("/api/analytics/export")).status).toBe(404);
+	expect(existsSync(review.path)).toBe(false);
+});
+
+test("the dashboard says that the file is broken, and the review works", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "analytics-broken-"));
+	cleanups.push(() => rm(dir, { recursive: true, force: true }));
+	const path = join(dir, "analytics.db");
+	await Bun.write(path, "no database ".repeat(100));
+	const review = await setup({ path });
+	await review.send("/api/state");
+	const { status, text } = await review.post(
+		"/api/analytics/dashboard",
+		ALL_TIME,
+	);
+	expect([status, JSON.parse(text).error]).toEqual([
+		500,
+		expect.stringContaining("not a database"),
+	]);
+	expect((await review.send("/api/state")).status).toBe(200);
+});
