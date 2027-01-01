@@ -79,6 +79,10 @@ function lineBefore(
 	return { ...place, path: oldPath, line: place.line + moved };
 }
 
+/** Also when the changes delete the file, or give it another name. */
+const touches = (changes: readonly ParsedFileDiff[], path: string) =>
+	changes.some(({ oldPath, newPath }) => oldPath === path || newPath === path);
+
 /**
  * The marks that new steps keep. A step keeps one when each of its lines was in a viewed
  * step, so titles, commits and the split of the steps do not matter.
@@ -101,8 +105,9 @@ export function keptMarks(
 	const isSame = (path: string) => {
 		const file = diff.find((each) => filePath(each) === path);
 		return (
-			!changes.head.some(({ newPath }) => newPath === path) &&
-			!changes.base.some(({ newPath }) => newPath === file?.oldPath)
+			file !== undefined &&
+			!touches(changes.head, file.newPath ?? path) &&
+			!(file.oldPath && touches(changes.base, file.oldPath))
 		);
 	};
 	return Object.fromEntries(

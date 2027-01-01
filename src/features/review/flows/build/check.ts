@@ -8,7 +8,7 @@ import {
 } from "../schema";
 import { type Ask, type BuildSource, text } from "./ask";
 import { renderRange } from "./input";
-import { fileCode, renderMessage } from "./message";
+import { fileCode, hasShownLine, renderMessage } from "./message";
 import {
 	type Behaviour,
 	flowProblems,
@@ -17,7 +17,6 @@ import {
 	productFiles,
 } from "./plan";
 import { CHECK_RULES } from "./rules";
-import { isLineOf } from "./trace";
 
 const CheckSchema = z.object({
 	behaviours: z.array(
@@ -41,6 +40,7 @@ export interface CheckInput {
 	behaviours: readonly Behaviour[];
 	flows: readonly Flow[];
 	steps: readonly FlowStep[];
+	diff: BuildSource["diff"];
 }
 
 /** What no flow shows. */
@@ -57,10 +57,10 @@ export interface Missing {
  */
 export async function askMissing(
 	ask: Ask,
-	{ diff, pullRequest }: BuildSource,
+	{ pullRequest }: BuildSource,
 	input: CheckInput,
 ): Promise<Missing | null> {
-	const { behaviours, flows, steps } = input;
+	const { behaviours, flows, steps, diff } = input;
 	const product = productFiles(diff);
 	const output = await ask({
 		name: "check",
@@ -84,6 +84,12 @@ export async function askMissing(
 		findProblems: (checked) => [
 			...checkProblems(checked, input),
 			...flowProblems(checked.flows, product),
+			...checked.flows
+				.filter(({ name }) => flows.some((flow) => flow.name === name))
+				.map(
+					({ name }) =>
+						`There is already a flow "${name}". Write another name.`,
+				),
 		],
 	});
 	if (!output) return null;
@@ -146,9 +152,11 @@ function stepOf(
 
 function isShown(found: Found, input: CheckInput): boolean {
 	const step = stepOf(found, input);
-	return step !== undefined && found.line != null
-		? isLineOf(input, step, found.line)
-		: false;
+	const { line } = found;
+	if (!step || !line) return false;
+	return (["new", "old"] as const).some((side) =>
+		hasShownLine(step, { ...line, side }, input.diff),
+	);
 }
 
 const placeText = ({ path, line }: CodePlace) => `${path}:${line}`;

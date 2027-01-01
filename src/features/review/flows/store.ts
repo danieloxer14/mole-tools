@@ -103,7 +103,12 @@ export class FlowsStore {
 		return this.inOrder(async () => {
 			const saved = await this.readNow();
 			if (saved?.file.buildId !== buildId) return null;
-			const file = { ...saved.file, viewed: change(saved.file.viewed) };
+			const file = {
+				...saved.file,
+				viewed: change(saved.file.viewed),
+				// The user knows it, and starts again.
+				lostMarks: false,
+			};
 			await this.write("flows.json", file);
 			return { ...saved, file };
 		});

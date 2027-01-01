@@ -19,8 +19,15 @@ import type { SavedFlows } from "./store";
 export interface BuildPlan {
 	about: Pick<FlowsFile, "revision" | "prompt" | "agent">;
 	input: BuildInput;
-	/** Writes the flows. It throws after an abort. */
-	save: (saved: SavedFlows, signal: AbortSignal) => Promise<void>;
+	/**
+	 * Writes the flows, with the marks that the user made until then. It throws after an
+	 * abort. From then on, the marks change in the file.
+	 */
+	save: (
+		saved: SavedFlows,
+		newMarks: () => FlowsContent["viewed"],
+		signal: AbortSignal,
+	) => Promise<void>;
 	/** Throws when the agent is missing or not signed in. */
 	prepare: (
 		buildId: string,
@@ -163,27 +170,23 @@ export class FlowsJob {
 		{ about, save }: BuildPlan,
 	): Promise<void> {
 		const { buildId, diff, controller } = running;
-		let viewed: FlowsContent["viewed"];
 		try {
-			do {
-				viewed = running.viewed;
-				await save(
-					{
-						diff: [...diff],
-						file: {
-							...content,
-							...about,
-							viewed,
-							version: 1,
-							lostMarks: false,
-							buildId,
-							builtAt: new Date().toISOString(),
-						},
+			await save(
+				{
+					diff: [...diff],
+					file: {
+						...content,
+						...about,
+						viewed: {},
+						version: 1,
+						lostMarks: false,
+						buildId,
+						builtAt: new Date().toISOString(),
 					},
-					controller.signal,
-				);
-				// The user can mark a step while the file is written.
-			} while (viewed !== running.viewed);
+				},
+				() => running.viewed,
+				controller.signal,
+			);
 		} catch (error) {
 			throw new BuildError({ kind: "not-saved", detail: messageOf(error) });
 		}

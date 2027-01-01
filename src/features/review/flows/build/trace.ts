@@ -165,7 +165,7 @@ export function isNear(
 }
 
 /** A line near a step is not of this step when another step has it. */
-export function isLineOf(
+function isLineOf(
 	{ steps }: Pick<TraceContext, "steps">,
 	step: FlowStep,
 	{ path, line }: CodePlace,

@@ -146,20 +146,16 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 
 	/** Saves the flows of one build, with the marks of the flows before them. */
 	function saver(state: ReviewState): BuildPlan["save"] {
-		let kept: Pick<FlowsFile, "viewed" | "lostMarks"> = {
-			viewed: {},
-			lostMarks: false,
-		};
-		return (saved, signal) =>
+		return (saved, newMarks, signal) =>
 			inOrder(async () => {
 				const old = await store.read();
-				// A build saves again when the user marked a step in the meantime.
-				if (old && old.file.buildId !== saved.file.buildId)
-					kept = await marksFor(state, saved, old);
+				const kept = old
+					? await marksFor(state, saved, old)
+					: { viewed: {}, lostMarks: false };
 				const file = {
 					...saved.file,
 					lostMarks: kept.lostMarks,
-					viewed: { ...kept.viewed, ...saved.file.viewed },
+					viewed: { ...kept.viewed, ...newMarks() },
 				};
 				await store.save({ ...saved, file }, signal);
 				// A complete build needs no Retry. The next one asks the agent again.
@@ -263,9 +259,10 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 			return next;
 		};
 		return inOrder(async () => {
+			// A build that is saved can still run for a moment. Its file is newer.
 			const marked =
-				job.changeViewed(buildId, change) ??
-				(await store.changeViewed(buildId, change));
+				(await store.changeViewed(buildId, change)) ??
+				job.changeViewed(buildId, change);
 			if (!marked) return errorResponse("The flows changed", 409);
 			const { file, diff } = marked;
 			return Response.json({

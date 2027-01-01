@@ -439,11 +439,19 @@ test("a rebuild keeps the marks of the same code, and marks its files", async ()
 });
 
 test("says that the marks are lost when git no longer has the old commits", async () => {
-	const { get, build } = await rebuilt(false);
+	const { get, send, build } = await rebuilt(false);
 	await build();
 	const { file, viewedFiles } = await get();
 	expect(file).toMatchObject({ viewed: {}, lostMarks: true });
 	expect(viewedFiles).toEqual(["mine.ts"]);
+	// After the next mark, the user knows it. It does not come back with no mark.
+	for (const viewed of [true, false])
+		await send("/api/flows/viewed", {
+			buildId: file?.buildId,
+			stepIds: ["s1"],
+			viewed,
+		});
+	expect((await get()).file).toMatchObject({ viewed: {}, lostMarks: false });
 });
 
 test("a rebuild that fails keeps the old flows, their marks and their scores", async () => {

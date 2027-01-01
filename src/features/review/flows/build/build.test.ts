@@ -538,7 +538,8 @@ describe("what no flow shows", () => {
 					nowhere(2),
 					nowhere(3),
 				],
-				flows: [more("The last one", 3), more("No room", 2)],
+				// The third one has its flow already.
+				flows: [more("The last one", 3), more("No room", 2, 3)],
 			},
 			"flow-8": { stops: [send, leave, send, leave, send] },
 		});
@@ -551,13 +552,91 @@ describe("what no flow shows", () => {
 		expect(states.at(-1)?.progress.flows).toEqual({ done: 9, total: 9 });
 	});
 
+	test("a line that the PR did not change is no proof", async () => {
+		const unchanged = [
+			{ step: "s1", line: 3 },
+			{ step: "s2", line: 8 },
+		];
+		const diff = [
+			parseFileDiff({
+				path: "app.ts",
+				statOnly: false,
+				patch: [
+					"diff --git a/app.ts b/app.ts",
+					"--- a/app.ts",
+					"+++ b/app.ts",
+					"@@ -1,7 +1,9 @@",
+					...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((line) =>
+						line === 2 || line === 7 ? `+new ${line}` : ` old ${line}`,
+					),
+				].join("\n"),
+				insertions: 2,
+				deletions: 0,
+			}),
+		];
+		const { content, problems } = await build(
+			{
+				"steps-1": {
+					steps: [
+						step("First", "app.ts", 2, 2),
+						step("Second", "app.ts", 7, 7),
+					],
+				},
+				plan: { ...plan("Remove"), behaviours: behaviours("Remove", "Remove") },
+				"flow-1": {
+					stops: [
+						{
+							step: "s1",
+							note: "a",
+							at: at("app.ts", 2),
+							next: at("app.ts", 2),
+						},
+						{ step: "s2", note: "b", at: at("app.ts", 7), next: null },
+					],
+				},
+				check: {
+					behaviours: unchanged.map(({ line }, index) => ({
+						number: index + 1,
+						flow: 1,
+						stop: index + 1,
+						line: at("app.ts", line),
+					})),
+					flows: [],
+				},
+			},
+			{ diff },
+		);
+		expect(problems.check).toHaveLength(2);
+		expect(content.leftOutFlows.map(({ reason }) => reason)).toEqual([
+			"not-found",
+			"not-found",
+		]);
+	});
+
+	test("a new flow needs a name of its own", async () => {
+		const { problems } = await build({
+			...GOOD,
+			plan: { ...plan("Remove"), behaviours: behaviours("Remove", null) },
+			check: {
+				behaviours: [at3, nowhere(2)],
+				flows: [more("Remove", 2)],
+			},
+			"flow-2": { stops: [send, back] },
+		});
+		expect(problems.check).toEqual([
+			'There is already a flow "Remove". Write another name.',
+		]);
+	});
+
 	test("nothing is lost when the check gets no answer", async () => {
 		const { content } = await build({
 			...GOOD,
-			plan: { ...plan("Remove"), behaviours: behaviours("Remove") },
+			plan: { ...plan("Remove"), behaviours: behaviours("Remove", null) },
 		});
 		expect(content.flows).toHaveLength(1);
-		expect(content.leftOutFlows).toEqual([]);
+		expect(content.leftOutFlows).toEqual([
+			{ name: "Behaviour 2", reason: "failed" },
+		]);
 		expect(content.notes.failedCalls).toEqual({ check: 1 });
 	});
 
@@ -770,11 +849,12 @@ describe("limits of the input", () => {
 				signal: new AbortController().signal,
 			},
 		);
+		// The task comes after the input.
 		for (const [name, input] of inputs)
-			expect([name, Buffer.byteLength(input) <= MAX_MESSAGE_BYTES]).toEqual([
+			expect([
 				name,
-				true,
-			]);
+				Buffer.byteLength(input) + 2000 <= MAX_MESSAGE_BYTES,
+			]).toEqual([name, true]);
 		return { content, inputs };
 	};
 	const linesOfSteps = ({ steps }: BuiltContent) =>

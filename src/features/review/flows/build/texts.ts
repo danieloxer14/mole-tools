@@ -2,9 +2,9 @@ import { z } from "zod";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import { type SummaryParts, SummaryPartsSchema } from "../../summary-texts";
 import { CodePlaceSchema, type FlowStep } from "../schema";
-import { filePath, hasLine, stepFiles } from "../step-lines";
+import { stepFiles } from "../step-lines";
 import { type Ask, type BuildSource, clip, text } from "./ask";
-import { renderMessage, stepCode } from "./message";
+import { hasShownLine, renderMessage, stepCode } from "./message";
 import { TEXTS_RULES } from "./rules";
 
 const MAX_TITLE = 80;
@@ -122,17 +122,11 @@ async function newWordsOf(
 	return new Set(added.flatMap(wordsOf).filter((word) => !known.has(word)));
 }
 
-/** A deleted line of a renamed file has the old path, but the message has the new one. */
-function isAbout(
-	{ line: place }: WrittenTexts,
+const isAbout = (
+	{ line }: WrittenTexts,
 	step: FlowStep,
 	diff: readonly ParsedFileDiff[],
-): boolean {
-	if (!place) return false;
-	const file = diff.find((each) => filePath(each) === place.path);
-	const path = (place.side === "old" && file?.oldPath) || place.path;
-	return hasLine(step, { ...place, path });
-}
+): boolean => (line ? hasShownLine(step, line, diff) : false);
 
 function textProblems(
 	written: readonly WrittenTexts[],

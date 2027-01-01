@@ -4,16 +4,20 @@ import {
 	renderMergeRequestInput,
 } from "../../importance";
 import type { FlowStep } from "../schema";
-import { filePath, stepFiles } from "../step-lines";
+import { type ChangedLine, filePath, hasLine, stepFiles } from "../step-lines";
 import {
 	MAX_FILE_BYTES,
 	MAX_FILE_LINES,
 	MAX_LINE_LENGTH,
 	MAX_MESSAGE_BYTES,
 } from "./limits";
+
 import { CUT_SIGN } from "./rules";
 
 /** The input of one question. It never has more than the limit of a message. */
+
+/** The task and the path of the output file come after the input. */
+const MAX_INPUT_BYTES = MAX_MESSAGE_BYTES - 4000;
 
 /** How much of the code shows: all lines, only the changed ones, or only the file. */
 type Detail = "all" | "changes" | "name";
@@ -37,6 +41,17 @@ export const isLarge = ({
 	hunks,
 }: ParsedFileDiff): boolean =>
 	insertions + deletions > MAX_FILE_LINES || codeSize(hunks) > MAX_FILE_BYTES;
+
+/** A message has only the new path of a renamed file, also for its deleted lines. */
+export function hasShownLine(
+	step: Pick<FlowStep, "ranges">,
+	place: ChangedLine,
+	diff: readonly ParsedFileDiff[],
+): boolean {
+	const file = diff.find((each) => filePath(each) === place.path);
+	const path = (place.side === "old" && file?.oldPath) || place.path;
+	return hasLine(step, { ...place, path });
+}
 
 /** One number for each line: the old one for a deleted line, and else the new one. */
 function renderHunk({ header, lines }: DiffHunk, detail: Detail): string {
@@ -100,8 +115,8 @@ export function renderMessage(
 			),
 		);
 	const full = render(() => "all");
-	if (Buffer.byteLength(full) <= MAX_MESSAGE_BYTES) return full;
-	let over = Buffer.byteLength(render(() => "changes")) - MAX_MESSAGE_BYTES;
+	if (Buffer.byteLength(full) <= MAX_INPUT_BYTES) return full;
+	let over = Buffer.byteLength(render(() => "changes")) - MAX_INPUT_BYTES;
 	const named = new Set<Code>();
 	const bySize = sections
 		.filter((section) => typeof section !== "string")
@@ -122,9 +137,9 @@ export function renderMessage(
 /** Thousands of steps or names can be too much on their own. */
 function cut(message: string): string {
 	const bytes = Buffer.from(message);
-	if (bytes.length <= MAX_MESSAGE_BYTES) return message;
+	if (bytes.length <= MAX_INPUT_BYTES) return message;
 	const end = `\n${CUT_SIGN}`;
-	const text = bytes.toString("utf8", 0, MAX_MESSAGE_BYTES - end.length);
+	const text = bytes.toString("utf8", 0, MAX_INPUT_BYTES - end.length);
 	// The last line is not complete.
 	return `${text.slice(0, text.lastIndexOf("\n"))}${end}`;
 }

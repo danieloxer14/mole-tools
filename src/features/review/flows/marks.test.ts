@@ -74,7 +74,7 @@ async function repo() {
 					}),
 				})),
 				changes,
-				() => false,
+				(path) => path.endsWith(".lock"),
 			);
 		const oldDiff = await diff(before.base, before.head);
 		const newDiff = await diff(after.base, after.head);
@@ -251,4 +251,34 @@ test("a binary file keeps its mark only while it is the same", async () => {
 	expect(
 		await kept(old, { base, head: changed, steps: { line: ["a.ts:2"] } }),
 	).toEqual([]);
+});
+
+const OTHER = { "Other changes": [] };
+
+test("an ignored file that the PR deletes now has lost its mark", async () => {
+	const { commit, kept } = await repo();
+	const base = await commit({ "a.ts": text("a"), "gen.lock": text("1") });
+	const head = await commit({ "a.ts": text("a", "b"), "gen.lock": text("2") });
+	const newHead = await commit({ "gen.lock": null });
+	expect(
+		await kept(
+			{ base, head, viewed: OTHER, left: { line: ["a.ts:2"] } },
+			{ base, head: newHead, steps: { line: ["a.ts:2"] } },
+		),
+	).toEqual([]);
+});
+
+test("a new ignored file keeps its mark when the base loses another file", async () => {
+	const { commit, kept } = await repo();
+	const base = await commit({ "a.ts": text("a"), "old.ts": text("x") });
+	const change = { "a.ts": text("a", "b"), "gen.lock": text("1") };
+	const head = await commit(change);
+	const newBase = await commit({ "old.ts": null }, base);
+	const newHead = await commit(change);
+	expect(
+		await kept(
+			{ base, head, viewed: OTHER, left: { line: ["a.ts:2"] } },
+			{ base: newBase, head: newHead, steps: { line: ["a.ts:2"] } },
+		),
+	).toEqual(["Other changes"]);
 });

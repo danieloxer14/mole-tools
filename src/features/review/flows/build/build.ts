@@ -207,16 +207,36 @@ export async function buildFlows(
 		const open = behaviours.filter(({ flow }) => !flow || !named.has(flow));
 		const missing =
 			open.length > 0
-				? await askMissing(ask, source, { behaviours: open, flows, steps })
+				? await askMissing(ask, source, {
+						behaviours: open,
+						flows,
+						steps,
+						diff: source.diff,
+					})
 				: null;
+		// Nobody looked for these, and no flow was planned for them.
+		const unknown = missing
+			? []
+			: open.filter(({ flow }) => !flows.some(({ name }) => name === flow));
 		progress.flows.done++;
 		const room = MAX_FLOWS - flows.length;
 		const added = missing?.flows.slice(0, room) ?? [];
-		const noRoom = (missing?.flows.slice(room) ?? []).flatMap((flow) =>
-			flow.behaviours.map((name) => ({ name, reason: "limit" as const })),
+		const hasFlow = new Set(added.flatMap((flow) => flow.behaviours));
+		const noRoom = new Set(
+			(missing?.flows.slice(room) ?? [])
+				.flatMap((flow) => flow.behaviours)
+				.filter((name) => !hasFlow.has(name)),
 		);
 		change({
-			leftOutFlows: [...leftOutFlows, ...noRoom, ...(missing?.leftOut ?? [])],
+			leftOutFlows: [
+				...leftOutFlows,
+				...[...noRoom].map((name) => ({ name, reason: "limit" as const })),
+				...(missing?.leftOut ?? []),
+				...unknown.map(({ what }) => ({
+					name: what,
+					reason: "failed" as const,
+				})),
+			],
 		});
 		await addFlows(context, added, planned.length + 1);
 	};
