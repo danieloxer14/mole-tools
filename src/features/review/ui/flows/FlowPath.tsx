@@ -193,6 +193,7 @@ export function FlowPath({
 				}
 				onOpen={() => open(path.id)}
 			>
+				{flow.members ? <PathSigns step={path} /> : null}
 				{(isSmall && visit !== undefined && flow.stops[visit]?.note) ||
 					step.step.title}
 			</RowStep>
@@ -280,12 +281,35 @@ export function FlowPath({
 const stopsAt = (flow: FlowView, stepId: string): number[] =>
 	flow.stops.flatMap((stop, index) => (stop.stepId === stepId ? [index] : []));
 
+/** What the lines do not show. The tooltip of the card says which flows do it. */
+function PathSigns({ step: { returning, goingBack } }: { step: PathStep }) {
+	const sign = "mr-0.5 inline size-2.5 align-[-1px] text-muted-foreground";
+	return (
+		<>
+			{returning.length > 0 ? (
+				<CornerUpLeft
+					role="img"
+					aria-label="Flows come back here"
+					className={sign}
+				/>
+			) : null}
+			{goingBack.length > 0 ? (
+				<ArrowLeftRight
+					role="img"
+					aria-label="A flow has another order"
+					className={sign}
+				/>
+			) : null}
+		</>
+	);
+}
+
 /**
  * Each flow has its own place, which is the same on every card. So the user can go along
  * one letter from left to right.
  */
 function PathFooter({
-	step: { flows, returning, goingBack },
+	step: { flows },
 	members,
 	followed,
 	noteCount,
@@ -308,7 +332,7 @@ function PathFooter({
 								<span
 									key={flow.id}
 									className={cn(
-										"w-[7px] text-center",
+										"w-[7px] min-w-0 text-center",
 										isHere ? "text-foreground" : "opacity-40",
 										isHere && flow === followed && "font-bold underline",
 									)}
@@ -319,21 +343,6 @@ function PathFooter({
 						})
 					: null}
 			</span>
-			{/* The stop numbers of one flow say it too. */}
-			{returning.length > 0 && stops.length === 0 ? (
-				<CornerUpLeft
-					role="img"
-					aria-label="Flows come back here"
-					className="size-2.5 shrink-0"
-				/>
-			) : null}
-			{goingBack.length > 0 ? (
-				<ArrowLeftRight
-					role="img"
-					aria-label="A flow has another order"
-					className="size-2.5 shrink-0"
-				/>
-			) : null}
 			{stops.length > 0 ? (
 				<span
 					role="img"
