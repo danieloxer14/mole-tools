@@ -35,7 +35,8 @@ selects it from the `origin` remote.
 
 ### Interactive review (`mole-tools review`)
 The feature that reviews one GitLab merge request or GitHub pull request in a
-local web UI with `Code` and `Overview` review views. Invoke it as
+local web UI with `Code` and `Overview` review views, and a `Flows` view behind
+its feature flag. Invoke it as
 `mole-tools review <mr-or-pr-url> [--mode code|plan] [--no-open] [--refresh]`.
 `--mode` defaults to `code` and selects only the layer prompt; `plan` frames
 the same diff/chat/comment flow around requirements and acceptance criteria.
@@ -139,13 +140,40 @@ server expands tokens to active version text; transcript renders tags and use
 updates most-recently-used order.
 
 ### Review feature flag
-A single registered review flag enables the one-pager feature. Registry lives
-in `src/shared/feature-flags.ts`; its value lives in
+Two registered review flags, both off by default: `one-pager` enables the one
+pager, and `flows` enables the Flows view. Registry lives
+in `src/shared/feature-flags.ts`; the values live in
 `~/.config/mole-tools/features.json` and is managed in Settings > Features
-through `GET/POST /api/features`. The one-pager prompt slots appear in Settings
-> Prompts only while the flag is enabled; all standard review prompts remain
+through `GET/POST /api/features`. The prompt slots of a flagged feature appear in Settings
+> Prompts only while its flag is enabled; all standard review prompts remain
 available independently. Review importance scoring is always available and
 does not depend on or appear in the feature flag registry.
+
+### Flows
+The third main view of a review. It follows what a user of the product does
+through the changed code. The criteria are in `specs/flows/features.md` and the
+design in `specs/flows/architecture.md`.
+
+**Flow**: a named chain of stops, from an action of the user to its result. A
+**stop** is one place in a flow: a step with a note. One step can be a stop two
+times.
+
+**Step**: one small change in the final diff, such as a call, a function or a
+test. Each changed line is in exactly one step, and the app checks this. **Other
+changes** is the last step, for what no other step has. Not to confuse with a
+review layer, which curates whole files.
+
+**Linked step**: a step that calls or uses the open step, or that the open step
+calls or uses. The links come from the TypeScript compiler, and not from the
+agent. A **card** shows one beside the diff. A **side trip** is an open step that
+is not the current stop.
+
+**Other important changes**: the last tab, with the steps of High or Critical
+importance that no flow has.
+
+**Flows build**: the work that makes the steps and flows, in many small agent
+calls that the app checks. Only a button starts it. It runs in the background of
+the review server and ends with the CLI.
 
 ### One pager
 An agent-written, reviewer-facing one-page Markdown summary of a merge

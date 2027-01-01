@@ -4,6 +4,11 @@ const repositoryRoot = resolve(import.meta.dir, "..");
 const packagePath = resolve(repositoryRoot, "package.json");
 const binaryPath = resolve(repositoryRoot, "mole-tools");
 const assetName = "mole-tools-darwin-arm64";
+/** TypeScript is part of the app, so its licence must be in the release. */
+const licencePaths = [
+	"TypeScript-LICENSE.txt",
+	"TypeScript-ThirdPartyNotices.txt",
+].map((name) => resolve(repositoryRoot, "licences", name));
 const usage = "Usage: bun run release publish --notes-file <path>";
 
 function fail(message: string): never {
@@ -160,6 +165,9 @@ async function main(): Promise<void> {
 		fail(`Build did not produce ${binaryPath}.`);
 	}
 
+	for (const path of licencePaths)
+		if (!(await Bun.file(path).exists())) fail(`Licence is missing: ${path}.`);
+
 	await run(["git", "tag", "-a", tag, "-m", tag]);
 	await run(["git", "push", "origin", `refs/tags/${tag}:refs/tags/${tag}`]);
 	await run([
@@ -168,6 +176,7 @@ async function main(): Promise<void> {
 		"create",
 		tag,
 		`${binaryPath}#${assetName}`,
+		...licencePaths,
 		"--verify-tag",
 		"--title",
 		tag,

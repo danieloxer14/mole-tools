@@ -1,6 +1,6 @@
 # ADR 0009: TypeScript analysis for Flows in a second process
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-31
 - **Scope:** `mole-tools review`, Flows
 
@@ -22,7 +22,7 @@ memory. This is too much for the process that serves the review.
 3. The parent stops this process after 30 seconds, or when it uses more than 4 GB. It reads the memory each second.
 4. The analysis reads only the changed files, the files that name them, and what these import. It does not read installed packages.
 5. When there is no result, the build of the flows goes on without links from the code, and the page says why.
-6. The release has the licence and the notices of TypeScript.
+6. The release has the licence and the notices of TypeScript, from `licences/`.
 
 The hidden command is not in the help and is not a public interface.
 

@@ -1,6 +1,6 @@
 # ADR 0010: Flows are built with small agent calls that the app checks
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-31
 - **Scope:** `mole-tools review`, Flows
 

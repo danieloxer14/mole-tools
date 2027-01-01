@@ -135,7 +135,7 @@ has a note when there is no analysis.
 
 **Files:** new `flows/code/`, `src/index.tsx` (hidden command), `package.json`, `bun.lock`,
 `scripts/build.ts` if the build needs it, `build/build.ts`, `trace.ts`, `links.ts`, new
-`licences/typescript/` with the two files of TypeScript.
+`licences/` with the two files of TypeScript.
 
 **Completes:** F3.1, F3.5, F5, X3, X4.
 

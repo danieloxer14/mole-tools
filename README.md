@@ -237,8 +237,8 @@ Prompt presets and their version history live beside `config.json`:
 The prompt slots are `commit-system`, `mr-code`, `mr-plan`,
 `review-layers-code`, `review-layers-plan`, `review-chat`,
 `review-explain-comment`, `review-comment-from-chat`, `review-importance`,
-`review-file-summary`, `review-one-pager`, and `review-one-pager-chat`. The one-pager slots appear in
-**Settings > Prompts** only when **Settings > Features > One pager** is on.
+`review-file-summary`, `review-one-pager`, `review-one-pager-chat`, and `review-flows`. The one-pager slots appear in
+**Settings > Prompts** only when **Settings > Features > One pager** is on, and `review-flows` only when **Flows** is on.
 Each slot can have multiple presets. The active text is the highest-numbered
 version of the active preset. The shipped default seeds `default/001.md` on
 first access and refreshes text-only v1 files while they remain the only
@@ -248,7 +248,8 @@ preserved. `config.prompts` records the active preset per slot (a missing entry
 means `default`).
 
 The seven standard review prompt slots are managed from **Settings > Prompts**;
-the one-pager prompt slots appear there only when **One pager** is on.
+the one-pager prompt slots appear there only when **One pager** is on, and the
+Flows prompt only when **Flows** is on.
 General review defaults are in **General**. Saving a prompt creates a new
 version, **Roll back** copies an older version forward as a new latest version,
 and **Reset** writes the shipped default as a new version. This history is
@@ -323,6 +324,7 @@ effort uses OMP `--thinking`, Claude `--effort`, or Codex `-c model_reasoning_ef
 | `review-file-summary` | Review importance run | The title, Why, Before and after, and Not obvious above each file's diff. |
 | `review-one-pager` | One pager generation (Features > One pager) | Writes a reviewer-facing one-page Markdown summary of the MR. |
 | `review-one-pager-chat` | One pager chat (Features > One pager) | Answers questions about the summary; Claude and Codex can edit it in place, while OMP remains read-only. |
+| `review-flows` | Flows (Features > Flows) | What makes a good step, flow and text. The app adds its fixed output rules after it. |
 
 Review layers are cached per MR. After changing either layer prompt, use
 **Regenerate** in the review UI to apply it to existing cached layers. A chat
@@ -444,7 +446,7 @@ defaults. The **Prompts** tab manages the seven standard review prompt slots
 `review-explain-comment`, `review-comment-from-chat`, `review-importance`,
 `review-file-summary`),
 plus `review-one-pager` and `review-one-pager-chat` only while **One pager**
-is on, and their preset versions, each with Agent, Model, and Effort dropdowns.
+is on and `review-flows` only while **Flows** is on, and their preset versions, each with Agent, Model, and Effort dropdowns.
 OMP models come from the selected executable's `models --json` catalog; Claude
 uses the Anthropic Models API with a server `ANTHROPIC_API_KEY`, or CLI aliases
 only without it. API-key entitlement does not establish Claude CLI access, and
@@ -499,8 +501,8 @@ choice applies immediately and is saved as `appearance.colorTheme`
 
 #### Features
 
-The **Features** tab manages the one review feature flag, **One pager**.
-Its value is stored in `~/.config/mole-tools/features.json` as a JSON object
+The **Features** tab manages the two review feature flags, **One pager** and
+**Flows**. Both are off until you turn them on. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
 keyed by flag ID, for example `{ "one-pager": false }`. Missing files or keys
 default to off; invalid files also use defaults and are not rewritten until a
 toggle. Unknown keys are preserved when a flag is changed. Review importance
@@ -568,6 +570,39 @@ mole-tools review https://gitlab.com/acme/api/-/merge_requests/42 --refresh
 | `--mode code\|plan` | Review lens; defaults to `code`. Plan mode changes the layer prompt only. |
 | `--no-open` | Print the local URL without opening a browser. |
 | `--refresh` | Re-fetch the MR head and rebuild the detached review worktree before serving. |
+
+#### Flows
+
+The `flows` flag adds a third main view, **Flows**, beside Overview and Code. A
+flow follows what a user of the product does through the changed code, such as
+"Hide a note". You read it one small step at a time, and do the full review there:
+comments, tags, importance and viewed marks are the same as in Code.
+
+1. Turn on **Settings > Features > Flows**, and open **Flows** in the header.
+2. Press **Create flows**. The page says before how many agent calls it expects.
+   The build runs in the background, and the first flow shows before the last one
+   is ready. **Stop** ends it.
+3. Follow the stops with **Next** (J) and **Previous** (K), or mark and go on with
+   **Viewed, next** (N). Open a linked step from a card or from a marked name in
+   the code. Rest on one to see a preview. **Back** (B) returns. **Graph** (G)
+   shows the flow as a picture.
+4. **Other important changes** has the important steps that no flow has. The row
+   of tabs also says what has no flow, and why.
+
+- The links between steps come from the TypeScript compiler in the app. They need
+  TypeScript or JavaScript. Other languages have steps, flows and texts, but no
+  cards. You install nothing, and the packages of the repo are not needed.
+- After new commits, the view says **Out of date**, and the old flows stay.
+  **Rebuild** makes new ones. Steps with unchanged code keep their viewed mark.
+- A build uses many agent calls and tokens: about 50 calls for 2,400 changed
+  lines. Flows and texts are written by AI and can be wrong. They help you to read
+  the diff, and do not replace it.
+- A large PR has at most 12 flows, and a smaller one 8. A file with more than
+  1,000 changed lines gets one step without AI.
+- The prompt, its agent and its model are in **Settings > Prompts > Flows**. The
+  result is in `~/.config/mole-tools/reviews/<host>/<project>/mr-<iid>/flows/`.
+
+With the flag off, there is no Flows view and no Flows prompt, and nothing of it runs.
 
 #### Review-agent setup
 
@@ -878,7 +913,7 @@ notes_file="$(mktemp)"
 bun run release publish --notes-file "$notes_file"
 ```
 
-Publishing does not mutate `releases.json` or `package.json`, commit, or push `HEAD`. The publish command requires clean `main` at freshly fetched `origin/main`, refuses an existing tag or GitHub Release, builds the binary, creates and pushes an annotated tag only, and creates the GitHub Release with supplied notes and macOS arm64 asset. Do not bypass failed checks. If tag creation or push succeeds but release creation fails, stop and report exact state; do not delete/recreate the tag or blindly rerun. Verify the remote tag and release with `git ls-remote --tags origin "refs/tags/vX.Y.Z"` and `gh release view vX.Y.Z`. The GitHub Release is the release entry.
+Publishing does not mutate `releases.json` or `package.json`, commit, or push `HEAD`. The publish command requires clean `main` at freshly fetched `origin/main`, refuses an existing tag or GitHub Release, builds the binary, creates and pushes an annotated tag only, and creates the GitHub Release with supplied notes, the macOS arm64 asset, and the licence and notices of TypeScript, which is part of the app. Do not bypass failed checks. If tag creation or push succeeds but release creation fails, stop and report exact state; do not delete/recreate the tag or blindly rerun. Verify the remote tag and release with `git ls-remote --tags origin "refs/tags/vX.Y.Z"` and `gh release view vX.Y.Z`. The GitHub Release is the release entry.
 
 ### Project Structure (Quick Reference)
 
