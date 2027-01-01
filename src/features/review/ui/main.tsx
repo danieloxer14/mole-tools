@@ -3,6 +3,7 @@ import {
 	type CSSProperties,
 	type KeyboardEvent,
 	useCallback,
+	useContext,
 	useEffect,
 	useMemo,
 	useRef,
@@ -17,13 +18,15 @@ import { importanceRevisionKey } from "../../../shared/importance-revision-key";
 import {
 	type ChatTag,
 	chatTagsEqual,
-	type DescriptionChatTag,
 	type OnePagerChatTag,
 } from "../chat-tags";
 import type { ReviewApiState, ReviewProgressResponse } from "../routes";
 import type { ChatKind, Draft, LineSelection } from "../state";
 import type { ChatEntry, ChatEntryWithOptimistic } from "../store";
 import type { VersionStatus } from "../version-check";
+import { ApprovalQuestion } from "./analytics/dashboard/ApprovalQuestion";
+import { Dashboard } from "./analytics/dashboard/Dashboard";
+import { ObserverContext, useObserver } from "./analytics/use-observer";
 import { responseErrorMessage } from "./api-json";
 import { createRequestSequence } from "./chat-request-sequence";
 import { bootColorTheme } from "./color-theme";
@@ -57,7 +60,7 @@ import {
 	type MarkdownBlockSelection,
 } from "./components/DiffView";
 import { ImportanceContestDialog } from "./components/ImportanceContestDialog";
-import { LayerPane } from "./components/LayerPane";
+import { type CodeTab, LayerPane } from "./components/LayerPane";
 import {
 	type ApprovalAction,
 	MrHeader,
@@ -476,7 +479,13 @@ function ReviewApp({
 		(message: string) => pushToast({ kind: "error", message }),
 		[pushToast],
 	);
-	const agentPanel = useAgentPanel(token, initialPanelLayout, pushErrorToast);
+	const observer = useContext(ObserverContext);
+	const agentPanel = useAgentPanel(
+		token,
+		initialPanelLayout,
+		pushErrorToast,
+		(action) => observer?.panelChanged(action),
+	);
 	const [columnMinimums] = useState<ColumnWidths>(() => ({
 		left: initialColumnWidth("left", window.innerWidth),
 		right: initialColumnWidth("right", window.innerWidth),
@@ -560,6 +569,7 @@ function ReviewApp({
 	const [chosenView, setReviewView] = useState<ReviewView>("overview");
 	const reviewView: ReviewView =
 		chosenView === "flows" && !flowsEnabled ? "overview" : chosenView;
+	const [codeTab, setCodeTab] = useState<CodeTab>("layers");
 	const [overviewTab, setOverviewTab] = useState<OverviewTab>("description");
 	const effectiveOverviewTab = onePagerEnabled ? overviewTab : "description";
 	const chatScope: ChatKind =
@@ -590,6 +600,9 @@ function ReviewApp({
 		null,
 	);
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [analyticsOpen, setAnalyticsOpen] = useState(false);
+	/** After an approval in the app, until the user answers or closes it. */
+	const [asksAboutApproval, setAsksAboutApproval] = useState(false);
 	const [settingsInitialTab, setSettingsInitialTab] =
 		useState<SettingsTab>("prompts");
 	const [skillsRefreshKey, setSkillsRefreshKey] = useState(0);
@@ -999,6 +1012,39 @@ function ReviewApp({
 		(chat) => chat.id === activeChatId,
 	);
 	const activeChatBusy = activeChatSummary?.busy ?? false;
+	const headSha = data?.revision.headSha;
+	const overviewPlace =
+		effectiveOverviewTab === "description"
+			? "overview"
+			: onePager.status === "ready"
+				? "one-pager"
+				: "waiting";
+	useEffect(() => {
+		if (headSha === undefined) return;
+		observer?.show({
+			mode: reviewView === "code" ? codeTab : reviewView,
+			flowsView: groupsFlows ? "grouped" : "single",
+			place: reviewView === "overview" ? overviewPlace : "diff",
+			file: selectedPath,
+			headSha,
+			isCovered: settingsOpen || analyticsOpen,
+			isChatOpen: agentPanel.open,
+			chat: { id: activeChatId, kind: chatScope },
+		});
+	}, [
+		observer,
+		headSha,
+		reviewView,
+		codeTab,
+		groupsFlows,
+		overviewPlace,
+		selectedPath,
+		settingsOpen,
+		analyticsOpen,
+		agentPanel.open,
+		activeChatId,
+		chatScope,
+	]);
 	const activeChatLoaded =
 		activeChatId !== null && chatRuntimes[activeChatId]?.loaded === true;
 	const panelError =
@@ -1282,6 +1328,7 @@ function ReviewApp({
 				setData((current) =>
 					current ? { ...current, approval: next } : current,
 				);
+				setAsksAboutApproval(action === "approve");
 			})
 			.catch((reason: unknown) => {
 				pushToast({
@@ -2290,7 +2337,7 @@ function ReviewApp({
 	};
 	const explainDiscussion = (discussionId: string) => {
 		if (creatingChat) return;
-		agentPanel.reveal();
+		agentPanel.reveal("explain");
 		setCreatingChat(true);
 		void fetch(apiUrl("/api/comments/explain", token), {
 			method: "POST",
@@ -2372,63 +2419,26 @@ function ReviewApp({
 				});
 			});
 	};
-	const handleLineSelection = (selection: DiffLineSelection) => {
+	const addChatTag = (tag: ChatTag) => {
 		if (!activeChatId) return;
-		agentPanel.reveal();
+		agentPanel.reveal("tag");
+		const isKnown = (tags: readonly ChatTag[]) =>
+			tags.some((candidate) => chatTagsEqual(candidate, tag));
+		if (!isKnown(activeChat.tags)) observer?.tagged(tag);
 		patchChat(activeChatId, (current) => ({
-			tags: current.tags.some((tag) => chatTagsEqual(tag, selection))
-				? current.tags
-				: [...current.tags, selection],
+			tags: isKnown(current.tags) ? current.tags : [...current.tags, tag],
 		}));
 	};
-	const handleMarkdownTag = (selection: MarkdownBlockSelection) => {
-		if (!activeChatId) return;
-		agentPanel.reveal();
-		const tag: ChatTag = {
+	const handleMarkdownTag = (selection: MarkdownBlockSelection) =>
+		addChatTag({
 			kind: "markdown",
 			path: selection.path,
 			startLine: selection.startLine,
 			endLine: selection.endLine,
 			quote: selection.quote,
-		};
-		patchChat(activeChatId, (current) => ({
-			tags: current.tags.some((candidate) => chatTagsEqual(candidate, tag))
-				? current.tags
-				: [...current.tags, tag],
-		}));
-	};
-	const handleFileTag = (path: string) => {
-		if (!activeChatId) return;
-		agentPanel.reveal();
-		const tag: ChatTag = { kind: "file", path };
-		patchChat(activeChatId, (current) => ({
-			tags: current.tags.some((candidate) => chatTagsEqual(candidate, tag))
-				? current.tags
-				: [...current.tags, tag],
-		}));
-	};
-	const handleDescriptionTag = (tag: DescriptionChatTag) => {
-		if (!activeChatId) return;
-		agentPanel.reveal();
-		patchChat(activeChatId, (current) => ({
-			tags: current.tags.some((candidate) => chatTagsEqual(candidate, tag))
-				? current.tags
-				: [...current.tags, tag],
-		}));
-	};
+		});
 	const handleOnePagerTag = (tag: OnePagerChatTag) => {
-		if (
-			!activeChatId ||
-			(data.chats.find((chat) => chat.id === activeChatId)?.kind ??
-				"review") !== "one-pager"
-		)
-			return;
-		agentPanel.reveal();
-		patchChat(activeChatId, (current) => ({
-			tags: current.tags.some((candidate) => chatTagsEqual(candidate, tag))
-				? current.tags
-				: [...current.tags, tag],
-		}));
+		if (chatScope === "one-pager") addChatTag(tag);
 	};
 	const removeChatTag = (tag: ChatTag) => {
 		if (!activeChatId) return;
@@ -2446,9 +2456,9 @@ function ReviewApp({
 		onExplainDiscussion: explainDiscussion,
 		explainDisabled: creatingChat,
 		drafts: data.drafts,
-		onLineSelection: handleLineSelection,
+		onLineSelection: addChatTag,
 		onCommentSelection: createCommentDraft,
-		onFileTag: handleFileTag,
+		onFileTag: (path: string) => addChatTag({ kind: "file", path }),
 		onCancelDraft: cancelCommentDraft,
 		onEditDraft: updateCommentDraft,
 		onSendDraft: sendCommentDraft,
@@ -2512,6 +2522,8 @@ function ReviewApp({
 						: null
 				}
 				onUpdateAutoOpened={acknowledgeUpdateShown}
+				onOpenRemote={() => observer?.openedRemote()}
+				onOpenAnalytics={observer ? () => setAnalyticsOpen(true) : null}
 				onRefresh={refreshReview}
 				onOpenSettings={() => {
 					setSettingsInitialTab("prompts");
@@ -2547,6 +2559,8 @@ function ReviewApp({
 						files={files}
 						importanceByPath={importanceByPath}
 						importanceProgress={importanceProgress}
+						tab={codeTab}
+						onTabChange={setCodeTab}
 						filesContent={
 							<ChangedFiles
 								files={data.diff}
@@ -2669,7 +2683,7 @@ function ReviewApp({
 						projectWebUrl={projectWebUrl(data.mr)}
 						mediaToken={token}
 						discussions={generalDiscussions(data.discussions)}
-						onTagDescription={handleDescriptionTag}
+						onTagDescription={addChatTag}
 						onExplainDiscussion={explainDiscussion}
 						explainDisabled={creatingChat}
 						{...(onePagerEnabled
@@ -2816,6 +2830,24 @@ function ReviewApp({
 					/>
 				</DialogContent>
 			</Dialog>
+			{observer ? (
+				<>
+					<Dashboard
+						token={token}
+						isOpen={analyticsOpen}
+						onClose={() => setAnalyticsOpen(false)}
+					/>
+					{asksAboutApproval ? (
+						<ApprovalQuestion
+							onAnswer={(understanding) => {
+								observer.rated(understanding);
+								setAsksAboutApproval(false);
+							}}
+							onClose={() => setAsksAboutApproval(false)}
+						/>
+					) : null}
+				</>
+			) : null}
 			<ImportanceContestDialog
 				target={contestTarget}
 				onClose={() => setContestTarget(null)}
@@ -2854,6 +2886,16 @@ function ReviewApp({
 	);
 }
 
+function ObservedReviewApp(props: { initialPanelLayout: AgentPanelLayout }) {
+	const token = useMemo(tokenFromLocation, []);
+	const observer = useObserver(token, useConfirmedFeatureFlag("analytics"));
+	return (
+		<ObserverContext.Provider value={observer}>
+			<ReviewApp {...props} />
+		</ObserverContext.Provider>
+	);
+}
+
 const root = document.getElementById("root");
 if (!root) throw new Error("Review UI root is missing");
 const reviewRoot = root;
@@ -2861,6 +2903,6 @@ const panelLayout = fetchAgentPanelLayout(tokenFromLocation());
 void bootColorTheme(tokenFromLocation(), async () => {
 	const initialPanelLayout = await panelLayout;
 	createRoot(reviewRoot).render(
-		<ReviewApp initialPanelLayout={initialPanelLayout} />,
+		<ObservedReviewApp initialPanelLayout={initialPanelLayout} />,
 	);
 });

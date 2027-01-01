@@ -7209,6 +7209,7 @@ describe("feature flags API", () => {
 			{ id: "one-pager", enabled: false },
 			{ id: "flows", enabled: false },
 			{ id: "grouped-flows", enabled: false },
+			{ id: "analytics", enabled: false },
 		]);
 	}
 
@@ -7259,6 +7260,7 @@ describe("feature flags API", () => {
 				{ id: "one-pager", enabled: true },
 				{ id: "flows", enabled: false },
 				{ id: "grouped-flows", enabled: false },
+				{ id: "analytics", enabled: false },
 			]);
 			expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
 				"layer-importance": true,
@@ -7294,6 +7296,7 @@ describe("feature flags API", () => {
 				{ id: "one-pager", enabled: true },
 				{ id: "flows", enabled: false },
 				{ id: "grouped-flows", enabled: false },
+				{ id: "analytics", enabled: false },
 			]);
 			expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
 				"one-pager": true,

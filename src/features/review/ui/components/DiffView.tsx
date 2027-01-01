@@ -1,5 +1,6 @@
 import { splitSourceLines } from "../../../../shared/diff-context";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import { useShownFile } from "../analytics/use-observer";
 import {
 	DiffHeader,
 	type FileViewMode,
@@ -129,6 +130,10 @@ function FileDiff({
 	const isMarkdown = isMarkdownPath(path ?? "");
 	const isRendered = isMarkdown && viewMode === "rendered";
 	const showsTable = !shown.binary && !isRendered;
+	useShownFile(
+		path ?? "",
+		!showsTable || (collapsible.isOpen && collapsible.hasLines),
+	);
 	const discussionIds = discussions
 		.filter((discussion) => discussionMatchesDiff(discussion, shown))
 		.map(({ id }) => id);

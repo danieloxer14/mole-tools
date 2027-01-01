@@ -13,6 +13,8 @@ import type { GitHost, HostDiscussion } from "../../ports/git-host";
 import { parseFileDiffs } from "../../shared/diff-parse";
 import { gitHostTargetForReview } from "../../shared/git-host-target";
 import { type MrRef, parseReviewUrl } from "../../shared/mr-url";
+import { Recorder } from "./analytics/recorder";
+import { analyticsPath } from "./analytics/store";
 import { openBrowser } from "./open-browser";
 import type { ReviewFileRequest } from "./routes";
 import { createReviewServer } from "./server";
@@ -121,7 +123,13 @@ export const reviewFeature: Feature<typeof reviewArgs, ReviewState> = {
 						path,
 					)) ?? null
 			: undefined;
+		const featureFlagStore = new FeatureFlagStore(featureFlagsPath());
 		const server = createReviewServer({
+			analytics: new Recorder({
+				path: analyticsPath(),
+				isEnabled: async () => (await featureFlagStore.read()).analytics,
+			}),
+			syncedFrom: result.syncedFrom,
 			state: result.state,
 			store: new ReviewStore(result.paths),
 			diff: parseFileDiffs(result.diff),
@@ -145,7 +153,7 @@ export const reviewFeature: Feature<typeof reviewArgs, ReviewState> = {
 			reviewAgent: ctx.createReviewAgent(),
 			promptSourceDir: promptsDir(),
 			skillStore: new SkillStore(skillsDir()),
-			featureFlagStore: new FeatureFlagStore(featureFlagsPath()),
+			featureFlagStore,
 			createReviewAgent: ctx.createReviewAgent,
 			persistConfig: (partial) => updateConfig(partial),
 			vcs: ctx.vcs,

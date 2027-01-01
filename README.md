@@ -501,8 +501,8 @@ choice applies immediately and is saved as `appearance.colorTheme`
 
 #### Features
 
-The **Features** tab manages the review feature flags: **One pager**, **Flows** and
-**Grouped flows**. All are off until you turn them on. **Grouped flows** needs
+The **Features** tab manages the review feature flags: **One pager**, **Flows**,
+**Grouped flows** and **Analytics**. All are off until you turn them on. **Grouped flows** needs
 **Flows**: while Flows is off, its switch is disabled and keeps its value. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
 keyed by flag ID, for example `{ "one-pager": false }`. Missing files or keys
 default to off; invalid files also use defaults and are not rewritten until a
@@ -619,6 +619,35 @@ group, and you review each shared step once.
   flow is alone, and the groups come when the build ends.
 - You can turn it on or off during a review. The open step, the viewed marks and
   the comments stay.
+
+#### Analytics
+
+The `analytics` flag records what you do in a review, to compare **Flows** and
+**Grouped flows** with **Layers** and **Files**. It also shows how often you opened
+code again that you had seen. The chart button in the header, left of the link to GitHub
+or GitLab, opens a dashboard over all reviews of this computer. It has filters for
+time and pull request.
+
+After you approve in the app, one question asks how well you understood the pull
+request, from 1 to 5. You can close it.
+
+You choose the mode of each pull request, so the dashboard shows how the groups
+differ, and never says that a mode is better.
+
+- **What is recorded:** which pull request, file and step you opened, how long you
+  looked at it, what you marked as viewed, approvals, runs of the agent, and how
+  many chats and comments you made. Time counts only while the page is in front
+  and you were active in the last two minutes.
+- **What is not recorded:** code, the text of messages and comments, names of
+  chats, and names of people. The names of pull requests, layers and files are in
+  the file.
+- **Where:** `~/.config/mole-tools/analytics/analytics.db`, a SQLite file that
+  only your user can read. Nothing is sent to another computer.
+- **Copy or delete it:** use the menu at the top right of the dashboard. A copy can
+  have numbers in place of the names of pull requests, files and layers.
+
+While the flag is off, mole-tools makes no file and records nothing. When the file
+cannot be written, the review goes on without analytics.
 
 #### Review-agent setup
 

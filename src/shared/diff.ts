@@ -1,13 +1,20 @@
 import type { FileDiff } from "../ports/vcs";
 
+/** If `diff.ignore` of the config hides a file. */
+export function ignoreMatcher(
+	ignoreGlobs: readonly string[],
+): (path: string) => boolean {
+	const globs = ignoreGlobs.map((glob) => new Bun.Glob(glob));
+	return (path) => globs.some((glob) => glob.match(path));
+}
+
 export function filterDiff(
 	files: FileDiff[],
 	ignoreGlobs: string[],
 ): FileDiff[] {
-	const globs = ignoreGlobs.map((g) => new Bun.Glob(g));
+	const isIgnored = ignoreMatcher(ignoreGlobs);
 	return files.map((file) => {
-		const ignored = globs.some((glob) => glob.match(file.path));
-		if (!ignored) return file;
+		if (!isIgnored(file.path)) return file;
 		return { ...file, statOnly: true, patch: null };
 	});
 }

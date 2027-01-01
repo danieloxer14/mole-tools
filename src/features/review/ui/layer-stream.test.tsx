@@ -170,6 +170,8 @@ test("reattaches to a running layer stream and renders its terminal state", asyn
 						state={clientState}
 						files={["src/app.ts"]}
 						filesContent={null}
+						tab="layers"
+						onTabChange={() => undefined}
 						selectedPath={null}
 						onSelectFile={() => undefined}
 						onSelectLayer={() => undefined}

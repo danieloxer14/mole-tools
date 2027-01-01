@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import { filePath, withMoreLines } from "../../flows/step-lines";
+import { useHover } from "../analytics/use-observer";
 import { CodeLines } from "./CodeLines";
 import { useFlowsContext } from "./context";
 import { useFileSource } from "./file-source";
@@ -62,6 +63,10 @@ function PreviewOf({
 	const view = useRef<HTMLDivElement>(null);
 	const code = useRef<HTMLDivElement>(null);
 	useSpot(view, pane, preview);
+	useHover(
+		step.id,
+		preview.source.kind === "card" ? "cardHover" : "inlineHover",
+	);
 	const ends = from.links
 		.filter(({ stepId }) => stepId === step.id)
 		.flatMap(({ other }) => other ?? []);

@@ -11,19 +11,27 @@ import {
 	formatGeneralHelp,
 	formatUnknownCommand,
 } from "./features/help/format";
+import { ANALYTICS_COMMAND } from "./features/review/analytics/dashboard/process";
 import { CODE_COMMAND } from "./features/review/flows/code/process";
 import { PAGE_COMMAND, ReviewServer } from "./features/review/server";
 import { APP_VERSION } from "./shared/app-version";
 
 export { applyZodOptions } from "./cli/options";
 
-// The second process of the Flows code analysis. It reads no config, starts no Ink, and
-// loads the compiler here, so that no other command loads it.
+// The second processes of a review. They read no config and start no Ink. What they need is
+// loaded here, so that no other command loads it.
 if (process.argv[2] === CODE_COMMAND) {
 	const { runCodeAnalysis } = await import(
 		"./features/review/flows/code/main.js"
 	);
 	await runCodeAnalysis();
+	process.exit(0);
+}
+if (process.argv[2] === ANALYTICS_COMMAND) {
+	const { runAnalyticsJob } = await import(
+		"./features/review/analytics/dashboard/main"
+	);
+	await runAnalyticsJob();
 	process.exit(0);
 }
 // `scripts/build.ts` asks it for each file of the page.

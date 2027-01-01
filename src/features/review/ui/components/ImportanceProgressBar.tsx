@@ -1,8 +1,6 @@
 import { cn } from "cn";
-import {
-	type ImportanceReviewProgress,
-	importanceProgressColor,
-} from "../importance";
+import type { ImportanceReviewProgress } from "../../importance-progress";
+import { importanceProgressColor } from "../importance";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 export function ImportanceProgressBar({

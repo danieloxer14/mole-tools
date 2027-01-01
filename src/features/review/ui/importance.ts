@@ -9,6 +9,11 @@ import type {
 	ImportanceScore,
 	ImportanceSpan,
 } from "../importance";
+import {
+	type ImportanceReviewProgress,
+	type ImportanceScoreCounts,
+	importanceProgress,
+} from "../importance-progress";
 
 export type { ImportanceScore } from "../importance";
 
@@ -89,18 +94,6 @@ export function indexedDiffLineImportance<
 	return oldRating.score > newRating.score ? oldRating : newRating;
 }
 
-const IMPORTANCE_PROGRESS_WEIGHTS: Record<ImportanceScore, number> = {
-	1: 1,
-	2: 2,
-	3: 3,
-	4: 5,
-	5: 8,
-};
-const IMPORTANCE_PROGRESS_TOTAL = Object.values(
-	IMPORTANCE_PROGRESS_WEIGHTS,
-).reduce((total, weight) => total + weight, 0);
-type ImportanceScoreCounts = Record<ImportanceScore, number>;
-
 function emptyImportanceScoreCounts(): ImportanceScoreCounts {
 	return { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 }
@@ -110,12 +103,6 @@ function countImportanceScores(
 	source: ImportanceScoreCounts,
 ): void {
 	for (const score of [1, 2, 3, 4, 5] as const) target[score] += source[score];
-}
-
-export interface ImportanceReviewProgress {
-	value: number;
-	total: number;
-	threshold: number;
 }
 
 export interface ImportanceReviewFileTotals {
@@ -167,25 +154,7 @@ export function importanceReviewProgressForViewedFiles(
 	for (const [path, counts] of fileTotals.byPath) {
 		if (viewed.has(path)) countImportanceScores(viewedByScore, counts);
 	}
-	let scoredLines = 0;
-	let value = 0;
-	let pendingWeight = 0;
-	let highestRepresentedFraction = 0;
-	for (const score of [1, 2, 3, 4, 5] as const) {
-		const totalAtScore = fileTotals.byScore[score];
-		scoredLines += totalAtScore;
-		pendingWeight += IMPORTANCE_PROGRESS_WEIGHTS[score];
-		if (totalAtScore > 0) {
-			const fraction = viewedByScore[score] / totalAtScore;
-			value += pendingWeight * fraction;
-			pendingWeight = 0;
-			highestRepresentedFraction = fraction;
-		}
-	}
-	value += pendingWeight * highestRepresentedFraction;
-	return scoredLines === 0
-		? { value: 0, total: 0, threshold: 0 }
-		: { value, total: IMPORTANCE_PROGRESS_TOTAL, threshold: 13 };
+	return importanceProgress(viewedByScore, fileTotals.byScore);
 }
 
 export function importanceReviewProgress(

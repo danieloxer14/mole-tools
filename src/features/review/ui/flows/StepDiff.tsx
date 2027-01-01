@@ -8,6 +8,7 @@ import {
 	type StepFile,
 	withMoreLines,
 } from "../../flows/step-lines";
+import { useShownStep } from "../analytics/use-observer";
 import { findMatches } from "../components/find";
 import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
@@ -52,6 +53,8 @@ export function StepDiff({
 	tests?: ReactNode;
 }) {
 	const { codeOf } = useFlowsContext();
+	// A file with no text has only its name to show.
+	useShownStep(step.id, step.step.files.length > 0);
 	return (
 		<>
 			{codeOf(step).map((file, index) => (
@@ -107,6 +110,7 @@ function StepFileDiff({
 		host.largeFileLineThreshold;
 	const [isOpened, setOpened] = useState(false);
 	const isOpen = !isLong || isOpened;
+	useShownStep(step.id, isOpen);
 	const find = useFind({
 		onQueryChange: (query) => {
 			if (query !== "") setOpened(true);

@@ -60,7 +60,7 @@ import type { IssueTracker } from "../../ports/issue-tracker";
 import type { AgentEvent, ReviewAgent } from "../../ports/review-agent";
 import type { FileDiff, Vcs } from "../../ports/vcs";
 import { APP_VERSION } from "../../shared/app-version";
-import { filterDiff } from "../../shared/diff";
+import { filterDiff, ignoreMatcher } from "../../shared/diff";
 import { type ParsedFileDiff, parseFileDiffs } from "../../shared/diff-parse";
 import { selectDiffLines } from "../../shared/diff-selection";
 import {
@@ -83,6 +83,13 @@ import {
 	type AgentSelection,
 	effectiveAgentSelection,
 } from "./agent-selection";
+import { handleDashboard } from "./analytics/dashboard/route";
+import type { Recorder } from "./analytics/recorder";
+import {
+	type EndMessage,
+	prIdOf,
+	ReviewAnalytics,
+} from "./analytics/review-analytics";
 import { runChatTurn, validateChatTags } from "./chat";
 import { type ChatTag, isOnePagerChatTag } from "./chat-tags";
 import {
@@ -246,6 +253,10 @@ export interface ReviewRoutesOptions {
 		effort?: AgentEffort | null;
 	}) => ReviewAgent;
 	versionStatus?: Promise<VersionStatus>;
+	/** Saves the events of the review analytics. Without it, nothing is recorded. */
+	analytics?: Recorder;
+	/** The old head, when the start of this run moved the review. */
+	syncedFrom?: string;
 	codexModelCatalogProcessRunner?: CodexModelCatalogProcessRunner;
 }
 
@@ -926,9 +937,13 @@ export function createReviewRoutes(
 	async function agentForSlot(
 		slot: PromptName,
 		fallback: ReviewAgent | undefined,
-	): Promise<ReviewAgent | undefined> {
-		if (!options.createReviewAgent) return fallback;
-		return agentForSelection(await slotSelection(slot));
+	): Promise<{
+		agent: ReviewAgent | undefined;
+		selection: AgentSelection | null;
+	}> {
+		if (!options.createReviewAgent) return { agent: fallback, selection: null };
+		const selection = await slotSelection(slot);
+		return { agent: agentForSelection(selection), selection };
 	}
 	function presetFor(slot: PromptName): string {
 		return settings.prompts[slot] ?? "default";
@@ -1612,6 +1627,8 @@ export function createReviewRoutes(
 			importanceResultPathFor(snapshotState),
 		);
 		if (result && importanceRevisionKey(result.revision) === revisionKey) {
+			if (result.status === "ready")
+				analytics.scoresReady(snapshotState, result.files, false);
 			return {
 				revisionKey,
 				status: result.status,
@@ -1731,6 +1748,7 @@ export function createReviewRoutes(
 					500,
 				);
 			}
+			analytics.scoresReady(state, files);
 
 			try {
 				await appendImportanceLedgerEntry(importanceLedgerPathFor(state), {
@@ -1770,6 +1788,8 @@ export function createReviewRoutes(
 		parsedDiff: ParsedFileDiff[],
 		controller: AbortController,
 	): Promise<ImportanceSnapshot> {
+		const startedAt = Date.now();
+		const isFirst = !(await Bun.file(importanceResultPathFor(state)).exists());
 		const runId = crypto.randomUUID();
 		const prompt = {
 			slot: "review-importance" as const,
@@ -1897,6 +1917,14 @@ export function createReviewRoutes(
 						files: [],
 					};
 				}
+				if (persisted.status === "ready")
+					analytics.scoresReady(state, persisted.files);
+				analytics.importanceGenerated(state, {
+					startedAt,
+					status: persisted.status,
+					agent: agentMeta,
+					isFirst,
+				});
 				await appendImportanceLedgerEntry(importanceLedgerPathFor(state), {
 					version: 1,
 					kind: "run",
@@ -2051,7 +2079,11 @@ export function createReviewRoutes(
 		}
 
 		const promise = Promise.resolve().then(async () => {
-			const agent = await agentForSlot("review-one-pager", layerAgent);
+			const startedAt = Date.now();
+			const { agent, selection } = await agentForSlot(
+				"review-one-pager",
+				layerAgent,
+			);
 			if (!agent) {
 				return {
 					status: "failed",
@@ -2060,15 +2092,25 @@ export function createReviewRoutes(
 			}
 
 			const state = await currentState();
-			return generateOnePager({
+			const dir = onePagerDirFor(state);
+			const isFirst = !(await Bun.file(
+				onePagerLocation(dir).documentPath,
+			).exists());
+			const result = await generateOnePager({
 				agent,
 				state,
 				parsedDiff: currentDiff,
-				dir: onePagerDirFor(state),
+				dir,
 				promptSourceDir: options.promptSourceDir,
 				promptPreset: presetFor("review-one-pager"),
 				config: options.config,
 			});
+			analytics.onePagerGenerated(
+				state,
+				{ startedAt, status: result.status, agent: selection, isFirst },
+				false,
+			);
+			return result;
 		});
 		const tracked = { promise };
 		onePagerRun = tracked;
@@ -2160,8 +2202,25 @@ export function createReviewRoutes(
 		},
 		analyse: options.analyseCode ?? analyseCode,
 		timeoutSeconds: agentAttemptTimeoutSeconds(options.config),
+		onMarked: ({ flows, before, files }) => {
+			if (!fallbackState) return;
+			analytics.stepsMarked(fallbackState, flows, before);
+			analytics.filesMarked(fallbackState, files.before, files.after, "flows");
+		},
+		onBuildEnd: ({ content, ...run }) => {
+			if (fallbackState) analytics.flowsGenerated(fallbackState, run, content);
+		},
 	});
 	options.shutdown?.addEventListener("abort", () => flows.stop());
+	const analytics = new ReviewAnalytics({
+		recorder: options.analytics ?? null,
+		readState: currentState,
+		finalDiff: () => currentExpandedDiff ?? currentDiff,
+		isIgnored: ignoreMatcher(options.config?.diff?.ignore ?? []),
+		readFlows: flows.read,
+		author: () => currentMr?.author,
+		syncedFrom: options.syncedFrom ?? null,
+	});
 
 	async function descriptionMedia(request: Request): Promise<Response> {
 		if (request.method !== "GET") return emptyResponse(404);
@@ -2392,7 +2451,9 @@ export function createReviewRoutes(
 			}
 
 			try {
-				return jsonResponse(await fetcher(ref));
+				const answer = await fetcher(ref);
+				analytics.approvalRead(state, answer, fallbackDiscussions);
+				return jsonResponse(answer);
 			} catch (error) {
 				return jsonResponse({ error: errorMessage(error) }, 502);
 			}
@@ -2415,9 +2476,15 @@ export function createReviewRoutes(
 			return jsonResponse({ error: "Approval host is unavailable" }, 503);
 		}
 
+		if (action === "approve") analytics.approvalSent();
 		try {
-			return jsonResponse(await mutate.call(options.gitHost, ref));
+			const answer = await mutate.call(options.gitHost, ref);
+			if (action === "approve")
+				analytics.approved(state, answer, fallbackDiscussions);
+			else analytics.unapproved(state);
+			return jsonResponse(answer);
 		} catch (error) {
+			analytics.approvalFailed();
 			return jsonResponse({ error: errorMessage(error) }, 502);
 		}
 	}
@@ -2445,6 +2512,7 @@ export function createReviewRoutes(
 			state,
 			mr,
 		});
+		analytics.freshnessRead(freshness.stale);
 		return jsonResponse({
 			...freshness,
 			currentHeadSha: state.revision.headSha,
@@ -2521,6 +2589,7 @@ export function createReviewRoutes(
 		hiddenSnapshot = null;
 		currentMr = mr;
 		fallbackState = result.state;
+		analytics.synced(state, result.state);
 		initialLayerRunAllowed = false;
 		if (discussions !== undefined) fallbackDiscussions = discussions;
 		return jsonResponse(
@@ -2540,11 +2609,12 @@ export function createReviewRoutes(
 		if (!options.createReviewAgent && !layerAgent) return null;
 		if (layerRun) return layerRun;
 		const run = (async (): Promise<LayerGenerationResult> => {
+			const startedAt = Date.now();
 			const state = await currentState();
 			if (!force && state.layerStatus !== "pending") {
 				return { state, doc: null, runId: "cached", attempts: 0 };
 			}
-			const runAgent = await agentForSlot(
+			const { agent: runAgent, selection } = await agentForSlot(
 				reviewLayerPromptName(state.mode),
 				layerAgent,
 			);
@@ -2581,6 +2651,12 @@ export function createReviewRoutes(
 			if (!sameRevision(latest.revision, generationRevision)) {
 				return { ...result, state: latest, doc: null };
 			}
+			analytics.layersGenerated(result.state, {
+				startedAt,
+				status: result.state.layerStatus === "ready" ? "ready" : "failed",
+				agent: selection,
+				isFirst: state.layers.length === 0,
+			});
 			return result;
 		})();
 		let tracked: Promise<LayerGenerationResult>;
@@ -2695,6 +2771,7 @@ export function createReviewRoutes(
 		let chatState: ReviewState;
 		let chat: ChatMeta;
 		let onePager: OnePagerLocation | undefined;
+		let onePagerText: string | null = null;
 		try {
 			chatState = await currentState();
 			const selectedChat = requireChat(chatState, input.chatId);
@@ -2726,12 +2803,14 @@ export function createReviewRoutes(
 					return chatErrorStream("Wait for the other one pager chat to finish");
 				}
 				activeOnePagerTurns.add(input.chatId);
-				if (!(await readOnePager(onePager.documentPath))) {
+				const document = await readOnePager(onePager.documentPath);
+				if (!document) {
 					release();
 					return chatErrorStream(
 						"Create the one pager before chatting about it",
 					);
 				}
+				onePagerText = document.markdown;
 			}
 			if (!options.createReviewAgent && !chatAgent) {
 				release();
@@ -2797,7 +2876,17 @@ export function createReviewRoutes(
 			}
 		}
 		const queue = createSseFrameQueue();
+		const startedAt = Date.now();
+		const turn: { onEnd?: EndMessage } = {};
 		const run = runChatTurn({
+			onStart: (transcript) => {
+				turn.onEnd = analytics.messageSent(
+					chatState,
+					chat,
+					transcript,
+					input.tags,
+				);
+			},
 			agent: runAgent,
 			store,
 			state: chatState,
@@ -2835,6 +2924,22 @@ export function createReviewRoutes(
 		};
 		void run.then(
 			(result) => {
+				turn.onEnd?.(
+					controller.signal.aborted
+						? "stopped"
+						: result.error
+							? "failed"
+							: "complete",
+					result.text !== "",
+				);
+				const document = onePager?.documentPath;
+				if (document)
+					analytics.onePagerChatted(
+						chatState,
+						{ startedAt, agent: chat },
+						async () =>
+							(await readOnePager(document))?.markdown !== onePagerText,
+					);
 				if (
 					result.error &&
 					!result.events.some((event) => event.kind === "error")
@@ -2847,6 +2952,7 @@ export function createReviewRoutes(
 				finish();
 			},
 			(error) => {
+				turn.onEnd?.("failed", false);
 				queue.push({
 					event: "error",
 					data: { message: errorMessage(error) },
@@ -2935,6 +3041,10 @@ export function createReviewRoutes(
 					? { activeOnePagerChatId: chat.id }
 					: { activeChatId: chat.id }),
 			}));
+			// The page makes the first chat about the one pager by itself.
+			const isAuto =
+				kind === "one-pager" && !state.chats.some((each) => each.kind === kind);
+			analytics.chatCreated(next, chat, isAuto ? "auto" : "button");
 			return jsonResponse(
 				{
 					chats: next.chats,
@@ -2981,6 +3091,7 @@ export function createReviewRoutes(
 				chats: [...base.chats, chat],
 				activeChatId: chat.id,
 			}));
+			analytics.chatCreated(next, chat, "explain");
 			return jsonResponse(
 				{
 					chatId: chat.id,
@@ -3026,7 +3137,8 @@ export function createReviewRoutes(
 			staleSince: null,
 		};
 		try {
-			await mutateDrafts((drafts) => [...drafts, draft]);
+			const next = await mutateDrafts((drafts) => [...drafts, draft]);
+			analytics.commentOpened(next, draft);
 			return jsonResponse(draft, 201);
 		} catch (error) {
 			return jsonResponse({ error: errorMessage(error) }, 500);
@@ -3137,7 +3249,10 @@ export function createReviewRoutes(
 					request.signal.removeEventListener("abort", abort);
 			}
 
+			const onEnd = analytics.commentFromChatStarted(state, draft, chatId);
 			async function* frames(): AsyncIterable<SseFrame> {
+				let status: "ok" | "failed" | "stopped" = "stopped";
+				let length: number | null = null;
 				try {
 					const outcome = await runCommentFromChat({
 						agent: commentAgent,
@@ -3187,10 +3302,13 @@ export function createReviewRoutes(
 							yield { event: "done", data: { status: "stopped" } };
 							return;
 						}
+						status = "ok";
+						length = outcome.text.length;
 						yield { event: "done", data: { status: "ok", draft: updated } };
 						return;
 					}
 					if (outcome.status === "failed") {
+						status = "failed";
 						yield { event: "error", data: { message: outcome.error } };
 						yield {
 							event: "done",
@@ -3201,9 +3319,11 @@ export function createReviewRoutes(
 					yield { event: "done", data: { status: "stopped" } };
 				} catch (error) {
 					const message = errorMessage(error);
+					status = "failed";
 					yield { event: "error", data: { message } };
 					yield { event: "done", data: { status: "failed", error: message } };
 				} finally {
+					onEnd(status, length);
 					removeDisconnectListener?.();
 					if (activeCommentGenerations.get(draftId) === controller) {
 						activeCommentGenerations.delete(draftId);
@@ -3360,6 +3480,7 @@ export function createReviewRoutes(
 				await markFailed(message);
 				return fail(message, 502);
 			}
+			analytics.commentSent(state, draft);
 
 			await refreshDiscussions();
 			await mutateDrafts((drafts) =>
@@ -3435,6 +3556,11 @@ export function createReviewRoutes(
 			}
 		}
 		const approvalState = await refreshApproval();
+		analytics.opened(
+			state,
+			approvalState,
+			responseOptions?.discussions ?? fallbackDiscussions,
+		);
 		return {
 			...state,
 			diff: variants.display,
@@ -3518,12 +3644,14 @@ export function createReviewRoutes(
 			return next;
 		};
 
+		let before = state;
 		let next: ReviewState;
 		if (options.store) {
 			try {
-				next = await options.store.mutate((current) =>
-					applyProgress(current ?? state),
-				);
+				next = await options.store.mutate((current) => {
+					before = current ?? state;
+					return applyProgress(before);
+				});
 			} catch (error) {
 				if (error instanceof Error && error.message === "Unknown layer")
 					return jsonResponse({ error: error.message }, 404);
@@ -3533,6 +3661,8 @@ export function createReviewRoutes(
 			next = applyProgress(state);
 			await saveState(next);
 		}
+		analytics.filesMarked(next, before.viewedFiles, next.viewedFiles);
+		analytics.layersMarked(before, next);
 		return jsonResponse({
 			layers: next.layers,
 			viewedFiles: next.viewedFiles,
@@ -3889,6 +4019,14 @@ export function createReviewRoutes(
 				}
 				return onePagerStream(url.pathname === "/api/one-pager/generate");
 			}
+			if (request.method === "POST" && url.pathname === "/api/analytics") {
+				return await analytics.observe(request);
+			}
+			const dashboardResponse = await handleDashboard(request, url, {
+				recorder: options.analytics ?? null,
+				currentPr: async () => prIdOf((await currentState()).mr),
+			});
+			if (dashboardResponse) return dashboardResponse;
 			const flowsResponse = await flows.handle(request, url);
 			if (flowsResponse) return flowsResponse;
 			if (request.method === "GET" && url.pathname === "/api/settings") {

@@ -33,6 +33,16 @@ export interface BuildPlan {
 		buildId: string,
 		signal: AbortSignal,
 	) => Promise<Omit<BuildTools, "onChange" | "signal">>;
+	/** One time for each build. */
+	onEnd: (end: BuildEnd) => void;
+}
+
+export interface BuildEnd {
+	status: "ready" | "failed" | "stopped";
+	/** From `Date.now()`. */
+	startedAt: number;
+	/** Only of a build that is ready. */
+	content: BuiltContent | null;
 }
 
 interface Running {
@@ -43,6 +53,8 @@ interface Running {
 	viewed: FlowsContent["viewed"];
 	diff: readonly ParsedFileDiff[];
 	revision: FlowsFile["revision"];
+	startedAt: number;
+	onEnd: BuildPlan["onEnd"];
 }
 
 /** The one build of a review. It lives in memory, and ends with the server. */
@@ -72,6 +84,10 @@ export class FlowsJob {
 		return this.running?.diff ?? null;
 	}
 
+	get revision(): FlowsFile["revision"] | null {
+		return this.running?.revision ?? null;
+	}
+
 	/** A second start joins the running build. */
 	start(plan: BuildPlan): void {
 		if (this.running) return;
@@ -88,6 +104,8 @@ export class FlowsJob {
 			viewed: {},
 			diff: plan.input.diff,
 			revision: plan.about.revision,
+			startedAt: Date.now(),
+			onEnd: plan.onEnd,
 		};
 		this.running = running;
 		this.failure = null;
@@ -99,7 +117,7 @@ export class FlowsJob {
 	stop(failure: BuildFailure | null = null): void {
 		if (!this.running && failure) return;
 		this.running?.controller.abort();
-		this.end(failure);
+		this.end(failure, failure ? "failed" : "stopped");
 	}
 
 	/** Gives the state now, and then each new state, until no build runs. */
@@ -150,7 +168,7 @@ export class FlowsJob {
 				},
 			});
 			await this.saveContent(running, content, plan);
-			if (!signal.aborted) this.end(null);
+			if (!signal.aborted) this.end(null, "ready", content);
 		} catch (error) {
 			// `stop` has given the reason already.
 			if (signal.aborted) return;
@@ -160,6 +178,7 @@ export class FlowsJob {
 				error instanceof BuildError
 					? error.failure
 					: { kind: "bug", detail: messageOf(error) },
+				"failed",
 			);
 		}
 	}
@@ -192,8 +211,14 @@ export class FlowsJob {
 		}
 	}
 
-	private end(failure: BuildFailure | null): void {
+	private end(
+		failure: BuildFailure | null,
+		status: BuildEnd["status"],
+		content: BuiltContent | null = null,
+	): void {
+		const { running } = this;
 		this.running = null;
+		running?.onEnd({ status, startedAt: running.startedAt, content });
 		this.failure = failure;
 		this.tell();
 	}
