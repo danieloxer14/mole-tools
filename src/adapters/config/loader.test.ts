@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PortError } from "../../core/errors";
 import {
-	CONFIG_TEMPLATE,
 	CONFIG_TEMPLATE_TEXT,
 	loadConfig,
 	updateConfig,
@@ -67,8 +66,6 @@ const OLD_CONFIG = {
 
 describe("loadConfig", () => {
 	test("documents the review settings in the template", () => {
-		expect(CONFIG_TEMPLATE.review).toEqual(REVIEW_DEFAULTS);
-		expect(CONFIG_TEMPLATE.prompts).toEqual({});
 		expect(CONFIG_TEMPLATE_TEXT).toContain(
 			'// "prompts": { "review-chat": "default" }  // active prompt preset per slot (managed from the review UI)',
 		);
@@ -81,16 +78,28 @@ describe("loadConfig", () => {
 	test("bootstraps a template when no config file exists, then continues", async () => {
 		const path = await configPath();
 		const config = await loadConfig(path);
-		expect(config).toEqual(CONFIG_TEMPLATE);
+		expect(config).toEqual({
+			jira: { enabled: false, branchPattern: "[A-Z]+-[0-9]+" },
+			diff: {
+				ignore: [
+					"*.lock",
+					"pnpm-lock.yaml",
+					"bun.lockb",
+					"package-lock.json",
+					"*.snap",
+				],
+			},
+			review: REVIEW_DEFAULTS,
+			prompts: {},
+		});
 		expect(await Bun.file(path).text()).toBe(CONFIG_TEMPLATE_TEXT);
 	});
 
 	test("creates missing parent directories when bootstrapping", async () => {
 		dir = await mkdtemp(join(tmpdir(), "mole-tools-config-"));
 		const path = join(dir, "nested", "mole-tools", "config.json");
-		const config = await loadConfig(path);
-		expect(config).toEqual(CONFIG_TEMPLATE);
-		expect(await Bun.file(path).exists()).toBe(true);
+		await loadConfig(path);
+		expect(await Bun.file(path).text()).toBe(CONFIG_TEMPLATE_TEXT);
 	});
 
 	test("starts with the settings of removed tools, and does not change the file", async () => {

@@ -32,10 +32,6 @@ export const CONFIG_TEMPLATE_TEXT = `{
 }
 `;
 
-export const CONFIG_TEMPLATE: Config = ConfigSchema.parse(
-	JSON.parse(stripJsonComments(CONFIG_TEMPLATE_TEXT)),
-);
-
 async function writeTemplate(path: string): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	await Bun.write(path, CONFIG_TEMPLATE_TEXT);
@@ -60,7 +56,6 @@ export async function loadConfig(
 	if (!(await Bun.file(path).exists())) {
 		await writeTemplate(path);
 		console.log(`No config found. Wrote default template to ${path}`);
-		return CONFIG_TEMPLATE;
 	}
 
 	const result = ConfigSchema.safeParse(await readSettings(path));
