@@ -68,7 +68,7 @@ export const CONFIG_TEMPLATE: Config = ConfigSchema.parse(
 	JSON.parse(stripJsonComments(CONFIG_TEMPLATE_TEXT)),
 );
 
-export async function writeTemplate(path: string): Promise<void> {
+async function writeTemplate(path: string): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	await Bun.write(path, CONFIG_TEMPLATE_TEXT);
 }

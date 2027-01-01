@@ -44,4 +44,4 @@ if [[ ":$PATH:" != *":${INSTALL_DIR}:"* ]]; then
 fi
 
 echo "Installed $("${TARGET}" --version 2>/dev/null || echo "${BIN_NAME}") to ${TARGET}"
-echo "Run '${BIN_NAME} init' next to write a default config."
+echo "Run '${BIN_NAME} review <url>' to review a merge request or pull request. The first start writes a default config."

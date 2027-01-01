@@ -1,5 +1,5 @@
 import cac from "cac";
-import { CONFIG_TEMPLATE, loadConfig } from "./adapters/config/loader";
+import { loadConfig } from "./adapters/config/loader";
 import { runInInk } from "./app";
 import { applyZodOptions, stripEmptyDoubleDash } from "./cli/options";
 import { buildContext } from "./core/context";
@@ -73,11 +73,7 @@ for (const feature of features) {
 				return;
 			}
 
-			// init writes/overwrites the config template itself (with its own
-			// existence check + overwrite confirmation) — loading it here first
-			// would race with that and always report "config already exists".
-			const config =
-				feature.name === "init" ? CONFIG_TEMPLATE : await loadConfig();
+			const config = await loadConfig();
 			process.exitCode = await runInInk(async (ui) => {
 				try {
 					const ctx = buildContext({ config, ui });
