@@ -86,8 +86,16 @@ function StepFileDiff({
 	tests,
 }: StepFile & { step: StepView; isFirst: boolean; tests?: ReactNode }) {
 	const isOpenStep = tests !== undefined;
-	const { host, model, status, diff, outOfDate, setViewed, showsGraph } =
-		useFlowsContext();
+	const {
+		host,
+		model,
+		status,
+		diff,
+		outOfDate,
+		scores,
+		setViewed,
+		showsGraph,
+	} = useFlowsContext();
 	// The drafts and discussions are on lines of the newer revision.
 	const comments = outOfDate ? NO_COMMENTS : host.comments;
 	const { discussions = [], onFileTag } = comments;
@@ -141,18 +149,12 @@ function StepFileDiff({
 	);
 	const importance = useMemo(
 		() =>
-			host.importance.status === "ready" && !outOfDate
-				? host.importance.files.flatMap(({ path: scored, spans }, fileIndex) =>
-						scored === path
-							? spans.map((span, spanIndex) => ({
-									...span,
-									fileIndex,
-									spanIndex,
-								}))
-							: [],
-					)
-				: undefined,
-		[host.importance.status, host.importance.files, outOfDate, path],
+			scores?.flatMap(({ path: scored, spans }, fileIndex) =>
+				scored === path
+					? spans.map((span, spanIndex) => ({ ...span, fileIndex, spanIndex }))
+					: [],
+			),
+		[scores, path],
 	);
 	const contest: ContestImportanceHandler = (span, focusAfter) => {
 		const count = stepsWithSpan(model, diff, path, span);
@@ -192,7 +194,8 @@ function StepFileDiff({
 				find={find.box}
 				layout={{ value: host.diffMode, onChange: host.onDiffModeChange }}
 				scope={
-					file.status === "modified"
+					// An old version of the file is not there to show.
+					file.status === "modified" && !outOfDate
 						? {
 								value: wholeFile ? "whole-file" : "diff-only",
 								onChange: (value) => changeWholeFile(value === "whole-file"),
@@ -281,7 +284,8 @@ function StepFileDiff({
 						comments={comments}
 						collapsedDiscussions={collapsedDiscussions}
 						importance={importance}
-						onContestImportance={contest}
+						// The server only changes scores of the review's revision.
+						onContestImportance={outOfDate ? undefined : contest}
 					/>
 				</>
 			) : (

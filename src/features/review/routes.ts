@@ -2138,6 +2138,12 @@ export function createReviewRoutes(
 				state.revision.mergeBaseSha,
 				path,
 			)) ?? null,
+		diffBetween: async (state, from, to) => {
+			if (!options.vcs) throw new Error("There is no git");
+			return parseFileDiffs(
+				await options.vcs.diffRange(state.repoRoot, from, to),
+			);
+		},
 		choosePrompt: async () => {
 			const prompt = await readPrompt("review-flows", {
 				preset: presetFor("review-flows"),

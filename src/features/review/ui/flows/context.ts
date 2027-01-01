@@ -2,6 +2,7 @@ import { createContext, type RefObject, useContext } from "react";
 import type { HostDiscussion } from "../../../../ports/git-host";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { StepFile } from "../../flows/step-lines";
+import type { ImportanceFile } from "../../importance";
 import type { Draft } from "../../state";
 import type { DiffComments, DiffMode } from "../diff/types";
 import type { ContestableImportanceSpan } from "../importance";
@@ -42,6 +43,8 @@ export interface FlowsContextValue {
 	diff: readonly ParsedFileDiff[];
 	/** The flows are older than the review, so they are only there to read. */
 	outOfDate: boolean;
+	/** The scores for these flows. Null while there are none. */
+	scores: readonly ImportanceFile[] | null;
 	model: FlowsModel;
 	status: FlowsStatus;
 	place: PlaceState;

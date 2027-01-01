@@ -287,6 +287,12 @@ migration, that version adds it.
 **Marks after a rebuild** (`viewed.ts`). Git gives the diff from the old head to the new head,
 and from the old base to the new base. With them, each new changed line finds its old line.
 A step keeps its mark when each of its lines was in a viewed step with the same text and side.
+A file with no lines, such as an image, must be in neither diff. The marks are read and the new
+file is written in one task of the queue, because the user can mark the old flows until then.
+`lostMarks` in the file says that git did not have the old commits.
+
+**Scores after a sync** (`keepScores` in `store.ts`). `syncReview` copies the scores of the old
+revision, but only when the saved flows are of that revision. The next build deletes them.
 
 ### 4.6 Routes
 
@@ -294,7 +300,7 @@ All need the token. All return `404` when the flag is off.
 
 | Route | Contract |
 | --- | --- |
-| `GET /api/flows` | `{ file, diff, build, size, outOfDate, wasRejected }`. `size` is for the Create page. Slice 11 adds `promptChanged`. Starts nothing. |
+| `GET /api/flows` | `{ file, diff, build, size, outOfDate, oldScores, promptChanged, viewedFiles, wasRejected }`. `size` is for the Create page. Starts nothing. |
 | `POST /api/flows/build` | `{ revisionKey }`. `204`. Starts or joins. `409` for another revision. |
 | `POST /api/flows/observe` | Watches the running build. Never starts one. So the page has one way to watch, also after a start. |
 | `POST /api/flows/stop` | `204`, also with no build. |

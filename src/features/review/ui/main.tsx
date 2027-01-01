@@ -1997,6 +1997,10 @@ function ReviewApp({
 			.finally(() => setLayerAction(null))
 			.then(() => undefined);
 	};
+	const closeSettings = () => {
+		setSettingsOpen(false);
+		flows.reload();
+	};
 	const refreshReview = () => {
 		if (
 			refreshing ||
@@ -2014,14 +2018,7 @@ function ReviewApp({
 			sync: syncReviewState,
 			regenerate: () => runLayerAction("regenerate"),
 			applyFreshness: (next) => setFreshness(next),
-			applySyncedState: (next) => {
-				setData(next);
-				setFreshness({
-					stale: false,
-					headSha: next.revision.headSha,
-					newCommitCount: 0,
-				});
-			},
+			applySyncedState,
 		})
 			.catch((reason: unknown) => {
 				pushToast({
@@ -2030,6 +2027,28 @@ function ReviewApp({
 				});
 			})
 			.finally(() => setRefreshing(false));
+	};
+
+	const applySyncedState = (next: ReviewStateResponse) => {
+		setData(next);
+		setFreshness({
+			stale: false,
+			headSha: next.revision.headSha,
+			newCommitCount: 0,
+		});
+	};
+	const rebuildFlows = () => {
+		if (!freshness?.stale) return flows.create();
+		// The user decides about new layers in Code.
+		autoRunRequested.current = true;
+		void syncReviewState()
+			.then((next) => {
+				applySyncedState(next);
+				flows.create(importanceRevisionKey(next.revision));
+			})
+			.catch((reason: unknown) =>
+				pushToast({ kind: "error", message: errorToastMessage(reason) }),
+			);
 	};
 
 	const syncReviewState = async (): Promise<ReviewStateResponse> => {
@@ -2619,6 +2638,9 @@ function ReviewApp({
 				{reviewView === "flows" ? (
 					<FlowsView
 						flows={flows}
+						hasNewCommits={freshness?.stale ?? false}
+						isSyncing={syncing || refreshing}
+						onRebuild={rebuildFlows}
 						host={{
 							token,
 							comments: diffComments,
@@ -2770,7 +2792,7 @@ function ReviewApp({
 				open={settingsOpen}
 				onOpenChange={(open) => {
 					if (!open) {
-						setSettingsOpen(false);
+						closeSettings();
 						setSkillsRefreshKey((key) => key + 1);
 					}
 				}}
@@ -2782,7 +2804,7 @@ function ReviewApp({
 					<SettingsPanel
 						key={settingsInitialTab}
 						token={token}
-						onClose={() => setSettingsOpen(false)}
+						onClose={closeSettings}
 						initialTab={settingsInitialTab}
 						whitespace={{
 							showWhitespaceChanges: data.showWhitespaceChanges,

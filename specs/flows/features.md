@@ -97,7 +97,7 @@ After new commits, the old flows stay.
 - **C6.1** The view says **Out of date** when the PR has a newer head, or when the review is on another revision than the flows.
 - **C6.2** The old flows can still be read, also when git has deleted the old commits.
 - **C6.3** While the review itself is still on the old revision, comments and scores work.
-- **C6.4** After the review moved to the new revision, comments and scores are read-only in the old flows, and the page says why. Lines outside the saved diff cannot be expanded.
+- **C6.4** After the review moved to the new revision, the old flows are only to read, and the page says why. They keep their last scores, but nobody can change these. Comments show in Code only, because they are on lines of the new revision. Lines outside the saved diff cannot be expanded.
 
 Source: the old result stays and is marked: **Daniel, 12-30**. The read-only rule: he approved it in the first spec, 12-30.
 
@@ -634,7 +634,8 @@ Source: V2.1: **Daniel, 12-30**. The rest: Default, seen.
 - **V3.1** A step with unchanged code keeps its mark. "Unchanged" compares the changed lines, and not the step, its title or its commit.
 - **V3.2** After a rebase with the same code, all marks stay.
 - **V3.3** A new step keeps a mark only when each of its lines was in a viewed step.
-- **V3.4** When git no longer has the old commits, no mark is kept, and the page says so.
+- **V3.4** When git no longer has the old commits, no mark is kept, and the page says so until the next mark.
+- **V3.5** A rebuild for a new revision also marks each file in Code whose steps all kept their marks. It never takes the mark of a file away.
 
 Source: V3.1: **Daniel, 12-30**. The rest: Default, new (it was in the spec, but no version has it).
 

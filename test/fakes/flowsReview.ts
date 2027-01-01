@@ -10,26 +10,30 @@ import {
 import { ReviewStateSchema } from "../../src/features/review/state";
 import { ReviewStore } from "../../src/features/review/store";
 import type { ReviewAgent } from "../../src/ports/review-agent";
+import type { FileDiff } from "../../src/ports/vcs";
 import { parseFileDiff } from "../../src/shared/diff-parse";
 
 /** A small invented review with flows, for tests of the routes and of the page. */
 
 export const TOKEN = "test-token";
 export const REVISION_KEY = "head:base";
+/** What git says about a new file. */
+const newFile = (path: string, lines: string[]): FileDiff => ({
+	path,
+	statOnly: false,
+	patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}`,
+	insertions: lines.length,
+	deletions: 0,
+});
 /** The diff of a new file. */
 export const added = (path: string, lines: string[]) =>
-	parseFileDiff({
-		path,
-		statOnly: false,
-		patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}`,
-		insertions: lines.length,
-		deletions: 0,
-	});
-export const DIFF = [
-	added("api.ts", ["export const send = () => post();"]),
-	added("app.ts", ["export const remove = () => send();"]),
-	added("bun.lock", ["{}"]),
+	parseFileDiff(newFile(path, lines));
+export const FILES = [
+	newFile("api.ts", ["export const send = () => post();"]),
+	newFile("app.ts", ["export const remove = () => send();"]),
+	newFile("bun.lock", ["{}"]),
 ];
+const DIFF = FILES.map(parseFileDiff);
 const step = (title: string, path: string) => ({
 	title,
 	ranges: [{ path, side: "new", startLine: 1, endLine: 1 }],

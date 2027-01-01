@@ -13,11 +13,21 @@ import { FlowsPage } from "./FlowsPage";
 import { Centered } from "./parts";
 import type { UseFlowsResult } from "./use-flows";
 
+interface ReviewUpdates {
+	/** The PR has commits that the review does not have. */
+	hasNewCommits: boolean;
+	/** The review moves to another revision now. */
+	isSyncing: boolean;
+	/** Brings the review to the last commit, and then makes the flows again. */
+	onRebuild: () => void;
+}
+
 /** The third view: a page to make flows, or the flows. */
 export function FlowsView({
 	flows,
 	host,
-}: {
+	...review
+}: ReviewUpdates & {
 	flows: UseFlowsResult;
 	host: FlowsHost;
 }) {
@@ -32,7 +42,7 @@ export function FlowsView({
 		>
 			{error ? <Alert variant="destructive">{error}</Alert> : null}
 			{snapshot ? (
-				<Body flows={flows} snapshot={snapshot} host={host} />
+				<Body flows={flows} snapshot={snapshot} host={host} {...review} />
 			) : error ? null : (
 				<Centered>
 					<Spinner />
@@ -44,16 +54,22 @@ export function FlowsView({
 
 function Body({
 	flows: { shown, create, stop, setViewed },
-	snapshot: { build, diff, size, outOfDate, wasRejected },
+	snapshot,
 	host,
-}: {
+	hasNewCommits,
+	isSyncing,
+	onRebuild,
+}: ReviewUpdates & {
 	flows: UseFlowsResult;
 	snapshot: FlowsSnapshot;
 	host: FlowsHost;
 }) {
+	const { build, diff, size, outOfDate, wasRejected } = snapshot;
+	const reason = rebuildReason(snapshot, hasNewCommits);
 	const progress = build?.status === "running" ? build.progress : null;
 	const failure = build?.status === "failed" ? build.failure : null;
 	const hasFlows = (shown?.content.flows.length ?? 0) > 0;
+	const viewedCount = Object.keys(shown?.content.viewed ?? {}).length;
 	// The saved flows are complete, also when a new build runs.
 	const isBuilding =
 		build?.status === "running" && build.buildId === shown?.buildId;
@@ -70,7 +86,7 @@ function Body({
 				{failure ? (
 					<Row>
 						<span className="text-destructive">{failureText(failure)}</span>
-						<Button type="button" size="xs" onClick={create}>
+						<Button type="button" size="xs" onClick={() => create()}>
 							Retry
 						</Button>
 						<Button type="button" size="xs" variant="outline" onClick={stop}>
@@ -78,22 +94,31 @@ function Body({
 						</Button>
 					</Row>
 				) : null}
-				{outOfDate && !progress ? (
+				{reason && !progress ? (
 					<Row>
-						<span>
-							<strong className="font-medium">Out of date.</strong> The review
-							has newer commits. Comments and scores are not here.
-						</span>
-						<Button type="button" size="xs" onClick={create}>
+						<span>{reason}</span>
+						<Button
+							type="button"
+							size="xs"
+							disabled={isSyncing}
+							onClick={onRebuild}
+						>
 							Rebuild
 						</Button>
+					</Row>
+				) : null}
+				{snapshot.file?.lostMarks && viewedCount === 0 ? (
+					<Row>
+						No step kept its viewed mark, because Git no longer has the commits
+						of the flows before these.
 					</Row>
 				) : null}
 				{progress ? null : (
 					<Notes
 						notes={shown.content.notes}
 						hasFlows={hasFlows}
-						onRetry={create}
+						// A rebuild asks everything again.
+						onRetry={reason ? undefined : () => create()}
 					/>
 				)}
 				<FlowsPage
@@ -102,6 +127,7 @@ function Body({
 					diff={diff}
 					isBuilding={isBuilding}
 					outOfDate={outOfDate}
+					oldScores={snapshot.oldScores}
 					setViewed={setViewed}
 					host={host}
 				/>
@@ -122,7 +148,7 @@ function Body({
 		return (
 			<Centered>
 				<Alert variant="destructive">{failureText(failure)}</Alert>
-				<Button type="button" onClick={create}>
+				<Button type="button" onClick={() => create()}>
 					Retry
 				</Button>
 			</Centered>
@@ -143,7 +169,7 @@ function Body({
 						Follow what a user does through the changed code, one small step at
 						a time.
 					</p>
-					<Button type="button" onClick={create}>
+					<Button type="button" onClick={() => create()}>
 						Create flows
 					</Button>
 					<p className="text-xs text-muted-foreground">
@@ -154,6 +180,31 @@ function Body({
 			)}
 		</Centered>
 	);
+}
+
+/** Why the user can want new flows. Null when these are the newest. */
+function rebuildReason(
+	{ file, outOfDate, promptChanged }: FlowsSnapshot,
+	hasNewCommits: boolean,
+): ReactNode {
+	if (!file) return null;
+	if (outOfDate)
+		return (
+			<>
+				<strong className="font-medium">Out of date.</strong> The review has
+				newer commits, so these flows are only to read. Add comments in Code.
+			</>
+		);
+	if (hasNewCommits)
+		return (
+			<>
+				<strong className="font-medium">Out of date.</strong> The PR has newer
+				commits.
+			</>
+		);
+	return promptChanged
+		? "The Flows prompt changed after these flows were made."
+		: null;
 }
 
 const WORK: Record<keyof BuildProgress, string> = {
@@ -210,7 +261,7 @@ function Notes({
 }: {
 	notes: FlowsContent["notes"];
 	hasFlows: boolean;
-	onRetry: () => void;
+	onRetry?: () => void;
 }) {
 	const failed = Object.values(failedCalls).reduce(
 		(sum, count) => sum + count,
@@ -226,9 +277,11 @@ function Notes({
 							: `The agent gave no answer to ${failed} questions`}
 						, so some flows, links or texts are missing.
 					</span>
-					<Button type="button" size="xs" onClick={onRetry}>
-						Retry
-					</Button>
+					{onRetry ? (
+						<Button type="button" size="xs" onClick={onRetry}>
+							Retry
+						</Button>
+					) : null}
 				</Row>
 			) : null}
 			{noAnalysis ? (

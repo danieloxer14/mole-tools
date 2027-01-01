@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { FlowsContent } from "../../flows/schema";
 import { stepFiles } from "../../flows/step-lines";
-import type { ImportanceStatus } from "../../importance";
+import type { ImportanceFile, ImportanceStatus } from "../../importance";
 import { Button } from "../components/ui/button";
 import { publishToPage } from "../diff/DiffHeader";
 import { FlowsContext, type FlowsHost } from "./context";
@@ -33,6 +33,7 @@ export function FlowsPage({
 	diff,
 	isBuilding,
 	outOfDate,
+	oldScores = null,
 	setViewed,
 	host,
 }: {
@@ -43,6 +44,8 @@ export function FlowsPage({
 	/** More flows can come. */
 	isBuilding: boolean;
 	outOfDate: boolean;
+	/** The last scores of these flows, when they are out of date. */
+	oldScores?: ImportanceFile[] | null;
 	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
 	host: FlowsHost;
 }) {
@@ -60,10 +63,13 @@ export function FlowsPage({
 			}),
 		[steps, links, flows, outsideUses, implementations, diff],
 	);
-	const scoreState = outOfDate
-		? "none"
-		: SCORE_STATES[host.importance.status ?? "pending"];
-	const scores = scoreState === "ready" ? host.importance.files : null;
+	const scoreState = !outOfDate
+		? SCORE_STATES[host.importance.status ?? "pending"]
+		: oldScores
+			? "ready"
+			: "none";
+	const newScores = scoreState === "ready" ? host.importance.files : null;
+	const scores = outOfDate ? oldScores : newScores;
 	const status = useMemo(
 		() =>
 			buildStatus(model, {
@@ -166,6 +172,7 @@ export function FlowsPage({
 				host,
 				diff,
 				outOfDate,
+				scores,
 				model,
 				status,
 				place,

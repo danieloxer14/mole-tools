@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { join } from "node:path";
 import { act, useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { FakeVcs } from "../../../../../test/fakes/FakeVcs";
 import { ANSWERS, setupFlows } from "../../../../../test/fakes/flowsReview";
 import { withMockFetch } from "../../../../../test/fakes/mockFetch";
+import { writeImportanceResult } from "../../importance";
 import type { Draft } from "../../state";
 import type { DiffLineSelection } from "../diff/types";
 import type { FlowsHost } from "./context";
@@ -45,6 +48,8 @@ const TWO_FLOWS = {
 async function open(
 	options: Parameters<typeof setupFlows>[0] = {},
 	hostChange: Partial<FlowsHost> = {},
+	/** The PR has commits that the review does not have. */
+	hasNewCommits = false,
 ) {
 	const review = await setupFlows(options);
 	cleanups.push(review.cleanUp);
@@ -65,6 +70,7 @@ async function open(
 		viewedFiles: [] as string[],
 		comments: [] as DiffLineSelection[],
 		openedInCode: [] as (string | undefined)[],
+		rebuilds: 0,
 	};
 	const Page = () => {
 		const [summaryOpen, setSummaryOpen] = useState(false);
@@ -79,6 +85,12 @@ async function open(
 		return (
 			<FlowsView
 				flows={flows}
+				hasNewCommits={hasNewCommits}
+				isSyncing={false}
+				onRebuild={() => {
+					seen.rebuilds++;
+					flows.create();
+				}}
 				host={{
 					token: "test-token",
 					comments: {
@@ -336,4 +348,84 @@ test("a PR with no flow says why, and leads to Code", async () => {
 	expect(text()).not.toContain("arrows");
 	press("Open Code");
 	expect(seen.openedInCode).toEqual([undefined]);
+});
+
+const NEW_MR = {
+	iid: 42,
+	projectPath: "group/project",
+	title: "Remove items",
+	webUrl: "https://gitlab.example.com/group/project/-/merge_requests/42",
+	sourceBranch: "remove",
+	targetBranch: "main",
+	headSha: "new-head",
+	diffRefs: { baseSha: "base", startSha: "base", headSha: "new-head" },
+};
+
+test("flows of an old revision are only to read, and keep their scores", async () => {
+	const { untilText, press, text, send, flowsDir, reload, all } = await open(
+		{ vcs: new FakeVcs(), fetchMr: async () => NEW_MR },
+		{
+			importance: {
+				status: "ready",
+				files: [],
+				canRetry: false,
+				retry: () => {},
+			},
+		},
+	);
+	await untilText("Create flows");
+	press("Create flows");
+	await untilText("2 of 2 steps left");
+	await writeImportanceResult(join(flowsDir, "importance.json"), {
+		version: 1,
+		revision: { headSha: "head", mergeBaseSha: "base" },
+		status: "ready",
+		error: null,
+		generatedAt: "",
+		files: [
+			{
+				path: "app.ts",
+				spans: [
+					{
+						side: "new",
+						startLine: 1,
+						endLine: 1,
+						score: 5,
+						reason: "The item goes away for good",
+					},
+				],
+			},
+		],
+	});
+	expect(all(".line-actions button").length).toBeGreaterThan(0);
+	expect(text()).not.toContain("Out of date");
+	expect((await send("/api/sync", {})).status).toBe(200);
+	reload();
+	await untilText("Out of date. The review has newer commits");
+	expect(text()).toContain("Stop 1 of 2");
+	expect(all(".line-actions button")).toEqual([]);
+	expect(all("[aria-label*='Importance 5']").length).toBeGreaterThan(0);
+});
+
+test("a newer commit in the PR shows, and Rebuild keeps the old flows until the end", async () => {
+	const { untilText, press, text, hold, seen, step, key, until, all } =
+		await open({}, {}, true);
+	await untilText("Create flows");
+	expect(text()).not.toContain("Out of date");
+	press("Create flows");
+	await untilText("Out of date. The PR has newer commits.");
+	key("v");
+	await untilText("1 of 2 steps left");
+	// The review is still on the revision of the flows, so comments work.
+	expect(all(".line-actions button").length).toBeGreaterThan(0);
+	const release = hold("texts-1");
+	press("Rebuild");
+	expect(seen.rebuilds).toBe(1);
+	await untilText("Texts 0 of 1");
+	key("j");
+	expect(step()).toContain("Send it");
+	expect(text()).not.toContain("Out of date");
+	release();
+	await until(() => all("[aria-label='Making flows']").length === 0);
+	expect(text()).toContain("1 of 2 steps left");
 });

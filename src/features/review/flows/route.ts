@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { logger } from "../../../core/logger";
 import type { ReviewAgent } from "../../../ports/review-agent";
 import type { ParsedFileDiff } from "../../../shared/diff-parse";
 import { importanceRevisionKey } from "../../../shared/importance-revision-key";
@@ -15,12 +16,13 @@ import type {
 	BuildFailure,
 	FlowStep,
 	FlowsContent,
+	FlowsFile,
 	FlowsSnapshot,
 	FlowsViewedResponse,
 } from "./schema";
 import { changedLines, filePath } from "./step-lines";
-import { FlowsStore } from "./store";
-import { viewedFilesAfter } from "./viewed";
+import { FlowsStore, isSameRevision, type SavedFlows } from "./store";
+import { keptMarks, viewedFilesAfter } from "./viewed";
 
 export interface FlowsRouteOptions {
 	dir: string;
@@ -37,6 +39,12 @@ export interface FlowsRouteOptions {
 	/** Globs of files that the agent does not read. */
 	ignore: readonly string[];
 	readBase: (state: ReviewState, path: string) => ReturnType<ReadBase>;
+	/** What git changed between two commits. Throws when one of them is gone. */
+	diffBetween: (
+		state: ReviewState,
+		from: string,
+		to: string,
+	) => Promise<readonly ParsedFileDiff[]>;
 	/** The active Flows prompt, and the agent that it asks for. */
 	choosePrompt: () => Promise<{
 		prompt: { text: string; preset: string; version: number };
@@ -75,19 +83,18 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 	const answers = new Map<string, unknown>();
 	/** A mark and its files change together, so the last mark decides about a file. */
 	const inOrder = createQueue();
-	const job = new FlowsJob(async (saved, signal) => {
-		await store.save(saved, signal);
-		// A complete build needs no Retry. The next one asks the agent again.
-		if (Object.keys(saved.file.notes.failedCalls).length === 0) answers.clear();
-	});
+	const job = new FlowsJob();
 	const globs = options.ignore.map((glob) => new Bun.Glob(glob));
 	const isIgnored = (path: string) => globs.some((glob) => glob.match(path));
 
 	async function snapshot(): Promise<FlowsSnapshot> {
-		const [saved, { revision }] = await Promise.all([
+		const [saved, { revision, viewedFiles }, { prompt }] = await Promise.all([
 			store.read(),
 			options.readState(),
+			options.choosePrompt(),
 		]);
+		const outOfDate =
+			saved !== null && !isSameRevision(saved.file.revision, revision);
 		const shown = options
 			.finalDiff()
 			.filter((file) => !isIgnored(filePath(file)));
@@ -99,13 +106,87 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 				changedLines: changedLines(shown).size,
 				calls: expectedCalls(shown),
 			},
-			outOfDate:
+			outOfDate,
+			oldScores: outOfDate ? await store.oldScores(saved.file.revision) : null,
+			promptChanged:
 				saved !== null &&
-				importanceRevisionKey(saved.file.revision) !==
-					importanceRevisionKey(revision),
+				(saved.file.prompt.preset !== prompt.preset ||
+					saved.file.prompt.version !== prompt.version),
+			viewedFiles,
 			wasRejected: store.wasRejected,
 		};
 	}
+
+	/** The marks that the steps of a new build keep from the saved flows. */
+	async function marksFor(
+		state: ReviewState,
+		{ file, diff }: SavedFlows,
+		old: SavedFlows,
+	): Promise<Pick<FlowsFile, "viewed" | "lostMarks">> {
+		if (Object.keys(old.file.viewed).length === 0)
+			return { viewed: {}, lostMarks: false };
+		const from = old.file.revision;
+		const to = file.revision;
+		const changes = (a: string, b: string) =>
+			a === b ? [] : options.diffBetween(state, a, b);
+		try {
+			const [head, base] = await Promise.all([
+				changes(from.headSha, to.headSha),
+				changes(from.mergeBaseSha, to.mergeBaseSha),
+			]);
+			return {
+				viewed: keptMarks(old, file.steps, diff, { head, base }),
+				lostMarks: false,
+			};
+		} catch (error) {
+			logger.warn("review.flows.marks-lost", { reason: messageOf(error) });
+			return { viewed: {}, lostMarks: true };
+		}
+	}
+
+	/** Saves the flows of one build, with the marks of the flows before them. */
+	function saver(state: ReviewState): BuildPlan["save"] {
+		let kept: Pick<FlowsFile, "viewed" | "lostMarks"> = {
+			viewed: {},
+			lostMarks: false,
+		};
+		return (saved, signal) =>
+			inOrder(async () => {
+				const old = await store.read();
+				// A build saves again when the user marked a step in the meantime.
+				if (old && old.file.buildId !== saved.file.buildId)
+					kept = await marksFor(state, saved, old);
+				const file = {
+					...saved.file,
+					lostMarks: kept.lostMarks,
+					viewed: { ...kept.viewed, ...saved.file.viewed },
+				};
+				await store.save({ ...saved, file }, signal);
+				// A complete build needs no Retry. The next one asks the agent again.
+				if (Object.keys(file.notes.failedCalls).length === 0) answers.clear();
+				// A sync takes the mark of a changed file away, also when all its steps keep theirs.
+				const ids = Object.keys(kept.viewed);
+				if (
+					ids.length > 0 &&
+					old &&
+					!isSameRevision(old.file.revision, file.revision)
+				)
+					await changeFiles(file, saved.diff, ids);
+			});
+	}
+
+	/** Gives the viewed files of the review after a change of these steps. */
+	const changeFiles = (
+		file: FlowsContent & Pick<FlowsFile, "revision">,
+		diff: readonly ParsedFileDiff[],
+		stepIds: readonly string[],
+	) =>
+		options.changeViewedFiles(({ viewedFiles, revision }) =>
+			// Old flows say nothing about the files of a newer revision.
+			isSameRevision(file.revision, revision)
+				? viewedFilesAfter(viewedFiles, file, diff, stepIds)
+				: viewedFiles,
+		);
 
 	async function planBuild(state: ReviewState): Promise<BuildPlan> {
 		const { prompt, selection, agent } = await options.choosePrompt();
@@ -123,6 +204,7 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 				isIgnored,
 				readBase: (path) => options.readBase(state, path),
 			},
+			save: saver(state),
 			prepare: async (buildId, signal) => {
 				if (!agent) throw new Error("There is no agent");
 				await agent.preflight();
@@ -188,14 +270,7 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 			const { file, diff } = marked;
 			return Response.json({
 				viewed: file.viewed,
-				viewedFiles: await options.changeViewedFiles(
-					({ viewedFiles, revision }) =>
-						// Old flows say nothing about the files of a newer revision.
-						importanceRevisionKey(file.revision) ===
-						importanceRevisionKey(revision)
-							? viewedFilesAfter(viewedFiles, file, diff, stepIds)
-							: viewedFiles,
-				),
+				viewedFiles: await changeFiles(file, diff, stepIds),
 			} satisfies FlowsViewedResponse);
 		});
 	}
@@ -225,6 +300,9 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 		},
 	};
 }
+
+const messageOf = (error: unknown) =>
+	error instanceof Error ? error.message : String(error);
 
 /** Null when it is not JSON. The schema then refuses it. */
 const bodyOf = (request: Request): Promise<unknown> =>

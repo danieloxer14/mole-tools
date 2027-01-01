@@ -6,11 +6,14 @@ import { FakeVcs } from "../../../../test/fakes/FakeVcs";
 import {
 	ANSWERS,
 	added,
+	FILES,
 	REVISION_KEY,
 	setupFlows,
 	TOKEN,
 } from "../../../../test/fakes/flowsReview";
 import { ClaudeAgentAdapter } from "../../../adapters/agent/claude";
+import { savePrompt } from "../../../adapters/prompts/loader";
+import { writeImportanceResult } from "../importance";
 import { createReviewRoutes } from "../routes";
 import { createFlowsRoute } from "./route";
 import type { Build, FlowsSnapshot } from "./schema";
@@ -298,6 +301,7 @@ test("the last of two marks at one time decides about their file", async () => {
 		finalDiff: () => [],
 		ignore: [],
 		readBase: async () => null,
+		diffBetween: async () => [],
 		choosePrompt: () => Promise.reject(new Error("not used")),
 		analyse: async () => ({ status: "none", reason: "failed" }),
 		timeoutSeconds: 10,
@@ -383,4 +387,107 @@ test("no agent process stays after Stop or after the end of the server", async (
 		for (const pid of await running())
 			expect(() => process.kill(pid, 0)).toThrow();
 	}
+});
+
+/** The new commits have the same code, on the same base. */
+class SameCode extends FakeVcs {
+	constructor(private readonly hasOldCommits = true) {
+		super({ mergeBase: "base" });
+	}
+	override async diffRange(_root: string, from: string, to: string) {
+		if (from === "base" && to === "new-head") return FILES;
+		if (!this.hasOldCommits) throw new Error("bad object head");
+		return [];
+	}
+}
+
+/** The review after the sync, with a mark in its old flows. */
+async function rebuilt(hasOldCommits: boolean) {
+	const review = await setup({ ...moved(), vcs: new SameCode(hasOldCommits) });
+	const { send, get, start, store } = review;
+	await builds(await start());
+	const old = (await get()).file;
+	await send("/api/flows/viewed", {
+		buildId: old?.buildId,
+		stepIds: ["s1"],
+		viewed: true,
+	});
+	expect((await send("/api/sync", {})).status).toBe(200);
+	// The sync took the marks of the files away.
+	await store.mutate((state) => {
+		if (!state) throw new Error("Expected a review");
+		return { ...state, viewedFiles: ["mine.ts"] };
+	});
+	const build = async () => {
+		const body = { revisionKey: "new-head:base" };
+		expect((await send("/api/flows/build", body)).status).toBe(204);
+		return builds(await send("/api/flows/observe", {}));
+	};
+	return { ...review, old, build };
+}
+
+test("a rebuild keeps the marks of the same code, and marks its files", async () => {
+	const { get, build, old } = await rebuilt(true);
+	expect((await get()).outOfDate).toBe(true);
+	await build();
+	const { file, outOfDate, viewedFiles } = await get();
+	expect(outOfDate).toBe(false);
+	expect(file?.buildId).not.toBe(old?.buildId);
+	expect(Object.keys(file?.viewed ?? {})).toEqual(["s1"]);
+	expect(file?.lostMarks).toBe(false);
+	expect(viewedFiles).toEqual(["mine.ts", "app.ts"]);
+});
+
+test("says that the marks are lost when git no longer has the old commits", async () => {
+	const { get, build } = await rebuilt(false);
+	await build();
+	const { file, viewedFiles } = await get();
+	expect(file).toMatchObject({ viewed: {}, lostMarks: true });
+	expect(viewedFiles).toEqual(["mine.ts"]);
+});
+
+test("a rebuild that fails keeps the old flows, their marks and their scores", async () => {
+	const answers: Record<string, unknown> = { ...ANSWERS };
+	const { start, send, get, flowsDir } = await setup({
+		...moved(),
+		vcs: new SameCode(),
+		answers,
+	});
+	await builds(await start());
+	const buildId = (await get()).file?.buildId;
+	await send("/api/flows/viewed", { buildId, stepIds: ["s1"], viewed: true });
+	const files = [{ path: "app.ts", spans: [] }];
+	await writeImportanceResult(join(flowsDir, "importance.json"), {
+		version: 1,
+		revision: { headSha: "head", mergeBaseSha: "base" },
+		status: "ready",
+		error: null,
+		files,
+		generatedAt: "",
+	});
+	// They are for flows that are out of date only.
+	expect((await get()).oldScores).toBeNull();
+	await send("/api/sync", {});
+	expect((await get()).oldScores).toEqual(files);
+	delete answers["steps-1"];
+	const { revision } = (await get()).file ?? {};
+	await send("/api/flows/build", { revisionKey: "new-head:base" });
+	await builds(await send("/api/flows/observe", {}));
+	const after = await get();
+	expect(after.build?.status).toBe("failed");
+	expect(after.file).toMatchObject({ buildId, revision });
+	expect(Object.keys(after.file?.viewed ?? {})).toEqual(["s1"]);
+	expect(after.oldScores).toEqual(files);
+});
+
+test("says when the Flows prompt is another one than that of the flows", async () => {
+	const { start, get, dir } = await setup();
+	await builds(await start());
+	expect((await get()).promptChanged).toBe(false);
+	await savePrompt("review-flows", {
+		preset: "default",
+		text: "Make two flows",
+		dir: join(dir, "prompts"),
+	});
+	expect(await get()).toMatchObject({ promptChanged: true, outOfDate: false });
 });

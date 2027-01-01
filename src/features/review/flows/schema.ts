@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ParsedFileDiff } from "../../../shared/diff-parse";
+import type { ImportanceFile } from "../importance";
 import { SummaryPartsSchema } from "../summary-texts";
 
 /**
@@ -214,6 +215,8 @@ export type FlowsContent = z.infer<typeof FlowsContentSchema>;
 
 export const FlowsFileSchema = FlowsContentSchema.extend({
 	version: z.literal(1),
+	/** The marks of the flows before these are gone, because git lost their commits. */
+	lostMarks: z.boolean().default(false),
 	buildId: z.string(),
 	builtAt: z.string(),
 	revision: z.object({ headSha: z.string(), mergeBaseSha: z.string() }),
@@ -265,6 +268,12 @@ export interface FlowsSnapshot {
 	size: { changedLines: number; calls: number };
 	/** The review is on another revision than `file`. */
 	outOfDate: boolean;
+	/** The last scores of the revision of `file`, when `file` is out of date. */
+	oldScores: ImportanceFile[] | null;
+	/** Another version of the Flows prompt is active now. */
+	promptChanged: boolean;
+	/** The viewed files of the review. A build can add some. */
+	viewedFiles: string[];
 	/** The saved flows could not be read. */
 	wasRejected: boolean;
 }

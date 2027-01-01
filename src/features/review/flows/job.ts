@@ -19,6 +19,8 @@ import type { SavedFlows } from "./store";
 export interface BuildPlan {
 	about: Pick<FlowsFile, "revision" | "prompt" | "agent">;
 	input: BuildInput;
+	/** Writes the flows. It throws after an abort. */
+	save: (saved: SavedFlows, signal: AbortSignal) => Promise<void>;
 	/** Throws when the agent is missing or not signed in. */
 	prepare: (
 		buildId: string,
@@ -41,13 +43,6 @@ export class FlowsJob {
 	private running: Running | null = null;
 	private failure: BuildFailure | null = null;
 	private changed = Promise.withResolvers<void>();
-
-	constructor(
-		private readonly save: (
-			saved: SavedFlows,
-			signal: AbortSignal,
-		) => Promise<void>,
-	) {}
 
 	get isRunning(): boolean {
 		return this.running !== null;
@@ -165,14 +160,14 @@ export class FlowsJob {
 	private async saveContent(
 		running: Running,
 		content: BuiltContent,
-		{ about }: BuildPlan,
+		{ about, save }: BuildPlan,
 	): Promise<void> {
 		const { buildId, diff, controller } = running;
 		let viewed: FlowsContent["viewed"];
 		try {
 			do {
 				viewed = running.viewed;
-				await this.save(
+				await save(
 					{
 						diff: [...diff],
 						file: {
@@ -180,6 +175,7 @@ export class FlowsJob {
 							...about,
 							viewed,
 							version: 1,
+							lostMarks: false,
 							buildId,
 							builtAt: new Date().toISOString(),
 						},

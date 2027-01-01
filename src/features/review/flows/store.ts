@@ -2,6 +2,12 @@ import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { logger } from "../../../core/logger";
 import type { ParsedFileDiff } from "../../../shared/diff-parse";
+import { importanceRevisionKey } from "../../../shared/importance-revision-key";
+import {
+	type ImportanceFile,
+	readImportanceResult,
+	writeImportanceResult,
+} from "../importance";
 import { createQueue } from "./queue";
 import { type FlowsContent, type FlowsFile, FlowsFileSchema } from "./schema";
 
@@ -9,6 +15,32 @@ export interface SavedFlows {
 	file: FlowsFile;
 	/** The final diff of the build. Git can delete the old commits after a force push. */
 	diff: ParsedFileDiff[];
+}
+
+const SCORES = "importance.json";
+
+export const isSameRevision = (
+	a: FlowsFile["revision"],
+	b: FlowsFile["revision"],
+): boolean => importanceRevisionKey(a) === importanceRevisionKey(b);
+
+/**
+ * Keeps the scores of the review before it moves to another revision, for flows that
+ * stay on the old one.
+ */
+export async function keepScores(
+	dir: string,
+	scoresPath: string,
+): Promise<void> {
+	const scores = await readImportanceResult(scoresPath);
+	const file = Bun.file(join(dir, "flows.json"));
+	if (scores?.status !== "ready" || !(await file.exists())) return;
+	const saved = FlowsFileSchema.pick({ revision: true }).safeParse(
+		await file.json().catch(() => null),
+	);
+	// Flows that were out of date before this sync have their scores already.
+	if (saved.success && isSameRevision(saved.data.revision, scores.revision))
+		await writeImportanceResult(join(dir, SCORES), scores);
 }
 
 /** The saved flows of one review. Only this file touches their folder. */
@@ -19,6 +51,16 @@ export class FlowsStore {
 	wasRejected = false;
 
 	constructor(private readonly dir: string) {}
+
+	/** The scores that `keepScores` kept for the revision of the saved flows. */
+	async oldScores(
+		revision: FlowsFile["revision"],
+	): Promise<ImportanceFile[] | null> {
+		const scores = await readImportanceResult(join(this.dir, SCORES));
+		return scores && isSameRevision(scores.revision, revision)
+			? scores.files
+			: null;
+	}
 
 	/** The folder for the messages of a build. Those of the last build go away. */
 	async startRun(buildId: string): Promise<string> {
@@ -45,7 +87,10 @@ export class FlowsStore {
 			await this.write("flows.json", file);
 			this.wasRejected = false;
 			for (const name of await readdir(this.dir))
-				if (/^diff-.*\.json$/.test(name) && name !== diffName)
+				if (
+					name === SCORES ||
+					(/^diff-.*\.json$/.test(name) && name !== diffName)
+				)
 					await rm(join(this.dir, name), { force: true });
 		});
 	}

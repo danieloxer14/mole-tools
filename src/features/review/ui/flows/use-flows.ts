@@ -23,8 +23,10 @@ export interface UseFlowsResult {
 	error: string | null;
 	/** A build ended, and the user has not looked at it. */
 	hasNews: boolean;
-	/** Makes flows for the revision of the review. */
-	create: () => void;
+	/** Makes flows for the revision of the review, or for the one that a sync gave. */
+	create: (syncedRevisionKey?: string) => void;
+	/** The Flows prompt can be another one now. */
+	reload: () => void;
 	/** Ends the build, or closes the message of a failed one. */
 	stop: () => void;
 	setViewed: (stepIds: readonly string[], viewed: boolean) => void;
@@ -99,12 +101,14 @@ export function useFlows(
 			await watchBuild(token, signal, (build) =>
 				setSnapshot((current) => current && { ...current, build }),
 			);
-			const { build } = await read();
-			if (!signal.aborted && build === null) setHasNews(true);
+			const { build, viewedFiles } = await read();
+			if (signal.aborted || build !== null) return;
+			setHasNews(true);
+			onViewedFiles(viewedFiles);
 		} catch (reason) {
 			if (!signal.aborted) setError(errorMessage(reason));
 		}
-	}, [token]);
+	}, [token, onViewedFiles]);
 
 	// Another revision can put the flows out of date, so it loads again.
 	useEffect(() => {
@@ -173,7 +177,11 @@ export function useFlows(
 		},
 		error,
 		hasNews,
-		create: () => void act("/api/flows/build", { revisionKey }),
+		create: (syncedRevisionKey = revisionKey) =>
+			void act("/api/flows/build", { revisionKey: syncedRevisionKey }),
+		reload: () => {
+			if (enabled) void load();
+		},
 		stop: () => void act("/api/flows/stop", {}),
 		setViewed,
 		forgetNews: useCallback(() => setHasNews(false), []),
