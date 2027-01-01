@@ -405,7 +405,7 @@ A line is one of: PR, file, side, and line number.
 The flag `grouped-flows` gives Flows a second view. Flows that share steps are then one path, and each step is there once.
 
 - **`mode` stays `flows`.** `flows_view` keeps the two apart, on each event with this mode: views, time, marks, chats, comments and the approval.
-- **The flag changed during a review** is no `mode_changed`. Later events have the new value. The time before the change keeps the old one.
+- **The flag changed during a review** is no `mode_changed`. The open step stays, so there is no new view. Later events have the new value, and the time before the change keeps the old one.
 - **`flows_view` is what the flag says.** While a build runs, the app does not group yet. Then the value is `grouped`, and `group_id` is empty.
 - **The large path behind the Graph button** has `place = graph`, as the old graph. `flows_view` keeps them apart.
 

@@ -125,6 +125,38 @@ test("the grouped view tells the group, and the flow that the user follows in it
 	});
 });
 
+test("the flag can change while a step is open, and the step stays", () => {
+	const stops = (...steps: string[]) =>
+		steps.map((step) => ({ step, note: `At ${step}`, way: null }));
+	const page = openPage(
+		{
+			flows: [
+				{ id: "f1", name: "Save", stops: stops("button", "store", "text") },
+				{ id: "f2", name: "Choose", stops: stops("menu", "store", "text") },
+			],
+		},
+		{ groupsFlows: true },
+	);
+	page.key("j");
+	expect(observer.flowsNow).toMatchObject({
+		stepId: "menu",
+		groupId: "group f1",
+		flowId: null,
+	});
+	page.setHost({ groupsFlows: false });
+	expect(observer.flowsNow).toMatchObject({
+		stepId: "menu",
+		groupId: null,
+		flowId: "f2",
+	});
+	page.setHost({ groupsFlows: true });
+	expect(observer.flowsNow).toMatchObject({
+		stepId: "menu",
+		groupId: "group f1",
+		flowId: "f2",
+	});
+});
+
 test("a flow that is alone, and the list of important changes, have no group", async () => {
 	const stops = (...steps: string[]) =>
 		steps.map((step) => ({ step, note: `At ${step}`, way: null }));
