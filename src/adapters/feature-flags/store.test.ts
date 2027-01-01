@@ -13,6 +13,7 @@ import { FeatureFlagStore, featureFlagsPath } from "./store";
 
 const DEFAULTS = {
 	"one-pager": false,
+	flows: false,
 } as const;
 
 async function withTempDir(run: (dir: string) => Promise<void>): Promise<void> {
@@ -106,6 +107,7 @@ describe("FeatureFlagStore", () => {
 				JSON.stringify({ "layer-importance": legacyValue }),
 			);
 			expect(await new FeatureFlagStore(path).set("one-pager", true)).toEqual({
+				...DEFAULTS,
 				"one-pager": true,
 			});
 			expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
@@ -131,6 +133,7 @@ describe("FeatureFlagStore", () => {
 		await withTempDir(async (dir) => {
 			const path = join(dir, "missing", "features.json");
 			expect(await new FeatureFlagStore(path).set("one-pager", true)).toEqual({
+				...DEFAULTS,
 				"one-pager": true,
 			});
 			expect(await readFile(path, "utf8")).toBe('{\n\t"one-pager": true\n}\n');

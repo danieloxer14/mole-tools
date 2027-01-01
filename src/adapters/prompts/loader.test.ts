@@ -417,6 +417,7 @@ describe("prompt store", () => {
 			"review-comment-from-chat",
 			"review-explain-comment",
 			"review-file-summary",
+			"review-flows",
 			"review-importance",
 			"review-layers-code",
 			"review-layers-plan",

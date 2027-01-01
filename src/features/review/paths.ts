@@ -15,6 +15,7 @@ export interface ReviewPaths {
 	chatPath: string;
 	chatsDir: string;
 	layersDir: string;
+	flowsDir: string;
 	promptDir: string;
 	layerPath(runId: string): string;
 	promptPath(turnId: string): string;
@@ -58,6 +59,7 @@ export function getReviewPaths(
 		chatPath: join(reviewDir, "chat.ndjson"),
 		chatsDir,
 		layersDir,
+		flowsDir: join(reviewDir, "flows"),
 		promptDir,
 		layerPath: (runId: string) => join(layersDir, `${runId}.json`),
 		promptPath: (turnId: string) => join(promptDir, `${turnId}.md`),

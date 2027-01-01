@@ -84,10 +84,10 @@ describe("config schema", () => {
 		expect(config.review.agent).toBe("codex");
 	});
 
-	test("rejects unknown prompt slots with a prompts path", () => {
+	test("rejects a bad preset name of a known prompt slot", () => {
 		const result = ConfigSchema.safeParse({
 			...baseConfig,
-			prompts: { "mr-system": "default" },
+			prompts: { "commit-system": "../other" },
 		});
 
 		expect(result.success).toBe(false);

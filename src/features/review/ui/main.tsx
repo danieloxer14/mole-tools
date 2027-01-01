@@ -80,8 +80,12 @@ import {
 } from "./components/ui/dialog";
 import { Spinner } from "./components/ui/spinner";
 import { projectWebUrl } from "./description-media";
+import type { DiffComments } from "./diff/types";
 import { createDraftEditQueue } from "./draft-edit-queue";
 import { loadFeatureFlags, useConfirmedFeatureFlag } from "./feature-flags";
+import { confirmLargeFile, fetchFileContents } from "./file-contents";
+import { FlowsView } from "./flows/FlowsView";
+import { useFlows } from "./flows/use-flows";
 import { type DraftGeneration, fromChatAvailability } from "./from-chat";
 import { generalDiscussions } from "./general-discussions";
 import {
@@ -388,18 +392,6 @@ async function fetchExpandedDiff(
 	if (!response.ok) throw new Error(`Diff request failed (${response.status})`);
 	return (await response.json()) as ParsedFileDiff;
 }
-async function fetchFileContents(
-	token: string,
-	path: string,
-	side: "new" | "old",
-): Promise<string> {
-	const response = await fetch(
-		apiUrl(`/api/file?path=${encodeURIComponent(path)}&side=${side}`, token),
-		{ headers: { "X-Mole-Token": token } },
-	);
-	if (!response.ok) throw new Error(`File request failed (${response.status})`);
-	return response.text();
-}
 
 function filePath(file: ParsedFileDiff): string {
 	return file.newPath ?? file.oldPath ?? "";
@@ -495,7 +487,18 @@ function ReviewApp({
 
 	const [selectedPath, setSelectedPath] = useState<string | null>(null);
 	const onePagerEnabled = useConfirmedFeatureFlag("one-pager");
+	const flowsEnabled = useConfirmedFeatureFlag("flows");
 	const onePager = useOnePager(token, onePagerEnabled);
+	const flows = useFlows(
+		token,
+		flowsEnabled,
+		data ? importanceRevisionKey(data.revision) : "",
+		useCallback(
+			(viewedFiles: string[]) =>
+				setData((current) => current && { ...current, viewedFiles }),
+			[],
+		),
+	);
 	const importance = useImportance(
 		token,
 		data ? importanceRevisionKey(data.revision) : "",
@@ -547,12 +550,15 @@ function ReviewApp({
 	const [contestTarget, setContestTarget] = useState<{
 		path: string;
 		span: ContestableImportanceSpan;
+		note?: string;
 	} | null>(null);
 	const contestFocusRef = useRef<HTMLButtonElement | null>(null);
 	useEffect(() => {
 		if (importance.status !== "ready") setContestTarget(null);
 	}, [importance.status]);
-	const [reviewView, setReviewView] = useState<ReviewView>("overview");
+	const [chosenView, setReviewView] = useState<ReviewView>("overview");
+	const reviewView: ReviewView =
+		chosenView === "flows" && !flowsEnabled ? "overview" : chosenView;
 	const [overviewTab, setOverviewTab] = useState<OverviewTab>("description");
 	const effectiveOverviewTab = onePagerEnabled ? overviewTab : "description";
 	const chatScope: ChatKind =
@@ -1229,11 +1235,7 @@ function ReviewApp({
 			sourceLineCount > data.largeFileLineThreshold &&
 			!confirmedWholeFilePaths[selectedPath]
 		) {
-			if (
-				!window.confirm(
-					`This file has ${sourceLineCount} lines. Show the whole file?`,
-				)
-			) {
+			if (!confirmLargeFile(sourceLineCount)) {
 				return;
 			}
 			setConfirmedWholeFilePaths((current) => ({
@@ -1395,11 +1397,7 @@ function ReviewApp({
 			sourceLineCount > data.largeFileLineThreshold &&
 			!confirmedWholeFilePaths[selectedPath]
 		) {
-			if (
-				!window.confirm(
-					`This file has ${sourceLineCount} lines. Show the whole file?`,
-				)
-			) {
+			if (!confirmLargeFile(sourceLineCount)) {
 				return;
 			}
 			setConfirmedWholeFilePaths((current) => ({
@@ -1999,6 +1997,10 @@ function ReviewApp({
 			.finally(() => setLayerAction(null))
 			.then(() => undefined);
 	};
+	const closeSettings = () => {
+		setSettingsOpen(false);
+		flows.reload();
+	};
 	const refreshReview = () => {
 		if (
 			refreshing ||
@@ -2016,14 +2018,7 @@ function ReviewApp({
 			sync: syncReviewState,
 			regenerate: () => runLayerAction("regenerate"),
 			applyFreshness: (next) => setFreshness(next),
-			applySyncedState: (next) => {
-				setData(next);
-				setFreshness({
-					stale: false,
-					headSha: next.revision.headSha,
-					newCommitCount: 0,
-				});
-			},
+			applySyncedState,
 		})
 			.catch((reason: unknown) => {
 				pushToast({
@@ -2032,6 +2027,28 @@ function ReviewApp({
 				});
 			})
 			.finally(() => setRefreshing(false));
+	};
+
+	const applySyncedState = (next: ReviewStateResponse) => {
+		setData(next);
+		setFreshness({
+			stale: false,
+			headSha: next.revision.headSha,
+			newCommitCount: 0,
+		});
+	};
+	const rebuildFlows = () => {
+		if (!freshness?.stale) return flows.create();
+		// The user decides about new layers in Code.
+		autoRunRequested.current = true;
+		void syncReviewState()
+			.then((next) => {
+				applySyncedState(next);
+				flows.create(importanceRevisionKey(next.revision));
+			})
+			.catch((reason: unknown) =>
+				pushToast({ kind: "error", message: errorToastMessage(reason) }),
+			);
 	};
 
 	const syncReviewState = async (): Promise<ReviewStateResponse> => {
@@ -2421,6 +2438,27 @@ function ReviewApp({
 	const clearTags = () => {
 		if (activeChatId) patchChat(activeChatId, { tags: [] });
 	};
+	const diffComments = {
+		discussions: data.discussions,
+		collapsedDiscussionIds: data.collapsedDiscussionIds,
+		onCollapsedDiscussionIdsChange: saveCollapsedDiscussionIds,
+		onExplainDiscussion: explainDiscussion,
+		explainDisabled: creatingChat,
+		drafts: data.drafts,
+		onLineSelection: handleLineSelection,
+		onCommentSelection: createCommentDraft,
+		onFileTag: handleFileTag,
+		onCancelDraft: cancelCommentDraft,
+		onEditDraft: updateCommentDraft,
+		onSendDraft: sendCommentDraft,
+		onRetryDraft: retryCommentDraft,
+		fromChat: {
+			availability: activeFromChatAvailability,
+			generations: draftGenerations,
+			onGenerate: generateFromChat,
+			onStop: stopFromChat,
+		},
+	} satisfies DiffComments;
 	const leftColumnMaximum = maximumColumnWidth("left");
 	const rightColumnMaximum = maximumColumnWidth("right");
 	const reviewShellStyle = {
@@ -2439,6 +2477,18 @@ function ReviewApp({
 			<MrHeader
 				mr={data.mr}
 				view={reviewView}
+				flows={
+					flowsEnabled
+						? {
+								mark:
+									flows.snapshot?.build?.status === "running"
+										? "building"
+										: flows.hasNews
+											? "ready"
+											: null,
+							}
+						: null
+				}
 				onViewChange={setReviewView}
 				headSha={data.revision.headSha}
 				filesChanged={changedFileTotal}
@@ -2484,13 +2534,13 @@ function ReviewApp({
 			<Toasts toasts={toasts} onDismiss={dismissToast} />
 			<div
 				className={
-					reviewView === "overview"
+					reviewView !== "code"
 						? "grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(480px,1fr)_auto]"
 						: "grid min-h-0 min-w-0 flex-1 grid-cols-[var(--left-column-width)_auto_minmax(480px,1fr)_auto]"
 				}
 				ref={reviewShell}
 			>
-				<div className={reviewView === "overview" ? "hidden" : "contents"}>
+				<div className={reviewView !== "code" ? "hidden" : "contents"}>
 					<LayerPane
 						state={data}
 						files={files}
@@ -2543,9 +2593,7 @@ function ReviewApp({
 				</div>
 				<section
 					className={
-						reviewView === "overview"
-							? "hidden"
-							: "flex min-h-0 min-w-0 flex-col"
+						reviewView !== "code" ? "hidden" : "flex min-h-0 min-w-0 flex-col"
 					}
 				>
 					<DiffView
@@ -2556,12 +2604,7 @@ function ReviewApp({
 						largeFileLineThreshold={data.largeFileLineThreshold}
 						fileContents={fileContents}
 						fileContentsError={fileContentsError}
-						discussions={data.discussions}
-						collapsedDiscussionIds={data.collapsedDiscussionIds}
-						onCollapsedDiscussionIdsChange={saveCollapsedDiscussionIds}
-						onExplainDiscussion={explainDiscussion}
-						explainDisabled={creatingChat}
-						drafts={data.drafts}
+						{...diffComments}
 						onModeChange={setDiffMode}
 						importance={selectedImportance}
 						summary={selectedSummary}
@@ -2588,23 +2631,36 @@ function ReviewApp({
 							});
 						}}
 						onExpandDiff={(file) => fetchExpandedDiff(token, filePath(file))}
-						onLineSelection={handleLineSelection}
-						onCommentSelection={createCommentDraft}
 						onMarkdownTag={handleMarkdownTag}
-						onFileTag={handleFileTag}
 						onMarkdownComment={createMarkdownCommentDraft}
-						onCancelDraft={cancelCommentDraft}
-						onEditDraft={updateCommentDraft}
-						onSendDraft={sendCommentDraft}
-						onRetryDraft={retryCommentDraft}
-						fromChat={{
-							availability: activeFromChatAvailability,
-							generations: draftGenerations,
-							onGenerate: generateFromChat,
-							onStop: stopFromChat,
-						}}
 					/>
 				</section>
+				{reviewView === "flows" ? (
+					<FlowsView
+						flows={flows}
+						hasNewCommits={freshness?.stale ?? false}
+						isSyncing={syncing || refreshing}
+						onRebuild={rebuildFlows}
+						host={{
+							token,
+							comments: diffComments,
+							importance,
+							largeFileLineThreshold: data.largeFileLineThreshold,
+							diffMode,
+							onDiffModeChange: setDiffMode,
+							summaryOpen,
+							onSummaryOpenChange: setSummaryOpen,
+							onContestImportance: (target, focusAfter) => {
+								contestFocusRef.current = focusAfter;
+								setContestTarget(target);
+							},
+							onOpenCode: (path) => {
+								setReviewView("code");
+								if (path) selectFile(path);
+							},
+						}}
+					/>
+				) : null}
 				{reviewView === "overview" ? (
 					<OverviewPane
 						description={data.mr.description}
@@ -2736,7 +2792,7 @@ function ReviewApp({
 				open={settingsOpen}
 				onOpenChange={(open) => {
 					if (!open) {
-						setSettingsOpen(false);
+						closeSettings();
 						setSkillsRefreshKey((key) => key + 1);
 					}
 				}}
@@ -2748,7 +2804,7 @@ function ReviewApp({
 					<SettingsPanel
 						key={settingsInitialTab}
 						token={token}
-						onClose={() => setSettingsOpen(false)}
+						onClose={closeSettings}
 						initialTab={settingsInitialTab}
 						whitespace={{
 							showWhitespaceChanges: data.showWhitespaceChanges,

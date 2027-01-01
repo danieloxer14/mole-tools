@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { AgentEffortSchema, isAgentEffort } from "../agent/effort";
-import { PresetNameSchema, PromptNameSchema } from "../prompts/defaults";
+import {
+	PROMPT_NAMES,
+	PresetNameSchema,
+	type PromptName,
+} from "../prompts/defaults";
 import { PROMPT_AGENT_NAMES } from "../prompts/frontmatter";
 
 /** Connection details for a named provider. The map key is the provider identity. */
@@ -102,6 +106,16 @@ export const AgentPanelLayoutSchema = z.object({
 });
 export type AgentPanelLayout = z.infer<typeof AgentPanelLayoutSchema>;
 
+/**
+ * The active preset of each prompt slot. A slot that only a newer version knows is kept:
+ * the app does not use it, and must still start with it.
+ */
+const PromptPresetsSchema = z.looseObject(
+	Object.fromEntries(
+		PROMPT_NAMES.map((name) => [name, PresetNameSchema.optional()]),
+	) as Record<PromptName, z.ZodOptional<typeof PresetNameSchema>>,
+);
+
 /** Unknown config keys are stripped for forward compatibility across feature branches. */
 export const ConfigSchema = z.object({
 	providers: z.record(z.string().min(1), ProviderProfileSchema),
@@ -119,7 +133,7 @@ export const ConfigSchema = z.object({
 	autoReviewer: z.object({ username: z.string() }).optional(),
 	worktreePrune: z.object({ baseDir: z.string().min(1) }).optional(),
 	review: ReviewConfigSchema,
-	prompts: z.partialRecord(PromptNameSchema, PresetNameSchema).default({}),
+	prompts: PromptPresetsSchema.default({}),
 	appearance: AppearanceConfigSchema.optional(),
 	agentPanel: AgentPanelLayoutSchema.optional(),
 	reviewBabysitter: ReviewBabysitterConfigSchema.optional(),

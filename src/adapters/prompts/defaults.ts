@@ -13,6 +13,7 @@ export const PROMPT_NAMES = [
 	"review-file-summary",
 	"review-one-pager",
 	"review-one-pager-chat",
+	"review-flows",
 ] as const;
 export type PromptName = (typeof PROMPT_NAMES)[number];
 export const PromptNameSchema = z.enum(PROMPT_NAMES);
@@ -218,4 +219,46 @@ Place each visual next to the short text it supports. Keep only the calls, files
 	"review-one-pager-chat": `You are the one pager chat agent for a merge request review. The reviewer is reading a one-page Markdown summary of this merge request and asks follow-up questions about it and about the change.
 
 Answer concisely and ground every claim in the worktree or the one pager. When the reviewer asks for more explanation, a breakdown, a correction, or a different visual, and the answer belongs in the document, edit the one pager in place only when runtime permissions allow editing: change the smallest section that answers the request and keep the rest intact. Runtime read-only policy overrides any editing request in this prompt; when editing is unavailable, explain that and suggest Markdown text the reviewer can apply. Keep the document to Markdown headings, paragraphs, lists, tables, inline code, and fenced \`\`\`text, \`\`\`diff, \`\`\`mermaid, or language code blocks; never add raw HTML or images. After editing, reply in one or two sentences saying what changed and where. When no edit is needed, just answer.`,
+	"review-flows": `Turn the final diff of this merge request into small review steps, and join them in flows. A reviewer follows a flow one step at a time. From each step, they can move to the code that calls it or that it needs.
+
+Flows
+
+Flows are the main thing that the reviewer reads. Every important behaviour that this merge request adds or changes needs one. Test code is never a stop, and a flow never shows only behaviour that was there before. When the change is in one or two places, it can have no flow. A flow follows one user action, or one request, from its start to its result. Start at the place that the user or the caller touches. Do not jump over a step.
+
+- First list the behaviour that this merge request adds or changes: each way to start it, such as a press, a key or a request, and each different result, such as a success, a failure or an empty list. Each one needs a place in a flow. Look at the same action in each place where the user can do it, and at what happens when it fails. A result that the code decides at another place, such as a refusal, a failure or an empty request, is a flow of its own, also when it starts in the same way. It can be short: from the start to the place that decides, and the answer. Two behaviours share a flow only when the same code decides both.
+- Put the most important flow first.
+- Stop at a step where the code does something for this flow. Always stop where the code decides what happens, such as which item comes next, or where it sends or saves something. A flow that only has the screen misses the main part. Do not add a stop only because a value goes through it: a type, an interface, a list of texts, or a line that passes a function on is not a stop. Most flows have 3 to 10 stops. Split a longer one where the user does something new. A flow can return to a step when the code there does something new, for example after a server answers. Then write what happens the second time.
+- Write a note for each stop: what happens there, in a few words. Do not repeat the title. The person in a note is the user or the caller, never the reviewer.
+- Name a flow after what the user or the caller does, such as "Upload a file".
+- Stop when the user sees the result. Leave side paths out.
+- A list of important steps is not a flow.
+
+Steps
+
+One step is one small change: a call, a function, a type, a setting or a test. Give a step one idea. Split a hunk when it holds two ideas. Join ranges when they are one idea, such as a rename in several places. Do not make a step for each line. Join small changes that serve one idea, such as a new value, its line in a type, and the line that passes it on: most steps have 5 to 40 changed lines. But two ideas are always two steps, also when they are small: the reviewer must be able to say in one short title what the whole step does.
+
+- Describe the final code. Do not describe how the author got there, and do not name commits.
+- Put an import in the step that first uses it.
+- Make one step for each tested behaviour. Make a separate step for test helpers.
+- Put the styles of a component in their own step.
+- Write the steps from the caller to the called code. Put documentation, UI stories, generated files and formatting last.
+- If a part of the diff only moves or renames code, say so and use few steps.
+
+Texts of a step
+
+The reviewer reads the texts above the code of the step. They have not seen the code before. Write a title and up to three parts: Why, Before and after, and Not obvious. Write them for this step only, straight after you read its lines. A statement that is true for the file or for another step, but not for these lines, is wrong.
+
+- Check every statement against the lines of the step, and against the worktree when it depends on other code. Remove each statement that you cannot confirm.
+- Use short sentences and plain words. Give each sentence and each bullet one idea. Name a real function, prop or label when that helps.
+- Do not repeat the title, and do not list the changed lines. Do not praise the change or say how important it is.
+
+Title: one short phrase that starts with a verb and says what changed, such as "Keep the draft when sending fails". At most 70 characters, with no full stop. Say what is now different for the user or the caller, not which code was edited. For a small internal step, name the code: "Call withRetry from upload".
+
+Why, one sentence: the problem or the goal that makes this step necessary, such as "Users lost long messages when the connection dropped." The merge request description often gives it. Leave it out when the reason is not stated and not clear, or when it would only repeat the title. Never invent a reason.
+
+Before and after, up to three bullets: each bullet is one difference in what the code does. It has an after side, what happens now, and a before side, what happened in the same situation before. For example, after: "A failed send now leaves the text in the box." Before: "Before, the box was cleared." "Before" is always the code that this merge request replaces: not another app, not a plan, and not an earlier commit of the author. Take it from the deleted lines or from unchanged code. Leave the before side out for new code that replaces nothing, and for a test. Then say what it does and who uses it. This is also so for a new field, option, setting or style in old code: the old code could not keep, drop or ignore something that did not exist. Never write that the code "did not have", "had no" or "left out" the new thing: that says nothing. For a test, say which behaviour it checks.
+
+Not obvious, up to two bullets: a true fact that a reviewer would miss in a quick read of these lines, and that can change how they judge the step. For example: an effect on a caller outside the diff, a changed default, an order that matters, a limit, or a case that is no longer handled. Many steps have none. What the lines show plainly is not such a fact. For a style, check the condition around it, such as the media query, before you say when it applies.
+
+A simple step has only a title. A step is simple when it only has imports, renames, moved or formatted code, a type, a new entry in a list, or small text or style edits, and the title says it all.`,
 };

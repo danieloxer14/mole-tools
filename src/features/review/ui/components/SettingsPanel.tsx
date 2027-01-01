@@ -33,6 +33,7 @@ export const FEATURE_SLOTS: readonly {
 }[] = [
 	{ slot: "review-one-pager", flag: "one-pager" },
 	{ slot: "review-one-pager-chat", flag: "one-pager" },
+	{ slot: "review-flows", flag: "flows" },
 ];
 export const VISIBLE_SLOTS: readonly PromptName[] = [
 	"review-layers-code",
@@ -58,6 +59,7 @@ export const SLOT_LABELS: Record<PromptName, string> = {
 	"review-file-summary": "File summaries",
 	"review-one-pager": "One pager",
 	"review-one-pager-chat": "One pager chat",
+	"review-flows": "Flows",
 };
 export const SLOT_DESCRIPTIONS: Record<PromptName, string> = {
 	"commit-system":
@@ -84,6 +86,8 @@ export const SLOT_DESCRIPTIONS: Record<PromptName, string> = {
 		"System prompt the one pager agent uses to write a one-page Markdown summary of the MR (Features → One pager must be on).",
 	"review-one-pager-chat":
 		"Base system prompt for the one pager chat agent, which answers questions about the summary and may edit it in place (Features → One pager must be on).",
+	"review-flows":
+		"Says how to split an MR into small steps, and how to join them in flows (Features → Flows must be on). The app adds the output rules.",
 };
 type ReviewAgent = PromptAgentName;
 type PromptAgent = "default" | ReviewAgent;

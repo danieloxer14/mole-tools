@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import type { Config } from "../../adapters/config/schema";
 import { PortError } from "../../core/errors";
 import type { GitHostProvider } from "../../ports/git-host";
@@ -12,6 +12,7 @@ import {
 } from "../../shared/diff-parse";
 import { selectDiffLines } from "../../shared/diff-selection";
 import type { MrRef } from "../../shared/mr-url";
+import { keepScores } from "./flows/store";
 import { getReviewPaths, type ReviewPaths } from "./paths";
 import {
 	createChatMeta,
@@ -425,6 +426,11 @@ export async function syncReview(
 	);
 	const diff = filterDiff(fullDiff, input.config?.diff?.ignore ?? []);
 	const parsedDiff = parseFileDiffs(fullDiff);
+
+	await keepScores(
+		paths.flowsDir,
+		join(paths.reviewDir, "importance", "importance.json"),
+	);
 
 	const syncedAt = new Date().toISOString();
 	const apply = (base: ReviewState): ReviewState =>

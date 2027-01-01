@@ -5,8 +5,11 @@ import {
 } from "./routes";
 import page from "./ui/index.html";
 
+/** The hidden command of the build check: the page of a review, without a review. */
+export const PAGE_COMMAND = "__review-page";
+
 export interface ReviewServerOptions
-	extends Omit<ReviewRoutesOptions, "token"> {
+	extends Omit<ReviewRoutesOptions, "token" | "shutdown"> {
 	hostname?: string;
 	port?: number;
 	token?: string;
@@ -24,13 +27,18 @@ export class ReviewServer {
 	readonly token: string;
 	private readonly requestedPort: number;
 	private readonly routes: ReviewRouteHandler;
+	private readonly shutdown = new AbortController();
 	private server: ReturnType<typeof Bun.serve> | null = null;
 
 	constructor(options: ReviewServerOptions = {}) {
 		this.hostname = options.hostname ?? "127.0.0.1";
 		this.requestedPort = options.port ?? 0;
 		this.token = options.token ?? crypto.randomUUID();
-		this.routes = createReviewRoutes({ ...options, token: this.token });
+		this.routes = createReviewRoutes({
+			...options,
+			token: this.token,
+			shutdown: this.shutdown.signal,
+		});
 	}
 
 	start(): ReviewServerAddress {
@@ -72,6 +80,7 @@ export class ReviewServer {
 	}
 
 	async stop(): Promise<void> {
+		this.shutdown.abort();
 		if (!this.server) return;
 		const server = this.server;
 		this.server = null;

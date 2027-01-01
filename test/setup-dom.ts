@@ -29,6 +29,8 @@ Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", {
 (globalThis as Record<string, unknown>).getComputedStyle =
 	dom.window.getComputedStyle.bind(dom.window);
 (globalThis as Record<string, unknown>).DOMParser = dom.window.DOMParser;
+(globalThis as Record<string, unknown>).sessionStorage =
+	dom.window.sessionStorage;
 if (!("ResizeObserver" in globalThis)) {
 	(globalThis as Record<string, unknown>).ResizeObserver = class {
 		observe(_target: Element) {}

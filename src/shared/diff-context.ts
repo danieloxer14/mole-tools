@@ -1,10 +1,10 @@
-import type { DiffHunk } from "./diff-parse";
+import type { DiffHunk, DiffLine } from "./diff-parse";
 
 export const CONTEXT_CHUNK_SIZE = 20;
 
 export type ContextGapPosition = "head" | "between" | "tail";
 
-/** Unchanged source lines omitted between diff hunks. */
+/** Source lines omitted between diff hunks. */
 export interface ContextGap {
 	id: string;
 	position: ContextGapPosition;
@@ -12,12 +12,8 @@ export interface ContextGap {
 	oldEnd: number;
 	newStart: number;
 	newEnd: number;
-}
-
-export interface ContextLine {
-	oldLine: number;
-	newLine: number;
-	text: string;
+	/** The changed and unchanged lines of the diff that no part shows. */
+	diffLines: readonly DiffLine[];
 }
 
 /**
@@ -31,89 +27,163 @@ export function splitSourceLines(source: string): string[] {
 	return lines;
 }
 
+/** Git gives a side with no lines the number of the line before it. */
+export const firstLine = (start: number, count: number) =>
+	count === 0 ? start + 1 : start;
+
 /**
- * Derives every unchanged region outside parsed hunks. Old/new coordinates are
- * carried independently because preceding additions and deletions shift them.
- * The tail requires the fetched new-file line count; callers may pass null
- * while source is still loading or unavailable.
+ * The lines around and between the shown parts of a file diff. A change that no part
+ * shows is in a gap, and never looks like unchanged code. Without `parts`, the full diff
+ * shows. The tail needs the line count of the new file. It is null while the source is
+ * not there, and for a deleted file: its diff has all lines.
  */
 export function diffContextGaps(
-	hunks: readonly DiffHunk[],
+	full: readonly DiffHunk[],
 	sourceLineCount: number | null,
+	parts: readonly DiffHunk[] = full,
 ): ContextGap[] {
+	const last = parts.at(-1);
+	if (!last) return [];
+	const lines = full.flatMap((hunk) => hunk.lines);
 	const gaps: ContextGap[] = [];
-	let oldCursor = 1;
-	let newCursor = 1;
-
-	for (const [index, hunk] of hunks.entries()) {
-		const oldLength = hunk.oldStart - oldCursor;
-		const newLength = hunk.newStart - newCursor;
-		if (oldLength > 0 && oldLength === newLength) {
-			gaps.push({
-				id: index === 0 ? "head" : `between-${index - 1}-${index}`,
-				position: index === 0 ? "head" : "between",
-				oldStart: oldCursor,
-				oldEnd: hunk.oldStart - 1,
-				newStart: newCursor,
-				newEnd: hunk.newStart - 1,
-			});
-		}
-		oldCursor = hunk.oldStart + hunk.oldLines;
-		newCursor = hunk.newStart + hunk.newLines;
-	}
-
-	if (sourceLineCount === null || hunks.length === 0) return gaps;
-	const tailLength = sourceLineCount - newCursor + 1;
-	if (tailLength > 0) {
-		gaps.push({
-			id: "tail",
-			position: "tail",
-			oldStart: oldCursor,
-			oldEnd: oldCursor + tailLength - 1,
-			newStart: newCursor,
-			newEnd: sourceLineCount,
+	const addGap = (gap: Omit<ContextGap, "diffLines">) => {
+		if (gap.oldEnd < gap.oldStart && gap.newEnd < gap.newStart) return;
+		const diffLines = lines.filter(({ oldLine, newLine }) =>
+			newLine === null
+				? oldLine !== null && gap.oldStart <= oldLine && oldLine <= gap.oldEnd
+				: gap.newStart <= newLine && newLine <= gap.newEnd,
+		);
+		gaps.push({ ...gap, diffLines });
+	};
+	let oldStart = 1;
+	let newStart = 1;
+	for (const [index, part] of parts.entries()) {
+		const position = index === 0 ? "head" : "between";
+		const partOld = firstLine(part.oldStart, part.oldLines);
+		const partNew = firstLine(part.newStart, part.newLines);
+		addGap({
+			id: index === 0 ? "head" : `between-${index - 1}-${index}`,
+			position,
+			oldStart,
+			oldEnd: partOld - 1,
+			newStart,
+			newEnd: partNew - 1,
 		});
+		oldStart = partOld + part.oldLines;
+		newStart = partNew + part.newLines;
 	}
+	// Without the source, the file ends for us at the last line of its diff.
+	const lastLine = (side: "oldLine" | "newLine", start: number) =>
+		lines.reduce((end, line) => Math.max(end, line[side] ?? 0), start - 1);
+	const shift = full.reduce(
+		(sum, hunk) => sum + hunk.newLines - hunk.oldLines,
+		0,
+	);
+	const newEnd = Math.max(sourceLineCount ?? 0, lastLine("newLine", newStart));
+	addGap({
+		id: "tail",
+		position: "tail",
+		oldStart,
+		oldEnd:
+			sourceLineCount === null
+				? lastLine("oldLine", oldStart)
+				: Math.max(newEnd - shift, lastLine("oldLine", oldStart)),
+		newStart,
+		newEnd,
+	});
 	return gaps;
 }
 
+/** Every line of a gap. Without the source, unchanged lines have no text. */
+function gapLines(
+	gap: ContextGap,
+	sourceLines: readonly string[] | null,
+): DiffLine[] {
+	const lines: DiffLine[] = [];
+	let oldLine = gap.oldStart;
+	let newLine = gap.newStart;
+	const addUnchanged = () => {
+		lines.push({
+			kind: "context",
+			oldLine,
+			newLine,
+			text: sourceLines?.[newLine - 1] ?? "",
+		});
+		oldLine++;
+		newLine++;
+	};
+	for (const line of gap.diffLines) {
+		while (
+			line.newLine === null
+				? oldLine < (line.oldLine ?? 0)
+				: newLine < line.newLine
+		)
+			addUnchanged();
+		lines.push(line);
+		if (line.oldLine !== null) oldLine++;
+		if (line.newLine !== null) newLine++;
+	}
+	while (newLine <= gap.newEnd) addUnchanged();
+	return lines;
+}
+
 export function gapLineCount(gap: ContextGap): number {
-	return gap.newEnd - gap.newStart + 1;
+	const removed = gap.diffLines.filter(({ kind }) => kind === "del");
+	return gap.newEnd - gap.newStart + 1 + removed.length;
 }
 
 /**
  * Returns the currently revealed portion of a gap. Head gaps grow backwards
- * from their hunk; tail and inter-hunk gaps grow forwards.
+ * from their hunk; tail and inter-hunk gaps grow forwards. Null when the source
+ * is missing and the portion needs it.
  */
 export function revealedContextLines(
 	gap: ContextGap,
 	sourceLines: readonly string[] | null,
 	revealedCount: number,
-): ContextLine[] | null {
-	if (sourceLines === null) return null;
-	const count = Math.min(Math.max(revealedCount, 0), gapLineCount(gap));
-	if (count === 0) return [];
-	const newStart =
-		gap.position === "head" ? gap.newEnd - count + 1 : gap.newStart;
-	const oldStart =
-		gap.position === "head" ? gap.oldEnd - count + 1 : gap.oldStart;
-	return sourceLines
-		.slice(newStart - 1, newStart - 1 + count)
-		.map((text, index) => ({
-			oldLine: oldStart + index,
-			newLine: newStart + index,
-			text,
-		}));
+): DiffLine[] | null {
+	const total = gapLineCount(gap);
+	const count = Math.min(Math.max(revealedCount, 0), total);
+	if (sourceLines === null && total > gap.diffLines.length) return null;
+	const lines = gapLines(gap, sourceLines);
+	return gap.position === "head"
+		? lines.slice(total - count)
+		: lines.slice(0, count);
 }
 
-/** Lines still hidden by the requested reveal count, in new-file coordinates. */
+export interface HiddenLines {
+	startLine: number;
+	endLine: number;
+	/** How many of them are changes. */
+	changes: number;
+}
+
+/**
+ * Lines still hidden by the requested reveal count, in new-file coordinates. A
+ * part that only hides removed lines gives their old-file coordinates.
+ */
 export function hiddenContextRange(
 	gap: ContextGap,
 	revealedCount: number,
-): { startLine: number; endLine: number } | null {
-	const count = Math.min(Math.max(revealedCount, 0), gapLineCount(gap));
-	if (count === gapLineCount(gap)) return null;
-	return gap.position === "head"
-		? { startLine: gap.newStart, endLine: gap.newEnd - count }
-		: { startLine: gap.newStart + count, endLine: gap.newEnd };
+): HiddenLines | null {
+	const total = gapLineCount(gap);
+	const count = Math.min(Math.max(revealedCount, 0), total);
+	if (count === total) return null;
+	if (gap.diffLines.length === 0)
+		return gap.position === "head"
+			? { startLine: gap.newStart, endLine: gap.newEnd - count, changes: 0 }
+			: { startLine: gap.newStart + count, endLine: gap.newEnd, changes: 0 };
+	const lines = gapLines(gap, null);
+	const hidden =
+		gap.position === "head"
+			? lines.slice(0, total - count)
+			: lines.slice(count);
+	const added = hidden.flatMap(({ newLine }) => newLine ?? []);
+	const numbers =
+		added.length > 0 ? added : hidden.flatMap(({ oldLine }) => oldLine ?? []);
+	return {
+		startLine: numbers[0] ?? 0,
+		endLine: numbers.at(-1) ?? 0,
+		changes: hidden.filter(({ kind }) => kind !== "context").length,
+	};
 }

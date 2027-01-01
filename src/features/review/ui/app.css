@@ -28,6 +28,9 @@
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
+	--color-came-from: var(--came-from);
+	--color-viewed: var(--viewed);
+	--color-viewed-last: var(--viewed-last);
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);
 	--color-chart-3: var(--chart-3);
@@ -67,6 +70,8 @@
 	--color-importance-4: var(--importance-4);
 	--color-importance-5: var(--importance-5);
 	--color-overlay: var(--overlay);
+	--color-link-mark: var(--link-mark);
+	--color-link-glow: var(--link-glow);
 }
 
 :root {
@@ -122,6 +127,12 @@
 	--importance-4: oklch(0.86 0.12 65);
 	--importance-5: oklch(0.8 0.14 25);
 	--overlay: oklch(0 0 0 / 30%);
+	--viewed: oklch(0.82 0.09 62);
+	--viewed-last: oklch(0.69 0.2 45);
+	--came-from: oklch(0.7 0.005 56);
+	--link-mark: oklch(0.53 0.21 300);
+	--link-glow: oklch(0.53 0.21 300 / 45%);
+	--link-shade: oklch(0 0 0 / 22%);
 }
 .dark {
 	color-scheme: dark;
@@ -174,6 +185,12 @@
 	--importance-3: oklch(0.8 0.12 105);
 	--importance-4: oklch(0.75 0.12 65);
 	--importance-5: oklch(0.7 0.14 25);
+	--viewed: oklch(0.62 0.1 55);
+	--viewed-last: oklch(0.74 0.18 52);
+	--came-from: oklch(0.7 0.01 56);
+	--link-mark: oklch(0.78 0.14 300);
+	--link-glow: oklch(1 0 0 / 60%);
+	--link-shade: oklch(0 0 0 / 50%);
 }
 
 @layer base {
@@ -287,7 +304,33 @@
 	[data-action-group] { position: relative; right: var(--agent-panel-cover, 0px); }
 	.line-actions { display: flex; gap: --spacing(1); opacity: 0; position: absolute; right: calc(--spacing(2) + var(--agent-panel-cover, 0px)); top: 50%; transform: translateY(-50%) translateX(--spacing(1)); transition: opacity 150ms ease-out, transform 150ms ease-out; z-index: 1; }
 	.diff-table.side-by-side td:nth-child(2) .line-actions { right: --spacing(2); }
+	/* A few lines of a diff: no part of them wraps, and a long line scrolls. */
+	.diff-table.diff-preview { max-width: none; table-layout: auto; width: max-content; }
+	.diff-table.diff-preview td { overflow-wrap: normal; white-space: pre; }
+	/* A change that the view is about, next to changes of others. */
+	.diff-table .line-number:has(> .own-sign) { position: relative; }
+	.diff-table .own-sign { background: var(--color-primary); border-radius: 1px; bottom: 0; display: none; position: absolute; right: 1px; top: 0; width: 3px; }
+	.diff-table:has(.other-line) .own-sign { display: block; }
+	/* A line of a link. It is quiet, until its card or the line itself is active. */
+	.diff-table .link-name { box-shadow: inset 0 -2px color-mix(in oklch, var(--color-link-mark) 65%, transparent); }
+	.diff-table .link-line:has(.link-label[data-link-active]) > td:last-child, [data-link-active] > .diff-table .link-line > td:last-child { background-image: linear-gradient(color-mix(in oklch, var(--color-link-mark) 18%, transparent) 0 0); box-shadow: inset 0 0 0 1px var(--color-link-mark); }
+	.diff-table .link-name[data-link-active], [data-link-active] > .diff-table .link-name { background: color-mix(in oklch, var(--color-link-mark) 40%, transparent); border-radius: 3px; }
+	.diff-table .link-name[role="button"] { border-radius: 3px; cursor: pointer; outline: none; }
+	.diff-table .link-name[role="button"]:is(:hover, :focus-visible) { outline: 1px solid var(--color-link-mark); }
+	/* A float has its own space: behind short code, and below long code. So it never covers code. */
+	.link-tools { align-items: center; display: flex; float: right; gap: --spacing(1.5); height: 1.25rem; margin-left: --spacing(3); margin-right: min(var(--agent-panel-cover, 0px), max(0px, 100% - 22rem)); max-width: 100%; white-space: nowrap; }
+	.link-label { align-items: center; background: color-mix(in oklch, var(--color-link-mark) 14%, var(--color-background)); border: 1px solid color-mix(in oklch, var(--color-link-mark) 55%, transparent); border-radius: var(--radius-sm); color: var(--color-foreground); cursor: pointer; display: inline-flex; font-family: var(--font-sans); font-size: 11px; gap: --spacing(0.5); line-height: 1rem; min-width: 0; outline: none; padding: 0 --spacing(1); user-select: none; }
+	.link-label > svg { flex-shrink: 0; height: 0.75rem; width: 0.75rem; }
+	.link-label[data-link-active] { background: var(--color-link-mark); border-color: var(--color-link-mark); color: var(--color-background); }
+	.link-label:is(:hover, :focus-visible) { box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-link-mark) 50%, transparent); }
+	/* The dark layer behind a preview. The strong lines are above it, so they need an own background. */
+	.link-shade { animation: enter 150ms ease-out; background: var(--link-shade); left: 0; pointer-events: none; position: absolute; right: 0; z-index: 18; --tw-enter-opacity: 0; }
+	.flows-pane:has(> .link-shade) .link-line:has(.link-label[data-link-active]) { background-color: var(--color-background); position: relative; z-index: 19; }
+	.flows-pane:has(> .link-shade) .diff-line-add.link-line:has(.link-label[data-link-active]) { background-image: linear-gradient(var(--color-diff-add-bg) 0 0); }
+	/* The header of a file is above the strong lines, because they scroll below it. */
+	.flows-pane:has(> .link-shade) [data-diff-scroll] > header::after { background: var(--link-shade); content: ""; inset: 0; pointer-events: none; position: absolute; }
 	.diff-table tr:hover .line-actions, .diff-table tr:focus-within .line-actions { opacity: 1; transform: translateY(-50%); }
+	.diff-table tr.link-line .link-tools .line-actions { position: static; transform: none; }
 
 	.layer-markdown { box-sizing: border-box; min-width: 0; max-width: 100%; max-height: 18rem; overflow: auto; overflow-wrap: anywhere; }
 	.layer-markdown :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-sm); font-weight: 600; line-height: 1.25rem; margin: 0.75rem 0 0.25rem; }

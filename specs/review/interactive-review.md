@@ -89,7 +89,7 @@ LLM routes; existing prompt versions without effort keep that field unset.
 ### Settings dialog and model catalogs
 
 The Settings dialog opens on **Prompts** and also offers **General**, **Skills**,
-and **Appearance**. **General** has the global **Default Agent**, **Default
+**Appearance**, and **Features**. **General** has the global **Default Agent**, **Default
 model**, and **Default effort** controls, plus **Show whitespace changes**. That toggle applies immediately to the current review and is not saved with review defaults. Each editable review prompt version has Agent, Model, and Effort dropdowns. Selections affect future layer runs; use **Regenerate** to rebuild cached layers.
 
 The **General** tab shows the installed version (`v<version>`) in small, muted-grey text at the bottom-left.
@@ -194,6 +194,13 @@ Implemented HTTP surface:
 | `POST /api/comments/:id/send`                        | Validate the anchor, post one GitLab discussion or GitHub review comment, refetch discussions, retain the local draft as `status: "posted"` with `postedDiscussionId`, and render the refreshed discussion in the read-only posted thread.                                                                                                                       |
 
 ## 4. Code/Overview UI and diff contract
+
+The header changes between the views **Overview**, **Code**, and, while the
+`flows` feature flag is on, **Flows**. The Flows view has its own specification:
+[features](../flows/features.md) and [architecture](../flows/architecture.md).
+It uses the same diff, comments, tags, importance scores and viewed files as
+`Code`. With the flag off, the other views work as described here, and every
+`/api/flows` route returns `404`.
 
 The MR header presents lifecycle and approval status alongside diff statistics.
 An MR whose persisted lifecycle state is exactly `merged` shows a
@@ -771,6 +778,7 @@ reviews/<host>/<projectPath>/mr-<iid>/review.json   zod-validated state
 reviews/<host>/<projectPath>/mr-<iid>/chats/<chatId>.ndjson per-chat transcript
 reviews/<host>/<projectPath>/mr-<iid>/chat.ndjson      one-time adoption source
 reviews/<host>/<projectPath>/mr-<iid>/layers/<run>.json
+reviews/<host>/<projectPath>/mr-<iid>/flows/        flows, their diff and last run
 ```
 
 `review.json` is written through a temp file followed by atomic rename and a
@@ -805,6 +813,8 @@ The read-only freshness check is not itself a sync:
    applies when only lifecycle metadata changed at the same revision. If head
    SHA or refs differ, or refs are unavailable, full code sync recomputes merge
    base, worktree, diffs, refs, and revision, and marks existing layers stale.
+   It also stops a running build of flows, and keeps the importance scores of the
+   old revision for saved flows of that revision.
    Both paths return current MR metadata and discussions; discussions replace
    the in-memory list wholesale and are not persisted.
 4. When a discussion provider exists, sync fetches discussions before changing

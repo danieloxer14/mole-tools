@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeVcs } from "../../../test/fakes/FakeVcs";
+import { readImportanceResult, writeImportanceResult } from "./importance";
 import { getReviewPaths, type ReviewPaths } from "./paths";
 import {
 	type ReviewMergeRequest,
@@ -682,6 +683,48 @@ describe("syncReview viewed files", () => {
 				"src/kept.ts",
 				"src/shifted.ts",
 			]);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("keeps the last scores for flows that stay on the old revision", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "mole-review-sync-scores-"));
+		try {
+			const paths = pathsFor(dir);
+			const scoresPath = join(paths.reviewDir, "importance", "importance.json");
+			const keptPath = join(paths.flowsDir, "importance.json");
+			const revision = { headSha: "head-1", mergeBaseSha: "base-1" };
+			const scores = (headSha: string) => ({
+				version: 1 as const,
+				revision: { ...revision, headSha },
+				status: "ready" as const,
+				error: null,
+				files: [],
+				generatedAt: "",
+			});
+			const sync = () =>
+				syncReview({
+					vcs: new FakeVcs({ worktrees: [], mergeBase: "base", diffRange: [] }),
+					ref,
+					mr: mergeRequest(),
+					state: stateFor(paths, {}),
+					paths,
+				});
+			await writeImportanceResult(scoresPath, scores("head-1"));
+			await sync();
+			// With no flows, nobody needs them.
+			expect(await Bun.file(keptPath).exists()).toBe(false);
+			await Bun.write(
+				join(paths.flowsDir, "flows.json"),
+				JSON.stringify({ revision }),
+			);
+			await sync();
+			expect(await readImportanceResult(keptPath)).toEqual(scores("head-1"));
+			// The flows are still those of the first revision.
+			await writeImportanceResult(scoresPath, scores("head-2"));
+			await sync();
+			expect(await readImportanceResult(keptPath)).toEqual(scores("head-1"));
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}

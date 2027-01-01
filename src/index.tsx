@@ -11,10 +11,26 @@ import {
 	formatGeneralHelp,
 	formatUnknownCommand,
 } from "./features/help/format";
+import { CODE_COMMAND } from "./features/review/flows/code/process";
+import { PAGE_COMMAND, ReviewServer } from "./features/review/server";
 import { APP_VERSION } from "./shared/app-version";
 
 export { applyZodOptions } from "./cli/options";
 
+// The second process of the Flows code analysis. It reads no config, starts no Ink, and
+// loads the compiler here, so that no other command loads it.
+if (process.argv[2] === CODE_COMMAND) {
+	const { runCodeAnalysis } = await import(
+		"./features/review/flows/code/main.js"
+	);
+	await runCodeAnalysis();
+	process.exit(0);
+}
+// `scripts/build.ts` asks it for each file of the page.
+if (process.argv[2] === PAGE_COMMAND) {
+	console.log(new ReviewServer().start().url);
+	await new Promise(() => {});
+}
 const cli = cac("mole-tools");
 cli.version(APP_VERSION);
 

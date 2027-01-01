@@ -52,7 +52,8 @@ versions; mole-tools never deletes user-authored prompt versions.
 }
 ```
 
-A missing slot uses the `default` preset. Activating a preset persists this
+A missing slot uses the `default` preset. A slot that the running version does not
+know comes from a newer version: it is ignored, and kept when the file is written. Activating a preset persists this
 map. Commit and merge-request commands resolve the active preset on each run;
 the review server keeps its live settings in memory.
 

@@ -10,6 +10,8 @@ interface Scenario {
 	originMain?: string;
 	existingTag?: string;
 	existingRelease?: string;
+	noLicence?: boolean;
+	brokenBuild?: boolean;
 	notes?: string;
 }
 
@@ -24,6 +26,7 @@ interface Result {
 	artifactExists: boolean;
 }
 
+const LICENCES = ["TypeScript-LICENSE.txt", "TypeScript-ThirdPartyNotices.txt"];
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
@@ -52,7 +55,9 @@ async function runRelease(
 		{
 			name: "release-test",
 			version: "1.2.3",
-			scripts: { build: "echo built-artifact > mole-tools" },
+			scripts: {
+				build: `echo built-artifact > mole-tools${scenario.brokenBuild ? " && exit 1" : ""}`,
+			},
 		},
 		null,
 		2,
@@ -62,6 +67,9 @@ async function runRelease(
 		join(root, "release-notes.md"),
 		scenario.notes ?? "## Features\n\n- Add verified feature.\n",
 	);
+
+	for (const name of LICENCES.slice(scenario.noLicence ? 1 : 0))
+		await Bun.write(join(root, "licences", name), "Licence");
 
 	const commandsPath = join(root, "commands.log");
 	const gitPath = join(bin, "git");
@@ -161,6 +169,31 @@ describe("release publish script", () => {
 		expect(result.commands).toContain("gh release create v1.2.3");
 		expect(result.commands).toContain(`--notes-file ${result.notesPath}`);
 		expect(result.commands).toContain("--verify-tag");
+		for (const name of LICENCES) {
+			expect(result.commands).toContain(`/licences/${name} `);
+			// The release script finds the real file too.
+			expect(
+				await Bun.file(join(import.meta.dir, "../licences", name)).exists(),
+			).toBe(true);
+		}
+	});
+
+	test("refuses a release without the licence of TypeScript", async () => {
+		const result = await runRelease({ noLicence: true });
+
+		expect(result.exitCode).not.toBe(0);
+		expect(result.stderr).toContain("Licence is missing");
+		expect(result.commands).not.toContain("git tag -a");
+		expect(result.commands).not.toContain("gh release create");
+	});
+
+	test("refuses to publish an app that the build found broken", async () => {
+		const result = await runRelease({ brokenBuild: true });
+
+		expect(result.exitCode).not.toBe(0);
+		expect(result.stderr).toContain("run build failed.");
+		expect(result.commands).not.toContain("git tag -a");
+		expect(result.commands).not.toContain("gh release create");
 	});
 
 	test("rejects empty notes before release operations", async () => {

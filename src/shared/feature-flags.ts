@@ -8,6 +8,13 @@ export const FEATURE_FLAGS = [
 			"Switch Overview between the MR description and an agent-written one-page summary of the MR, with a chat agent that answers questions and, with Claude or Codex, can edit the summary in place.",
 		defaultEnabled: false,
 	},
+	{
+		id: "flows",
+		label: "Flows",
+		description:
+			"Follow what a user does through the changed code, one small step at a time, in a third main view beside Overview and Code. A button starts the agent that makes the flows.",
+		defaultEnabled: false,
+	},
 ] as const;
 
 export type FeatureFlagId = (typeof FEATURE_FLAGS)[number]["id"];
