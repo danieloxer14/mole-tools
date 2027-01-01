@@ -49,8 +49,16 @@ export function FlowsPage({
 	const { steps, links, flows, outsideUses, implementations, viewed } = content;
 	const { drafts, discussions } = host.comments;
 	const model = useMemo(
-		() => buildModel({ steps, links, flows, outsideUses, implementations }),
-		[steps, links, flows, outsideUses, implementations],
+		() =>
+			buildModel({
+				steps,
+				links,
+				flows,
+				outsideUses,
+				implementations,
+				diff,
+			}),
+		[steps, links, flows, outsideUses, implementations, diff],
 	);
 	const scoreState = outOfDate
 		? "none"
@@ -116,6 +124,7 @@ export function FlowsPage({
 	useEffect(() => () => pointing.end(), [pointing]);
 
 	const stepId = place?.now.stepId ?? "";
+	const step = model.byId.get(stepId);
 	const isViewed = status.get(stepId)?.viewed ?? false;
 	const viewedNext = () => {
 		if (!isViewed) setViewed([stepId], true);
@@ -128,21 +137,21 @@ export function FlowsPage({
 		g: () => {
 			if (flow) graphView.setWanted(!showsGraph);
 		},
-		// These are about the code, which the graph hides.
-		...(!showsGraph && {
-			n: viewedNext,
-			v: () => setViewed([stepId], !isViewed),
-			x: () => {
-				const toggle = pane.current?.querySelector<HTMLElement>(
-					"[data-tests-toggle]",
-				);
-				toggle?.focus({ preventScroll: true });
-				toggle?.click();
-			},
-		}),
+		// These are about the code. The graph hides it, and a PR with no flow has none.
+		...(step &&
+			!showsGraph && {
+				n: viewedNext,
+				v: () => setViewed([stepId], !isViewed),
+				x: () => {
+					const toggle = pane.current?.querySelector<HTMLElement>(
+						"[data-tests-toggle]",
+					);
+					toggle?.focus({ preventScroll: true });
+					toggle?.click();
+				},
+			}),
 	});
 
-	const step = model.byId.get(stepId);
 	if (!place || !step)
 		return (
 			<NoFlows

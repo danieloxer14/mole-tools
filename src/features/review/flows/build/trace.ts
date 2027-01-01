@@ -72,7 +72,16 @@ export async function traceFlow(
 			const way = wayOf(context, before.step, stop.step, before.next);
 			if (way) return [{ ...own, way }];
 			if (areJoined(context.links, before.step, stop.step)) return [own];
-			return (await askGap(context, plan, before, stop)) ?? [own];
+			return (
+				(await askGap(
+					context,
+					plan,
+					before,
+					stop,
+					// Two flows, and two places in one flow, can have the same gap.
+					`gap-${number}-${index}`,
+				)) ?? [own]
+			);
 		}),
 	);
 	return parts
@@ -154,6 +163,20 @@ export function isNear(
 	);
 }
 
+/** A line near a step is not of this step when another step has it. */
+function isLineOf(
+	{ steps }: Pick<TraceContext, "steps">,
+	step: FlowStep,
+	{ path, line }: CodePlace,
+): boolean {
+	const isNew = (each: FlowStep) => hasLine(each, { path, side: "new", line });
+	return (
+		isNew(step) ||
+		hasLine(step, { path, side: "old", line }) ||
+		(!steps.some(isNew) && isNear(step, { path, line }))
+	);
+}
+
 export function traceProblems(
 	stops: readonly TracedStop[],
 	context: Pick<TraceContext, "steps" | "runsBefore">,
@@ -172,7 +195,7 @@ export function traceProblems(
 			problems.push(`${name} is not a step of the message.`);
 			continue;
 		}
-		if (!isNear(step, at))
+		if (!isLineOf(context, step, at))
 			problems.push(
 				`${name}: "at" ${at.path}:${at.line} is not a line of ${id}.`,
 			);
@@ -214,7 +237,7 @@ function wayOf(
 	if (!way) return null;
 	const isIn = (id: string) => {
 		const step = stepById(context, id);
-		return step !== undefined && isNear(step, way);
+		return step !== undefined && isLineOf(context, step, way);
 	};
 	return isIn(from) || isIn(to) ? way : null;
 }
@@ -225,13 +248,14 @@ async function askGap(
 	{ name }: PlannedFlow,
 	before: TracedStop,
 	stop: TracedStop,
+	question: string,
 ): Promise<FlowStop[] | null> {
 	const { ask, source, steps, links } = context;
 	const ends = [before.step, stop.step].flatMap(
 		(id) => stepById(context, id) ?? [],
 	);
 	const answer = await ask({
-		name: `gap-${before.step}-${stop.step}`,
+		name: question,
 		kind: "gap",
 		isUrgent: true,
 		rules: GAP_RULES,
@@ -276,6 +300,10 @@ function chainWays(
 ): CodePlace[] | null {
 	const chain = withoutEnd(given, to);
 	if (chain[0]?.step !== from) return null;
+	// Only these steps can be a stop.
+	const isStop = ({ step }: Chain[number], index: number) =>
+		stepById(context, step) !== undefined && step !== chain[index - 1]?.step;
+	if (!chain.every(isStop)) return null;
 	const ways = chain.map(({ step, line }, index) =>
 		wayOf(context, step, chain[index + 1]?.step ?? to, line),
 	);

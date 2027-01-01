@@ -255,7 +255,7 @@ function useSpot(
 				? spotForCard(
 						box,
 						anchor.getBoundingClientRect(),
-						strongLine(pane.current),
+						strongLines(pane.current),
 					)
 				: spotForLine(
 						box,
@@ -285,12 +285,13 @@ function useSpot(
 	}, [view, pane, anchor, kind]);
 }
 
-/** The first strong line that the user can see in the pane. */
-function strongLine(pane: HTMLElement): Box | null {
+/** The strong lines that the user can see in the pane, from top to bottom. */
+function strongLines(pane: HTMLElement): Box[] {
 	const view = pane.getBoundingClientRect();
-	for (const row of pane.querySelectorAll(
+	const rows = pane.querySelectorAll(
 		".link-line:has(.link-label[data-link-active])",
-	)) {
+	);
+	return [...rows].flatMap((row) => {
 		const { top, bottom, left, right } = row.getBoundingClientRect();
 		// The header of a file stays at the top, over its lines.
 		const header = row
@@ -303,7 +304,6 @@ function strongLine(pane: HTMLElement): Box | null {
 			top: Math.max(top, view.top, header?.bottom ?? 0),
 			bottom: Math.min(bottom, view.bottom),
 		};
-		if (shown.bottom > shown.top) return shown;
-	}
-	return null;
+		return shown.bottom > shown.top ? [shown] : [];
+	});
 }

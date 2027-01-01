@@ -33,6 +33,7 @@ interface Running {
 	content: BuiltContent | null;
 	viewed: FlowsContent["viewed"];
 	diff: readonly ParsedFileDiff[];
+	revision: FlowsFile["revision"];
 }
 
 /** The one build of a review. It lives in memory, and ends with the server. */
@@ -41,7 +42,12 @@ export class FlowsJob {
 	private failure: BuildFailure | null = null;
 	private changed = Promise.withResolvers<void>();
 
-	constructor(private readonly save: (saved: SavedFlows) => Promise<void>) {}
+	constructor(
+		private readonly save: (
+			saved: SavedFlows,
+			signal: AbortSignal,
+		) => Promise<void>,
+	) {}
 
 	get isRunning(): boolean {
 		return this.running !== null;
@@ -79,6 +85,7 @@ export class FlowsJob {
 			content: null,
 			viewed: {},
 			diff: plan.input.diff,
+			revision: plan.about.revision,
 		};
 		this.running = running;
 		this.failure = null;
@@ -108,12 +115,16 @@ export class FlowsJob {
 	changeViewed(
 		buildId: string,
 		change: (viewed: FlowsContent["viewed"]) => FlowsContent["viewed"],
-	): FlowsContent | null {
+	): {
+		file: FlowsContent & Pick<FlowsFile, "revision">;
+		diff: readonly ParsedFileDiff[];
+	} | null {
 		const { running } = this;
 		if (running?.buildId !== buildId || !running.content) return null;
 		running.viewed = change(running.viewed);
 		this.tell();
-		return { ...running.content, viewed: running.viewed };
+		const { content, viewed, revision, diff } = running;
+		return { file: { ...content, viewed, revision }, diff };
 	}
 
 	private async run(running: Running, plan: BuildPlan): Promise<void> {
@@ -156,22 +167,25 @@ export class FlowsJob {
 		content: BuiltContent,
 		{ about }: BuildPlan,
 	): Promise<void> {
-		const { buildId, diff } = running;
+		const { buildId, diff, controller } = running;
 		let viewed: FlowsContent["viewed"];
 		try {
 			do {
 				viewed = running.viewed;
-				await this.save({
-					diff: [...diff],
-					file: {
-						...content,
-						...about,
-						viewed,
-						version: 1,
-						buildId,
-						builtAt: new Date().toISOString(),
+				await this.save(
+					{
+						diff: [...diff],
+						file: {
+							...content,
+							...about,
+							viewed,
+							version: 1,
+							buildId,
+							builtAt: new Date().toISOString(),
+						},
 					},
-				});
+					controller.signal,
+				);
 				// The user can mark a step while the file is written.
 			} while (viewed !== running.viewed);
 		} catch (error) {

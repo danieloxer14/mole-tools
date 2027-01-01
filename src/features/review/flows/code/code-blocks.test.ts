@@ -37,3 +37,13 @@ test("finds functions and loops, and knows which functions run again", () => {
 		["function", 13, 15, true],
 	]);
 });
+
+test("has the line numbers of Git after a character that starts a line only in TypeScript", () => {
+	const code = 'const end = "\u2028";\nfunction run() {\n\tgo();\n}\n';
+	expect(
+		blocksOf("a.ts", code).map(({ startLine, endLine }) => [
+			startLine,
+			endLine,
+		]),
+	).toEqual([[2, 4]]);
+});

@@ -5,6 +5,7 @@ import {
 	type CodeSpan,
 	type FlowStep,
 	isTestPath,
+	isTestStep,
 	type StepLinkKind,
 } from "../schema";
 import { hasLine } from "../step-lines";
@@ -57,7 +58,7 @@ export function linkSteps(
 		.flatMap((path) => graph.definitionsIn(path))
 		.filter(ownerOf);
 	return {
-		links: linksBetween(owners, graph),
+		links: linksBetween(steps, owners, graph),
 		outsideUses: outsideUses(steps, declared, ownerOf, graph),
 		implementations: implementations(declared, ownerOf, graph),
 	};
@@ -66,12 +67,18 @@ export function linkSteps(
 type OwnerOf = (place: CodePlace) => string | undefined;
 
 /** One link for each pair of steps and direction, with the strongest kind. */
-function linksBetween(owners: LineOwners, graph: CodeGraph): CodeLink[] {
+function linksBetween(
+	steps: readonly AnalysedStep[],
+	owners: LineOwners,
+	graph: CodeGraph,
+): CodeLink[] {
+	// Code that has its own test in the same step is still code.
+	const tests = new Set(steps.filter(isTestStep).map(({ id }) => id));
 	const found = new Map<
 		string,
 		{ link: Omit<CodeLink, "proof">; first: Edge; marks: Map<string, Mark> }
 	>();
-	for (const edge of stepEdges(owners, graph)) {
+	for (const edge of stepEdges(tests, owners, graph)) {
 		const { from, to, kind, mark } = edge;
 		const pair = `${from} ${to}`;
 		const link = { from, to, kind, source: "code" as const };
@@ -107,7 +114,11 @@ interface Edge {
 	changed: CodePlace;
 }
 
-function* stepEdges(owners: LineOwners, graph: CodeGraph): Generator<Edge> {
+function* stepEdges(
+	tests: ReadonlySet<string>,
+	owners: LineOwners,
+	graph: CodeGraph,
+): Generator<Edge> {
 	for (const [path, lines] of owners)
 		for (const { role, from, to } of graph.edgesFrom(path)) {
 			const start = lines.get(from.line);
@@ -116,7 +127,7 @@ function* stepEdges(owners: LineOwners, graph: CodeGraph): Generator<Edge> {
 			yield {
 				from: start,
 				to: end.step,
-				kind: isTestPath(path) && !isTestPath(to.path) ? "tests" : role,
+				kind: tests.has(start) && !isTestPath(to.path) ? "tests" : role,
 				name: to.name,
 				mark: { from, declared: spanOf(to) },
 				changed: { path: to.path, line: end.line },

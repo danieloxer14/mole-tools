@@ -3,10 +3,18 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeVcs } from "../../../../test/fakes/FakeVcs";
-import { ANSWERS, setupFlows, TOKEN } from "../../../../test/fakes/flowsReview";
+import {
+	ANSWERS,
+	added,
+	REVISION_KEY,
+	setupFlows,
+	TOKEN,
+} from "../../../../test/fakes/flowsReview";
 import { ClaudeAgentAdapter } from "../../../adapters/agent/claude";
 import { createReviewRoutes } from "../routes";
+import { createFlowsRoute } from "./route";
 import type { Build, FlowsSnapshot } from "./schema";
+import { FlowsStore } from "./store";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -198,20 +206,7 @@ test("a failed build says why, and Stop closes the message", async () => {
 });
 
 test("a sync ends the build, and the old flows are out of date", async () => {
-	const vcs = new FakeVcs();
-	const { start, send, get, hold, asked } = await setup({
-		vcs,
-		fetchMr: async () => ({
-			iid: 42,
-			projectPath: "group/project",
-			title: "Remove items",
-			webUrl: "https://gitlab.example.com/group/project/-/merge_requests/42",
-			sourceBranch: "remove",
-			targetBranch: "main",
-			headSha: "new-head",
-			diffRefs: { baseSha: "base", startSha: "base", headSha: "new-head" },
-		}),
-	});
+	const { start, send, get, hold, asked } = await setup(moved());
 	await builds(await start());
 	asked.length = 0;
 	hold("steps-1");
@@ -231,6 +226,119 @@ test("a sync ends the build, and the old flows are out of date", async () => {
 		viewed: true,
 	});
 	expect((await response.json()).viewedFiles).not.toContain("app.ts");
+});
+
+/** The review after new commits. `fetched` holds the sync in its middle. */
+const moved = (fetched: Promise<void> = Promise.resolve()) => ({
+	vcs: new (class extends FakeVcs {
+		override async fetchRef(...input: Parameters<FakeVcs["fetchRef"]>) {
+			await fetched;
+			return super.fetchRef(...input);
+		}
+	})(),
+	fetchMr: async () => ({
+		iid: 42,
+		projectPath: "group/project",
+		title: "Remove items",
+		webUrl: "https://gitlab.example.com/group/project/-/merge_requests/42",
+		sourceBranch: "remove",
+		targetBranch: "main",
+		headSha: "new-head",
+		diffRefs: { baseSha: "base", startSha: "base", headSha: "new-head" },
+	}),
+});
+
+test("a build that starts during a sync waits for it, and is then refused", async () => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const { send, get, asked } = await setup(moved(promise));
+	const syncing = send("/api/sync", {});
+	await Bun.sleep(5);
+	const starting = send("/api/flows/build", { revisionKey: REVISION_KEY });
+	await Bun.sleep(5);
+	resolve();
+	expect((await syncing).status).toBe(200);
+	expect((await starting).status).toBe(409);
+	expect((await get()).build).toBeNull();
+	expect(asked).toEqual([]);
+});
+
+test("the last of two marks at one time decides about their file", async () => {
+	const { start, get, flowsDir, state } = await setup({
+		expandedDiff: [
+			added("app.ts", ["export const a = 1;", "export const b = 2;"]),
+		],
+		answers: {
+			"steps-1": {
+				steps: [1, 2].map((line) => ({
+					title: `Line ${line}`,
+					ranges: [
+						{ path: "app.ts", side: "new", startLine: line, endLine: line },
+					],
+				})),
+			},
+		},
+	});
+	await builds(await start());
+	const buildId = (await get()).file?.buildId;
+	let viewedFiles: string[] = [];
+	let isFirst = true;
+	const route = createFlowsRoute({
+		dir: flowsDir,
+		isEnabled: async () => true,
+		readState: async () => state,
+		betweenSyncs: (task) => task(),
+		changeViewedFiles: async (change) => {
+			// The first request is slow.
+			const wait = isFirst ? 20 : 0;
+			isFirst = false;
+			await Bun.sleep(wait);
+			viewedFiles = change({ ...state, viewedFiles });
+			return viewedFiles;
+		},
+		finalDiff: () => [],
+		ignore: [],
+		readBase: async () => null,
+		choosePrompt: () => Promise.reject(new Error("not used")),
+		analyse: async () => ({ status: "none", reason: "failed" }),
+		timeoutSeconds: 10,
+	});
+	const url = new URL("http://127.0.0.1/api/flows/viewed");
+	await Promise.all(
+		["s1", "s2"].map((id) =>
+			route.handle(
+				new Request(url, {
+					method: "POST",
+					body: JSON.stringify({ buildId, stepIds: [id], viewed: true }),
+				}),
+				url,
+			),
+		),
+	);
+	expect(viewedFiles).toEqual(["app.ts"]);
+});
+
+test("a build that stops while it saves leaves the old flows", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "flows-store-"));
+	cleanups.push(() => rm(dir, { recursive: true, force: true }));
+	const { start, get } = await setup();
+	await builds(await start());
+	const { file, diff } = await get();
+	if (!file || !diff) throw new Error("Expected flows");
+	const store = new FlowsStore(dir);
+	const { signal } = new AbortController();
+	await store.save({ file, diff }, signal);
+	const stop = new AbortController();
+	const saving = store.save(
+		{ file: { ...file, buildId: "next" }, diff },
+		stop.signal,
+	);
+	stop.abort();
+	await expect(saving).rejects.toThrow();
+	expect((await store.read())?.file.buildId).toBe(file.buildId);
+	expect((await readdir(dir)).sort()).toEqual([
+		`diff-${file.buildId}.json`,
+		"flows.json",
+	]);
 });
 
 test("keeps a file that it cannot read, and says so", async () => {

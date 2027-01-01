@@ -75,19 +75,30 @@ describe("a card", () => {
 	const left = box(20, 300, 260, 120);
 
 	test("has its preview beside it, above or below the linked line", () => {
-		const spot = spotForCard(pane, left, line(200));
+		const spot = spotForCard(pane, left, [line(200)]);
 		expect(spot.free).toMatchObject({ top: 224, bottom: 792 });
 		expect(placeIn(spot, { width: 500, height: 200 })).toEqual({
 			left: 308,
 			top: 300,
 		});
-		const right = spotForCard(pane, box(1120, 300, 260, 120), line(200));
+		const right = spotForCard(pane, box(1120, 300, 260, 120), [line(200)]);
 		expect(placeIn(right, { width: 500, height: 200 }).left).toBe(592);
 	});
 
 	test("has the full height when no linked line is in sight, or its space is too low", () => {
-		expect(roomIn(spotForCard(pane, left, null)).height).toBe(684);
+		expect(roomIn(spotForCard(pane, left, [])).height).toBe(684);
 		const low = box(300, 100, 800, 380);
-		expect(roomIn(spotForCard(low, left, line(280))).height).toBe(364);
+		expect(roomIn(spotForCard(low, left, [line(280)])).height).toBe(364);
+	});
+
+	test("covers no linked line when the step has more of them", () => {
+		const free = (...tops: number[]) =>
+			spotForCard(
+				pane,
+				left,
+				tops.map((top) => line(top)),
+			).free;
+		expect(free(200, 300)).toMatchObject({ top: 324, bottom: 792 });
+		expect(free(150, 700)).toMatchObject({ top: 174, bottom: 696 });
 	});
 });

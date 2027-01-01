@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { HostDiscussion } from "../../../../ports/git-host";
-import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import {
+	type ParsedFileDiff,
+	parseFileDiff,
+} from "../../../../shared/diff-parse";
 import type { AiLink, CodeLink, FlowStep } from "../../flows/schema";
 import type { ImportanceFile } from "../../importance";
 import type { Draft } from "../../state";
@@ -58,7 +61,14 @@ const aiTest = (from: string, to: string): AiLink => ({
 });
 
 const model = (steps: FlowStep[], links: (CodeLink | AiLink)[] = []) =>
-	buildModel({ steps, links, flows: [], outsideUses: [], implementations: [] });
+	buildModel({
+		steps,
+		links,
+		flows: [],
+		outsideUses: [],
+		implementations: [],
+		diff: [],
+	});
 const labels = (...input: Parameters<typeof model>) =>
 	Object.fromEntries(model(...input).steps.map(({ id, label }) => [id, label]));
 
@@ -170,6 +180,7 @@ test("a flow keeps each stop with its own note and arrow, and counts a step one 
 		links: [link("a", "b")],
 		outsideUses: [],
 		implementations: [],
+		diff: [],
 		flows: [
 			{
 				id: "f1",
@@ -325,6 +336,48 @@ test("a score of a deleted line finds its step in a renamed file", () => {
 		score: 5,
 		reason: "Why",
 	});
+});
+
+test("a step of a renamed file has its new name, and the comments on its deleted lines", () => {
+	const diff = [
+		parseFileDiff({
+			path: "new.ts",
+			oldPath: "old.ts",
+			statOnly: false,
+			patch:
+				"diff --git a/old.ts b/new.ts\nrename from old.ts\nrename to new.ts\n--- a/old.ts\n+++ b/new.ts\n@@ -1,3 +1,2 @@\n a\n-b\n c",
+			insertions: 0,
+			deletions: 1,
+		}),
+	];
+	const built = buildModel({
+		steps: [step("a", lines("old.ts", 2, 2, "old"))],
+		links: [],
+		flows: [],
+		outsideUses: [],
+		implementations: [],
+		diff,
+	});
+	expect(built.byId.get("a")?.paths).toEqual(["new.ts"]);
+	// GitLab gives the old path. GitHub gives the new one on both sides.
+	const discussions = ["old.ts", "new.ts"].map(
+		(oldPath): HostDiscussion => ({
+			id: oldPath,
+			resolved: false,
+			notes: [],
+			position: { newPath: "new.ts", oldPath, newLine: null, oldLine: 2 },
+		}),
+	);
+	expect(countOutside(discussions, built, diff)).toBe(0);
+	const { discussions: count } =
+		buildStatus(built, {
+			diff,
+			viewed: {},
+			importance: null,
+			drafts: [],
+			discussions,
+		}).get("a") ?? {};
+	expect(count).toBe(2);
 });
 
 test("counts the discussions that no step shows, but not those near a step", () => {

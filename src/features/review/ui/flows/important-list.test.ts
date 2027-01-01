@@ -57,6 +57,7 @@ function listOf(
 		})),
 		outsideUses: [],
 		implementations: [],
+		diff: [],
 	});
 	const status = new Map(
 		ids.map((id) => {

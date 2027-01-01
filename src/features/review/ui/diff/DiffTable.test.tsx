@@ -237,3 +237,75 @@ test("a deleted file does not offer its lines a second time", () => {
 	});
 	expect(container.textContent).not.toContain("Expand");
 });
+
+test("a drag stays in its own file when the page has two", () => {
+	// The test DOM has no frames, and a drag scrolls in them.
+	Object.assign(window, {
+		requestAnimationFrame: () => 0,
+		cancelAnimationFrame: () => {},
+	});
+	const one = mount({ wholeFile: true });
+	const other = mount({
+		wholeFile: true,
+		file: { ...FILE, newPath: "src/other.ts" },
+	});
+	const row = ({ container }: typeof one, line: number) =>
+		container.querySelector(
+			`[data-drag-side="new"][data-drag-line="${line}"]`,
+		) as HTMLElement;
+	const fire = (on: Element | Window, type: string) =>
+		act(() => {
+			on.dispatchEvent(new window.MouseEvent(type, { bubbles: true }));
+		});
+	const drag = (end: HTMLElement) => {
+		const [tag] = [...row(one, 2).querySelectorAll("button")].filter((button) =>
+			button.textContent?.includes("Tag line"),
+		);
+		if (!tag) throw new Error("No Tag line");
+		fire(tag, "mousedown");
+		fire(end, "mousemove");
+		fire(window, "mouseup");
+		return one.tagged.at(-1);
+	};
+	expect(drag(row(one, 5))).toMatchObject({ startLine: 2, endLine: 5 });
+	expect(drag(row(other, 5))).toMatchObject({
+		path: "src/send.ts",
+		startLine: 2,
+		endLine: 2,
+	});
+});
+
+test("an open gap stays open when a part comes in above it", () => {
+	const THEIRS: DiffHunk = {
+		header: "@@ -4,1 +5,1 @@",
+		oldStart: 4,
+		oldLines: 1,
+		newStart: 5,
+		newLines: 1,
+		lines: [del(4, "before"), add(5, "theirs")],
+	};
+	const container = document.createElement("div");
+	document.body.append(container);
+	const root = createRoot(container);
+	mounted.push({ root, container });
+	const show = (parts: DiffHunk[]) =>
+		act(() => root.render(<Table parts={parts} comments={{}} />));
+	show([THEIRS, SECOND]);
+	const open = [...container.querySelectorAll("button")].find((button) =>
+		button.textContent?.includes("Expand lines 6-7"),
+	);
+	act(() => open?.click());
+	const texts = () => rows(container).map(([, text]) => text);
+	expect(texts()).toEqual(["before", "theirs", "six", "seven", "late"]);
+	show([PART, THEIRS, SECOND]);
+	expect(texts()).toEqual(["mine", "before", "theirs", "six", "seven", "late"]);
+});
+
+test("without the source, a gap still shows the changes in it", () => {
+	const { container, press } = mount({ parts: [PART], fileContents: null });
+	press("Expand all");
+	expect(container.textContent).toContain("Context source unavailable");
+	const texts = rows(container).map(([, text]) => text);
+	for (const change of ["before", "theirs", "late"])
+		expect(texts).toContain(change);
+});

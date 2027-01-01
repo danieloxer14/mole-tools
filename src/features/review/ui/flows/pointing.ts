@@ -149,8 +149,10 @@ export function point(state: Pointing, event: PointingEvent): Pointing {
 			return { ...state, over: null, opens: null, closes: null };
 		case "press":
 		case "closePreview":
-		case "closed":
 			return { ...state, ...closed };
+		case "closed":
+			// The pointer can rest on the next card already, whose preview still waits.
+			return { ...state, preview: null, closes: null };
 		case "openList":
 			return { ...state, ...closed, over: null, list: event.list };
 		case "closeList":

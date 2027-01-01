@@ -38,7 +38,7 @@ const TWO_FLOWS = {
 			{ step: "s1", note: "Shows it", at: place("app.ts", 1) },
 		],
 	},
-	"gap-s2-s1": { chain: [{ step: "s2", line: place("api.ts", 1) }] },
+	"gap-2-1": { chain: [{ step: "s2", line: place("api.ts", 1) }] },
 };
 
 /** The page of a real server with a false agent. */

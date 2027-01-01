@@ -130,7 +130,11 @@ export function diffRows({
 			opened === 0
 				? []
 				: lines === null
-					? [{ kind: "no-source", key: `no-source ${gap.id}`, gap }]
+					? [
+							{ kind: "no-source", key: `no-source ${gap.id}`, gap },
+							// The diff has these lines, so nobody has to wait for them.
+							...gap.diffLines.map((line) => lineRow(line, gap.id)),
+						]
 					: lines.map((line) => lineRow(line, gap.id));
 		return gap.position === "tail"
 			? [...content, ...buttons]

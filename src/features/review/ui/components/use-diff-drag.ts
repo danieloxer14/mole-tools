@@ -24,9 +24,13 @@ export interface DiffDragHandle {
 	) => void;
 }
 
-function dragRowFromElement(element: Element | null): DiffDragRow | null {
+/** Null outside of `table`: a page can have the diff of more than one file. */
+function dragRowFromElement(
+	element: Element | null,
+	table: Element | null,
+): DiffDragRow | null {
 	const row = element?.closest?.("[data-drag-hunk]");
-	if (!row) return null;
+	if (!row || row.closest("table") !== table) return null;
 	const hunkIndex = Number.parseInt(
 		row.getAttribute("data-drag-hunk") ?? "",
 		10,
@@ -43,6 +47,7 @@ export function useDiffDrag(options: {
 	const [drag, setDrag] = useState<DiffDragState | null>(null);
 	const dragRef = useRef<DiffDragState | null>(null);
 	const containerRef = useRef<HTMLElement | null>(null);
+	const tableRef = useRef<Element | null>(null);
 	const heldClientXRef = useRef(0);
 	const heldClientYRef = useRef(0);
 	const onCommitRef = useRef(options.onCommit);
@@ -58,6 +63,7 @@ export function useDiffDrag(options: {
 			event.stopPropagation();
 			containerRef.current =
 				event.currentTarget.closest<HTMLElement>(".diff-panel");
+			tableRef.current = event.currentTarget.closest("table");
 			heldClientXRef.current = event.clientX;
 			heldClientYRef.current = event.clientY;
 			const nextDrag = { action, origin: row, end: row };
@@ -83,7 +89,12 @@ export function useDiffDrag(options: {
 		const handleMouseMove = (event: globalThis.MouseEvent) => {
 			heldClientXRef.current = event.clientX;
 			heldClientYRef.current = event.clientY;
-			updateEnd(dragRowFromElement(event.target as HTMLElement | null));
+			updateEnd(
+				dragRowFromElement(
+					event.target as HTMLElement | null,
+					tableRef.current,
+				),
+			);
 		};
 		const handleMouseUp = () => {
 			const current = dragRef.current;
@@ -125,6 +136,7 @@ export function useDiffDrag(options: {
 							heldClientXRef.current,
 							heldClientYRef.current,
 						),
+						tableRef.current,
 					),
 				);
 			}

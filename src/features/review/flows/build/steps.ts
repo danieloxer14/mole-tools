@@ -37,6 +37,8 @@ export async function askSteps(
 	files: readonly ParsedFileDiff[],
 	number: number,
 ): Promise<ProposedStep[] | null> {
+	const withPaths = (steps: readonly WrittenStep[]) =>
+		withOldPaths(steps, files);
 	const output = await ask({
 		name: `steps-${number}`,
 		kind: "steps",
@@ -48,15 +50,35 @@ export async function askSteps(
 		),
 		task: "Read the message above, and write the steps for all its changed lines.",
 		schema: StepsSchema,
-		findProblems: ({ steps }) => stepProblems(steps, files),
+		findProblems: ({ steps }) => stepProblems(withPaths(steps), files),
 	});
 	return (
-		output?.steps.map(({ title, ranges }) => ({
-			source: "agent",
-			title: clip(title, MAX_TITLE),
-			ranges,
-		})) ?? null
+		(output &&
+			withPaths(output.steps).map(({ title, ranges }) => ({
+				source: "agent",
+				title: clip(title, MAX_TITLE),
+				ranges,
+			}))) ??
+		null
 	);
+}
+
+/** The message has one path for each file, but a deleted line has the path of before. */
+function withOldPaths(
+	steps: readonly WrittenStep[],
+	files: readonly ParsedFileDiff[],
+): WrittenStep[] {
+	const oldPaths = new Map(
+		files.map((file) => [filePath(file), file.oldPath ?? filePath(file)]),
+	);
+	return steps.map((step) => ({
+		...step,
+		ranges: step.ranges.map((range) =>
+			range.side === "old"
+				? { ...range, path: oldPaths.get(range.path) ?? range.path }
+				: range,
+		),
+	}));
 }
 
 /** One step for each file, without AI. */

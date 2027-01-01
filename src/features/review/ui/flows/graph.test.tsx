@@ -168,6 +168,14 @@ test("the arrow keys go to the next node, and Tab stops at one node", () => {
 	expect(inFocus()).toBe("button");
 });
 
+test("back in the code, the keyboard has a place", () => {
+	open();
+	page.key("g");
+	act(() => node("store").focus());
+	page.key("g", node("store"));
+	expect(document.activeElement).toBe(page.find("[aria-label='Open step']"));
+});
+
 test("a preview closes when the graph opens", async () => {
 	open();
 	page.key("j");

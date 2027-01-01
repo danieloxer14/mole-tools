@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -161,4 +161,26 @@ test("runs 8 calls at one time, and takes an urgent one first", async () => {
 		await Bun.sleep(1);
 	}
 	expect((await Promise.all(running)).every(({ ok }) => ok)).toBe(true);
+});
+
+test("a call that waits writes nothing after Stop", async () => {
+	const controller = new AbortController();
+	let started = 0;
+	const agent: ReviewAgent = {
+		preflight: async () => {},
+		async *run({ signal }) {
+			started++;
+			await new Promise((resolve) =>
+				signal?.addEventListener("abort", resolve),
+			);
+		},
+	};
+	const { call, runDir } = await callWith(agent, { signal: controller.signal });
+	const calls = Array.from({ length: 9 }, (_, index) =>
+		call(question({ name: `n${index}`, input: `${index}` })),
+	);
+	while (started < 8) await Bun.sleep(1);
+	controller.abort();
+	await Promise.all(calls);
+	expect((await readdir(runDir)).sort()).not.toContain("n8");
 });

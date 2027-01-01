@@ -109,6 +109,23 @@ test("a card that comes under a pointer that is still opens nothing", async () =
 	expect(preview()).toBe("clock");
 });
 
+test.each([
+	["card", () => page.card("clock"), () => page.card("text")],
+	[
+		"name",
+		() => page.name("store.ts", 2, "stamp"),
+		() => page.name("store.ts", 2, "clean"),
+	],
+] as const)("from one %s to the next, the second one also opens", async (_, one, next) => {
+	page.pointAt(one());
+	await page.wait(LONG_ENOUGH);
+	expect(preview()).toBe("clock");
+	page.leave(one());
+	page.pointAt(next());
+	await page.wait(LONG_ENOUGH);
+	expect(preview()).toBe("text");
+});
+
 test("it goes away with the view", async () => {
 	await SOURCES.card();
 	await page.wait(LONG_ENOUGH);

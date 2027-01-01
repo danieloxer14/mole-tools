@@ -1,4 +1,4 @@
-import type { Flow, FlowStop, StepLink } from "./schema";
+import type { CodeSpan, Flow, FlowStop, StepLink } from "./schema";
 
 /** The rules for links and arrows. The server and the page both use this. */
 
@@ -29,20 +29,27 @@ export function arrivals(
 	const calls = links.flatMap((link) =>
 		link.source === "code" && link.kind === "calls" ? [link] : [],
 	);
+	const isSame = (a: CodeSpan, b: CodeSpan) =>
+		a.path === b.path && a.line === b.line && a.startColumn === b.startColumn;
 	/** A call that can go to several steps does not say where this flow goes. */
 	const hasSureCall = (from: string, to: string) =>
 		calls.some(
 			(call) =>
 				call.from === from &&
 				call.to === to &&
-				!calls.some(
-					({ from: otherFrom, to: otherTo, proof }) =>
-						otherFrom === from &&
-						otherTo !== to &&
-						proof.name === call.proof.name &&
-						proof.from.path === call.proof.from.path &&
-						proof.from.line === call.proof.from.line,
-				),
+				!call.proof.marks
+					.filter(
+						({ from: { path, line } }) =>
+							path === call.proof.from.path && line === call.proof.from.line,
+					)
+					.some((mark) =>
+						calls.some(
+							({ from: otherFrom, to: otherTo, proof }) =>
+								otherFrom === from &&
+								otherTo !== to &&
+								proof.marks.some((other) => isSame(mark.from, other.from)),
+						),
+					),
 		);
 	return stops.map(({ step, way }, index) => {
 		const before = stops[index - 1]?.step;

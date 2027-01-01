@@ -2125,10 +2125,11 @@ export function createReviewRoutes(
 		changeViewedFiles: async (change) => {
 			const next = await mutateState((state) => ({
 				...state,
-				viewedFiles: change(state.viewedFiles),
+				viewedFiles: change(state),
 			}));
 			return next.viewedFiles;
 		},
+		betweenSyncs: serializeDisplayMutation,
 		finalDiff: () => currentExpandedDiff ?? currentDiff,
 		ignore: options.config?.diff?.ignore ?? [],
 		readBase: async (state, path) =>

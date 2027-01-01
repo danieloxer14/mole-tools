@@ -1,23 +1,29 @@
 import { expect, test } from "bun:test";
 import { arrivals, showsWay, testHosts } from "./links";
-import type { AiLink, CodeLink, FlowStop, StepLinkKind } from "./schema";
+import type { AiLink, FlowStop, StepLinkKind } from "./schema";
 
+const name = (path: string, line: number) => ({
+	path,
+	line,
+	startColumn: 2,
+	endColumn: 5,
+});
 const code = (
 	from: string,
 	to: string,
 	kind: StepLinkKind = "calls",
 	line = 3,
-): CodeLink => ({
+) => ({
 	from,
 	to,
 	kind,
-	source: "code",
+	source: "code" as const,
 	proof: {
 		name: "run",
 		from: { path: "x.ts", line },
 		to: { path: "y.ts", line: 1 },
 		places: 1,
-		marks: [],
+		marks: [{ from: name("x.ts", line), declared: name("y.ts", 1) }],
 	},
 });
 const ai = (from: string, to: string): AiLink => ({
@@ -43,14 +49,11 @@ test("an arrow is solid only for a call with one target, or the return from it",
 	]);
 	// The flow did not come from b, so this is not a return.
 	expect(arrivals(stops("a", "b"), [code("b", "a")])).toEqual([null, "ai"]);
-	// The same place can call two steps.
-	expect(arrivals(stops("a", "b"), [code("a", "b"), code("a", "c")])).toEqual([
-		null,
-		"ai",
-	]);
-	expect(
-		arrivals(stops("a", "b"), [code("a", "b"), code("a", "c", "calls", 9)])[1],
-	).toBe("call");
+	// The same place can call two steps. It is not always the first place of a link.
+	const [toB, toC] = [code("a", "b"), code("a", "c", "calls", 9)];
+	expect(arrivals(stops("a", "b"), [toB, toC])[1]).toBe("call");
+	toC.proof.marks.push(...toB.proof.marks);
+	expect(arrivals(stops("a", "b"), [toB, toC])[1]).toBe("ai");
 	expect(arrivals(stops("a", "b"), [code("a", "b", "uses")])[1]).toBe("ai");
 	expect(arrivals(stops("a", "b"), [code("a", "b", "tests")])[1]).toBe("none");
 });

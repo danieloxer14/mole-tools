@@ -2,6 +2,7 @@ import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { logger } from "../../../core/logger";
 import type { ParsedFileDiff } from "../../../shared/diff-parse";
+import { createQueue } from "./queue";
 import { type FlowsContent, type FlowsFile, FlowsFileSchema } from "./schema";
 
 export interface SavedFlows {
@@ -12,7 +13,8 @@ export interface SavedFlows {
 
 /** The saved flows of one review. Only this file touches their folder. */
 export class FlowsStore {
-	private work: Promise<unknown> = Promise.resolve();
+	/** No write uses old data. */
+	private readonly inOrder = createQueue();
 	/** True from the moment that saved flows were not readable, until the next save. */
 	wasRejected = false;
 
@@ -30,11 +32,16 @@ export class FlowsStore {
 		return this.inOrder(() => this.readNow());
 	}
 
-	save({ file, diff }: SavedFlows): Promise<void> {
+	/** After an abort, the old flows stay. */
+	save({ file, diff }: SavedFlows, signal: AbortSignal): Promise<void> {
 		return this.inOrder(async () => {
 			await mkdir(this.dir, { recursive: true });
 			const diffName = `diff-${file.buildId}.json`;
 			await this.write(diffName, diff);
+			if (signal.aborted) {
+				await rm(join(this.dir, diffName), { force: true });
+				signal.throwIfAborted();
+			}
 			await this.write("flows.json", file);
 			this.wasRejected = false;
 			for (const name of await readdir(this.dir))
@@ -55,13 +62,6 @@ export class FlowsStore {
 			await this.write("flows.json", file);
 			return { ...saved, file };
 		});
-	}
-
-	/** One after the other, so that no write uses old data. */
-	private inOrder<T>(task: () => Promise<T>): Promise<T> {
-		const next = this.work.then(task, task);
-		this.work = next.catch(() => undefined);
-		return next;
 	}
 
 	private async readNow(): Promise<SavedFlows | null> {

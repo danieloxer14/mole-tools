@@ -39,13 +39,14 @@ function around(pane: Box, line: Box) {
 }
 
 /**
- * For a card: beside it, and above or below the linked line, where there is more space.
- * With no such line in sight, or with too little space, it can have the full height.
+ * For a card: beside it, and above, below or between the linked lines, where there is most
+ * space. With no such line in sight, or with too little space, it can have the full height.
  */
 export function spotForCard(
 	pane: Box,
 	card: Box,
-	line: Box | null,
+	/** The linked lines in sight, from top to bottom. */
+	lines: readonly Box[],
 ): PreviewSpot {
 	const all = {
 		...pane,
@@ -54,10 +55,18 @@ export function spotForCard(
 		top: pane.top + PADDING,
 		bottom: pane.bottom - PADDING,
 	};
-	const { above, below } = around(pane, line ?? pane);
-	const best = highest([below, above]);
+	const bands = [...lines, null].map((line, index): Box => {
+		const before = lines[index - 1];
+		return {
+			...all,
+			top: before ? before.bottom + GAP : all.top,
+			bottom: line ? line.top - GAP : all.bottom,
+		};
+	});
+	const [first = all, ...others] = bands;
+	const best = highest([first, ...others]);
 	return {
-		free: line && isReadable(best) ? best : all,
+		free: isReadable(best) ? best : all,
 		from: "none",
 		// The free part keeps it in the pane, on the side of the card.
 		x: card.left < pane.left ? pane.left : pane.right,

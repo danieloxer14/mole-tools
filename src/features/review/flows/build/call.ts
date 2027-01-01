@@ -49,6 +49,7 @@ export function createCall(options: CallOptions): Call {
 		if (known !== undefined) return { ok: true, output: known as T };
 		await slots.take(question.isUrgent ?? false);
 		try {
+			if (options.signal.aborted) return { ok: false, error: "Stopped" };
 			const answer = await runCall(options, question);
 			if (answer.ok) answers.set(key, answer.output);
 			else if (!options.signal.aborted)

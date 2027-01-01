@@ -59,6 +59,7 @@ test("a step that is not viewed takes the mark of its files away", () => {
 	expect(after(["a.ts", "b.ts"], ["s1", "s3"], ["s2"])).toEqual([]);
 });
 
-test("a mark that the user set in Code stays", () => {
+test("a mark that the user set in Code stays when a step gets its mark", () => {
 	expect(after(["b.ts"], ["s1"], ["s1"])).toEqual(["b.ts"]);
+	expect(after(["a.ts"], ["s1"], ["s1"])).toEqual(["a.ts"]);
 });

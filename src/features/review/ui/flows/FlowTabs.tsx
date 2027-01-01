@@ -165,7 +165,11 @@ export function FlowTabs({
 						</button>
 					</WithHint>
 				) : null}
-				<div className="order-4 ml-auto flex shrink-0 items-center gap-3 text-xs tabular-nums">
+				<div
+					// Nobody knows the other steps of the list before the scores are there.
+					hidden={at.tab === "important" && scores !== "ready"}
+					className="order-4 ml-auto flex shrink-0 items-center gap-3 text-xs tabular-nums [&[hidden]]:hidden"
+				>
 					<span>
 						{at.tab === "flow"
 							? `Stop ${at.stop + 1} of ${flow?.stops.length}`

@@ -75,6 +75,7 @@ export function useFlows(
 		new Map(),
 	);
 	const [marks] = useState(createProgressWriteQueue);
+	const savedMarks = useRef(0);
 	/** Ends the last load, with its watch. */
 	const loading = useRef<AbortController | null>(null);
 
@@ -83,10 +84,13 @@ export function useFlows(
 		const controller = new AbortController();
 		loading.current = controller;
 		const { signal } = controller;
-		const read = async () => {
+		const read = async (): Promise<FlowsSnapshot> => {
+			const marksBefore = savedMarks.current;
 			const next = await requestJson<FlowsSnapshot>(token, "/api/flows", {
 				signal,
 			});
+			// A mark that the server saved in the meantime is perhaps not in this answer.
+			if (savedMarks.current !== marksBefore && !signal.aborted) return read();
 			if (!signal.aborted) setSnapshot(next);
 			return next;
 		};
@@ -142,6 +146,7 @@ export function useFlows(
 					}),
 				)
 				.then((saved) => {
+					savedMarks.current++;
 					setSnapshot(
 						(current) => current && withViewed(current, buildId, saved.viewed),
 					);

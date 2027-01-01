@@ -16,7 +16,8 @@ import { parseFileDiff } from "../../src/shared/diff-parse";
 
 export const TOKEN = "test-token";
 export const REVISION_KEY = "head:base";
-const added = (path: string, lines: string[]) =>
+/** The diff of a new file. */
+export const added = (path: string, lines: string[]) =>
 	parseFileDiff({
 		path,
 		statOnly: false,

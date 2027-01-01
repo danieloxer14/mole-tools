@@ -250,7 +250,7 @@ type Build =
 
 `job.ts` holds `Build | null`. That is all state of a build.
 
-- **Start** joins the running build. Two builds at one time are not possible.
+- **Start** joins the running build. Two builds at one time are not possible. A start during a sync waits for it, and is then refused, because the revision moved.
 - **Stop** aborts one signal. All calls, waiting calls and the analysis listen to it. Then `Build` is `null`.
 - **Watch** sends the current state first, and then each change. A closed page only ends its own watch.
 - **A mark during the build** changes `content.viewed`. The save keeps it.
@@ -299,7 +299,7 @@ All need the token. All return `404` when the flag is off.
 
 - The stream has the events `build` and `done`, with the SSE helper of the other features. `build` has the full `Build` each time, and not a difference. A full content is 0.2 to 0.5 MB on the same computer, and there are about 20 of them. So the browser has no code to join parts, and no order to get wrong.
 - The page loads the diff again only when `buildId` changes.
-- **The server decides which files are viewed** (V2). It changes the step marks, calculates the files, and changes `viewedFiles` in `review.json`. The two files are not one transaction. The rule gives the same result when it runs again, so the next mark repairs a write that failed. The rebuild needs the same rule on the server, so this is one implementation and not two.
+- **The server decides which files are viewed** (V2). Marks run one after the other, each with its change of the files, so the last one decides. A new mark never takes a file away: only a removed mark does. It changes the step marks, calculates the files, and changes `viewedFiles` in `review.json`. The two files are not one transaction. The rule gives the same result when it runs again, so the next mark repairs a write that failed. The rebuild needs the same rule on the server, so this is one implementation and not two.
 - Comments, tags, scores, files and sync use their existing routes.
 
 ## 5. Code analysis

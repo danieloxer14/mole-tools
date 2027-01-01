@@ -147,6 +147,10 @@ test("with no flow, the view opens on the list when the scores are ready", () =>
 	expect(text()).toContain("This PR has no flows.");
 	expect(text()).toContain("Print: too many links were not found");
 	expect(text()).toContain("The importance scores are not ready yet.");
+	// There is no step, so the keys mark nothing.
+	page.key("n");
+	page.key("v");
+	expect(page.seen.viewed).toEqual([]);
 	setHost({ importance: SCORES });
 	expect(text()).not.toContain("This PR has no flows.");
 	expect(step()).toContain("Step store");
@@ -166,4 +170,10 @@ test("the place in the list is the same after a reload", () => {
 	expect(page.text()).toContain("Change 3 of 3");
 	page.key("k");
 	expect(page.text()).toContain("Change 2 of 3");
+	page.close();
+	open({}, { importance: { ...SCORES, status: "running", files: [] } });
+	const counter = () => page.find("span", "Change 1 of 1");
+	expect(counter().closest("[hidden]")).not.toBeNull();
+	page.setHost({ importance: SCORES });
+	expect(page.text()).toContain("Change 2 of 2");
 });

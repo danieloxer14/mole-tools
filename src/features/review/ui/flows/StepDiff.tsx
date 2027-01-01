@@ -86,7 +86,8 @@ function StepFileDiff({
 	tests,
 }: StepFile & { step: StepView; isFirst: boolean; tests?: ReactNode }) {
 	const isOpenStep = tests !== undefined;
-	const { host, model, status, diff, outOfDate, setViewed } = useFlowsContext();
+	const { host, model, status, diff, outOfDate, setViewed, showsGraph } =
+		useFlowsContext();
 	// The drafts and discussions are on lines of the newer revision.
 	const comments = outOfDate ? NO_COMMENTS : host.comments;
 	const { discussions = [], onFileTag } = comments;
@@ -103,7 +104,7 @@ function StepFileDiff({
 			if (query !== "") setOpened(true);
 		},
 		matchesFor: (query) => findMatches(file, contents.text, query, true),
-		hasShortcut: isFirst && isOpenStep,
+		hasShortcut: isFirst && isOpenStep && !showsGraph,
 	});
 	const collapsedDiscussions = useCollapsedDiscussions(comments);
 	const discussionIds = discussions
@@ -325,7 +326,7 @@ function useFoldedImports(
 	const [isUnfolded, setUnfolded] = useState(false);
 	const commented = [
 		...drafts.map(draftLine),
-		...discussions.map(discussionLine),
+		...discussions.map((each) => discussionLine(each, [file])),
 	];
 	const hasComment = ({ lines }: DiffHunk) =>
 		commented.some(

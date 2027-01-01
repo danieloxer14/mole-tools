@@ -1,5 +1,8 @@
 import type { HostDiscussion } from "../../../../ports/git-host";
-import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import {
+	type ParsedFileDiff,
+	positionInFile,
+} from "../../../../shared/diff-parse";
 import { type Arrival, arrivals, testHosts } from "../../flows/links";
 import {
 	type CodeLink,
@@ -74,6 +77,7 @@ export interface StepView {
 	tests: readonly string[];
 	/** Tests of this step that belong to other code. */
 	alsoTestedBy: readonly string[];
+	/** The names that its files have now. */
 	paths: readonly string[];
 	/** The steps that call or use this one. */
 	callers: readonly LinkedStep[];
@@ -215,10 +219,15 @@ export function buildModel({
 	flows,
 	outsideUses,
 	implementations,
+	diff,
 }: Pick<
 	FlowsContent,
 	"steps" | "links" | "flows" | "outsideUses" | "implementations"
->): FlowsModel {
+> & { diff: readonly ParsedFileDiff[] }): FlowsModel {
+	// A deleted line has the old path of a renamed file.
+	const newPaths = new Map(
+		diff.map((file) => [file.oldPath ?? "", filePath(file)]),
+	);
 	const hosts = testHosts(links);
 	const byHost = Map.groupBy(saved, ({ id }) => hosts.get(id) ?? null);
 	const testsOf = (id: string) => (byHost.get(id) ?? []).map((test) => test.id);
@@ -273,7 +282,12 @@ export function buildModel({
 					.filter(({ from }) => hosts.get(from) !== id)
 					.map(({ from }) => from),
 				paths: [
-					...new Set([...step.ranges, ...step.files].map(({ path }) => path)),
+					...new Set([
+						...step.ranges.map(({ path, side }) =>
+							side === "old" ? (newPaths.get(path) ?? path) : path,
+						),
+						...step.files.map(({ path }) => path),
+					]),
 				],
 				...linked,
 				members: (membersOf.get(id) ?? []).map((each) => ({
@@ -379,7 +393,7 @@ export function buildStatus(
 	}
 	const draftsOf = byStep(drafts.flatMap((draft) => draftLine(draft) ?? []));
 	const discussionsOf = byStep(
-		discussions.flatMap((discussion) => discussionLine(discussion) ?? []),
+		discussions.flatMap((discussion) => discussionLine(discussion, diff) ?? []),
 	);
 	return new Map(
 		model.steps.map(({ id }) => [
@@ -417,14 +431,17 @@ export function stepsWithSpan(
 	).length;
 }
 
-export function discussionLine({
-	position,
-}: Pick<HostDiscussion, "position">): ChangedLine | null {
+export function discussionLine(
+	{ position }: Pick<HostDiscussion, "position">,
+	diff: readonly ParsedFileDiff[],
+): ChangedLine | null {
 	if (position?.newPath && position.newLine !== null)
 		return { path: position.newPath, side: "new", line: position.newLine };
-	if (position?.oldPath && position.oldLine !== null)
-		return { path: position.oldPath, side: "old", line: position.oldLine };
-	return null;
+	if (!position?.oldPath || position.oldLine === null) return null;
+	// GitHub gives the new path of a renamed file, also for a deleted line.
+	const file = diff.find((each) => positionInFile(position, each));
+	const path = file?.oldPath ?? position.oldPath;
+	return { path, side: "old", line: position.oldLine };
 }
 
 /** Null for a posted draft, because it is a discussion then. */
@@ -464,7 +481,7 @@ export function countOutside(
 		),
 	);
 	return discussions.filter((discussion) => {
-		const line = discussionLine(discussion);
+		const line = discussionLine(discussion, diff);
 		return line !== null && !shown.has(lineKey(line));
 	}).length;
 }

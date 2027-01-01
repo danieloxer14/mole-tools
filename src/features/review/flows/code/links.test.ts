@@ -139,6 +139,17 @@ test("links steps through aliases, members, components and tests, without packag
 	]);
 });
 
+test("code with its own test in the same step is code, and not a test", () => {
+	const facts = factsOf([
+		CREATE,
+		step("panel", [
+			["src/old-caller.ts", 1, 2],
+			["src/__tests__/lamp.test.ts", 1, 2],
+		]),
+	]);
+	expect(short(facts)).toEqual(["panel calls create"]);
+});
+
 test("keeps every place of a link, and each one only once", () => {
 	const { links } = factsOf([CONTRACT, CREATE]);
 	const nameAt = ({ line, startColumn, endColumn }: CodeSpan) =>

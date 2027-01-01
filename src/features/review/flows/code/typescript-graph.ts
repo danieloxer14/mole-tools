@@ -10,6 +10,7 @@ import {
 	isTypeScriptPath,
 	spanKey,
 } from "./edges";
+import { gitLines } from "./git-lines";
 import { readLibFiles } from "./lib-files" with { type: "macro" };
 
 /**
@@ -270,6 +271,11 @@ const BASE_OPTIONS: ts.CompilerOptions = {
 /** One program for the whole repo. Each file uses the path aliases near it. */
 function createHost(root: string): ts.CompilerHost {
 	const host = ts.createCompilerHost(BASE_OPTIONS);
+	const readFile = host.readFile;
+	host.readFile = (name) => {
+		const text = readFile(name);
+		return text === undefined ? undefined : gitLines(text);
+	};
 	const readFromDisk = host.getSourceFile;
 	host.getDefaultLibLocation = () => LIB_FOLDER;
 	host.getSourceFile = (name, version, ...rest) => {

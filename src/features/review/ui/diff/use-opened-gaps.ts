@@ -13,6 +13,12 @@ export interface OpenedGaps {
 	close: (gap: ContextGap) => void;
 }
 
+/** A part that comes in above changes the number of a gap, but not its place. */
+const keyOf = ({ position, oldStart, oldEnd, newStart, newEnd }: ContextGap) =>
+	position === "head"
+		? `head ${oldEnd} ${newEnd}`
+		: `${position} ${oldStart} ${newStart}`;
+
 /** How many lines of each gap show. In the whole file view, all of them do. */
 export function useOpenedGaps(wholeFile: boolean): OpenedGaps {
 	const [counts, setCounts] = useState<Readonly<Record<string, number>>>({});
@@ -23,11 +29,11 @@ export function useOpenedGaps(wholeFile: boolean): OpenedGaps {
 		setCounts({});
 	}
 	const openedIn = (gap: ContextGap) =>
-		wholeFile ? gapLineCount(gap) : (counts[gap.id] ?? 0);
+		wholeFile ? gapLineCount(gap) : (counts[keyOf(gap)] ?? 0);
 	const set = (gap: ContextGap, count: number) =>
 		setCounts((all) => ({
 			...all,
-			[gap.id]: Math.min(count, gapLineCount(gap)),
+			[keyOf(gap)]: Math.min(count, gapLineCount(gap)),
 		}));
 	return {
 		openedIn,

@@ -19,8 +19,8 @@ function filesOf(
 
 /**
  * The viewed files of the review after a change of some steps. A file is viewed when all
- * its steps are. Only files of the changed steps change, so a mark that the user set in
- * Code stays.
+ * its steps are, and no longer when the user takes the mark of one away. So a new mark on a
+ * step never takes away a mark that the user set in Code.
  */
 export function viewedFilesAfter(
 	viewedFiles: readonly string[],
@@ -32,10 +32,12 @@ export function viewedFilesAfter(
 		new Set(
 			steps.filter(filter).flatMap((step) => filesOf(step, diff).map(filePath)),
 		);
-	const changed = pathsOf(({ id }) => changedSteps.includes(id));
-	const left = pathsOf(({ id }) => viewed[id] === undefined);
+	const isViewed = ({ id }: FlowStep) => viewed[id] !== undefined;
+	const isChanged = ({ id }: FlowStep) => changedSteps.includes(id);
+	const left = pathsOf((step) => !isViewed(step));
+	const lost = pathsOf((step) => isChanged(step) && !isViewed(step));
+	const done = [...pathsOf(isChanged)].filter((path) => !left.has(path));
 	return [
-		...viewedFiles.filter((path) => !changed.has(path)),
-		...[...changed].filter((path) => !left.has(path)),
+		...new Set([...viewedFiles.filter((path) => !lost.has(path)), ...done]),
 	];
 }

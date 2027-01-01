@@ -255,6 +255,71 @@ test("says which lines have no step", async () => {
 	});
 });
 
+test("a deleted line of a renamed file goes to its step, by the path in the message", async () => {
+	const diff = [
+		parseFileDiff({
+			path: "new.ts",
+			oldPath: "old.ts",
+			statOnly: false,
+			patch:
+				"diff --git a/old.ts b/new.ts\nrename from old.ts\nrename to new.ts\n--- a/old.ts\n+++ b/new.ts\n@@ -1,7 +1,2 @@\n a\n-b\n-c\n-d\n-e\n-f\n g",
+			insertions: 0,
+			deletions: 5,
+		}),
+	];
+	const range = {
+		path: "new.ts",
+		side: "old" as const,
+		startLine: 2,
+		endLine: 6,
+	};
+	const { content, problems } = await build(
+		{ "steps-1": { steps: [{ title: "Take it out", ranges: [range] }] } },
+		{ diff },
+	);
+	expect(problems["steps-1"]).toEqual([]);
+	expect(content.steps.map(({ title, ranges }) => [title, ranges])).toEqual([
+		["Take it out", [{ ...range, path: "old.ts" }]],
+	]);
+});
+
+test("a missing link leads only through steps that can be a stop", async () => {
+	const chainWith = async (step: string) => {
+		const { content } = await build({
+			...GOOD,
+			"flow-1": { stops: [{ ...leave, next: null }, send, back] },
+			"gap-1-1": {
+				chain: [
+					{ step: "s1", line: at("app.ts", 3) },
+					{ step, line: at("api.ts", 2) },
+				],
+			},
+		});
+		return [content.flows, content.leftOutFlows];
+	};
+	// A step that is not there, and a test. So the link is still missing.
+	for (const step of ["s99", "s3"])
+		expect(await chainWith(step)).toEqual([
+			[],
+			[{ name: "Remove", reason: "gaps" }],
+		]);
+});
+
+test("a line of another step is not near", async () => {
+	const { problems } = await build({
+		...GOOD,
+		"steps-1": {
+			steps: [
+				step("Close", "app.ts", 1, 2),
+				step("Send", "api.ts", 1, 3),
+				step("Delete", "app.ts", 3, 5),
+			],
+		},
+		"flow-1": { stops: [{ ...leave, at: at("app.ts", 4) }, send] },
+	});
+	expect(problems["flow-1"]?.[0]).toContain('"at" app.ts:4 is not a line of');
+});
+
 test("finds a stop that says what happens only after the call that it leaves with", async () => {
 	const { problems } = await build(
 		{
@@ -294,13 +359,13 @@ test("asks about a missing link alone, and uses only an answer with a line of th
 			{
 				...GOOD,
 				"flow-1": { stops: [{ ...leave, next: null }, send, back] },
-				"gap-s1-s2": { chain },
+				"gap-1-1": { chain },
 			},
 			analysis,
 		);
 		return {
 			way: content.flows[0]?.stops[1]?.way,
-			wasAsked: "gap-s1-s2" in inputs,
+			wasAsked: "gap-1-1" in inputs,
 		};
 	};
 	const line = at("app.ts", 3);

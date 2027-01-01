@@ -168,7 +168,12 @@ test("links between two tests are hidden at first", () => {
 		span("page.test.ts", 1, "open"),
 		span("store.test.ts", 1, "save"),
 	);
-	const { byId } = buildModel({ ...CONTENT, links: [helper], flows: [] });
+	const { byId } = buildModel({
+		...CONTENT,
+		links: [helper],
+		flows: [],
+		diff: [],
+	});
 	expect(byId.get("page.test")?.needs).toMatchObject([
 		{ stepId: "store.test", betweenTests: true },
 	]);
@@ -176,7 +181,7 @@ test("links between two tests are hidden at first", () => {
 
 test("the words of a line count steps and places", () => {
 	const labels = (links: typeof CONTENT.links) => {
-		const { byId } = buildModel({ ...CONTENT, links, flows: [] });
+		const { byId } = buildModel({ ...CONTENT, links, flows: [], diff: [] });
 		const step = byId.get("store");
 		if (!step) throw new Error("No step");
 		return [...linkLines(step, "store.ts", (id) => id).values()].map(

@@ -1,9 +1,15 @@
 import ts from "typescript";
 import type { CodeBlock } from "../schema";
+import { gitLines } from "./git-lines";
 
 /** Each function and loop of more than one line. */
 export function blocksOf(path: string, code: string): CodeBlock[] {
-	const file = ts.createSourceFile(path, code, ts.ScriptTarget.ESNext, true);
+	const file = ts.createSourceFile(
+		path,
+		gitLines(code),
+		ts.ScriptTarget.ESNext,
+		true,
+	);
 	const lineAt = (position: number) =>
 		file.getLineAndCharacterOfPosition(position).line + 1;
 	const blocks: CodeBlock[] = [];

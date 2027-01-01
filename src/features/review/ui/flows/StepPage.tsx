@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { useLayoutEffect } from "react";
 import { FileSummary } from "../components/FileSummary";
 import { ReviewSplitter } from "../components/ReviewSplitter";
 import { useFlowsContext } from "./context";
@@ -16,7 +17,7 @@ import { useArrival } from "./use-arrival";
  * are on two sides. In a narrow one they share the left side, so the code stays readable.
  */
 export function StepPage({ step }: { step: StepView }) {
-	const { place, pane, host, status } = useFlowsContext();
+	const { place, pane, host, status, showsGraph } = useFlowsContext();
 	const store = usePointingStore();
 	const { style, splitterProps } = useSideColumns();
 	const own = status.get(step.id);
@@ -24,6 +25,11 @@ export function StepPage({ step }: { step: StepView }) {
 	const hasNeeds = step.needs.length > 0;
 	const isAlone = !hasCallers && !hasNeeds;
 	useArrival(pane, place);
+	useLayoutEffect(() => {
+		// The focus was on a node, which is gone with the graph.
+		if (!showsGraph && document.activeElement === document.body)
+			pane.current?.focus({ preventScroll: true });
+	}, [showsGraph, pane]);
 	return (
 		<div
 			style={style}

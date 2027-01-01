@@ -9,6 +9,7 @@ import { createCall } from "./build/call";
 import { expectedCalls } from "./build/input";
 import type { ReadBase } from "./build/texts";
 import { type BuildPlan, FlowsJob } from "./job";
+import { createQueue } from "./queue";
 import type {
 	Analysis,
 	BuildFailure,
@@ -25,9 +26,12 @@ export interface FlowsRouteOptions {
 	dir: string;
 	isEnabled: () => Promise<boolean>;
 	readState: () => Promise<ReviewState>;
+	/** Changes the viewed files of the newest state. */
 	changeViewedFiles: (
-		change: (viewedFiles: string[]) => string[],
+		change: (state: ReviewState) => string[],
 	) => Promise<string[]>;
+	/** Waits for a sync, which moves the revision, the diff and the worktree. */
+	betweenSyncs: <T>(task: () => Promise<T>) => Promise<T>;
 	/** The diff of the review at its revision, with every file. */
 	finalDiff: () => readonly ParsedFileDiff[];
 	/** Globs of files that the agent does not read. */
@@ -69,8 +73,10 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 	const store = new FlowsStore(options.dir);
 	/** Good answers of builds that did not get everything. */
 	const answers = new Map<string, unknown>();
-	const job = new FlowsJob(async (saved) => {
-		await store.save(saved);
+	/** A mark and its files change together, so the last mark decides about a file. */
+	const inOrder = createQueue();
+	const job = new FlowsJob(async (saved, signal) => {
+		await store.save(saved, signal);
 		// A complete build needs no Retry. The next one asks the agent again.
 		if (Object.keys(saved.file.notes.failedCalls).length === 0) answers.clear();
 	});
@@ -120,6 +126,7 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 			prepare: async (buildId, signal) => {
 				if (!agent) throw new Error("There is no agent");
 				await agent.preflight();
+				signal.throwIfAborted();
 				const { worktreePath } = state;
 				return {
 					call: createCall({
@@ -142,11 +149,13 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 	async function build(request: Request): Promise<Response> {
 		const body = BuildRequestSchema.safeParse(await bodyOf(request));
 		if (!body.success) return errorResponse("Invalid build request", 400);
-		const state = await options.readState();
-		if (body.data.revisionKey !== importanceRevisionKey(state.revision))
-			return errorResponse("The review is on another revision", 409);
-		if (!job.isRunning) job.start(await planBuild(state));
-		return new Response(null, { status: 204 });
+		return options.betweenSyncs(async () => {
+			const state = await options.readState();
+			if (body.data.revisionKey !== importanceRevisionKey(state.revision))
+				return errorResponse("The review is on another revision", 409);
+			if (!job.isRunning) job.start(await planBuild(state));
+			return new Response(null, { status: 204 });
+		});
 	}
 
 	function watch(): Response {
@@ -171,25 +180,24 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 				else delete next[id];
 			return next;
 		};
-		const { diff } = job;
-		const live = job.changeViewed(buildId, change);
-		const saved = live ? null : await store.changeViewed(buildId, change);
-		const content = live ?? saved?.file;
-		if (!content) return errorResponse("The flows changed", 409);
-		const { revision } = await options.readState();
-		// Old flows say nothing about the files of a newer revision.
-		const isCurrent =
-			!saved ||
-			importanceRevisionKey(saved.file.revision) ===
-				importanceRevisionKey(revision);
-		return Response.json({
-			viewed: content.viewed,
-			viewedFiles: await options.changeViewedFiles((files) =>
-				isCurrent
-					? viewedFilesAfter(files, content, saved?.diff ?? diff ?? [], stepIds)
-					: files,
-			),
-		} satisfies FlowsViewedResponse);
+		return inOrder(async () => {
+			const marked =
+				job.changeViewed(buildId, change) ??
+				(await store.changeViewed(buildId, change));
+			if (!marked) return errorResponse("The flows changed", 409);
+			const { file, diff } = marked;
+			return Response.json({
+				viewed: file.viewed,
+				viewedFiles: await options.changeViewedFiles(
+					({ viewedFiles, revision }) =>
+						// Old flows say nothing about the files of a newer revision.
+						importanceRevisionKey(file.revision) ===
+						importanceRevisionKey(revision)
+							? viewedFilesAfter(viewedFiles, file, diff, stepIds)
+							: viewedFiles,
+				),
+			} satisfies FlowsViewedResponse);
+		});
 	}
 
 	return {
