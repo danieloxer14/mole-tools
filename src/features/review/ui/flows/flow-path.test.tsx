@@ -94,7 +94,7 @@ test("a step says what each flow does there, and all visits with one press", () 
 	expect(contexts()).toContain("Saved");
 	expect(contexts()).toContain("Lost");
 	expect(contexts()).not.toContain("Asks");
-	page.press(page.find("button", "All 2 flows, with each visit"));
+	page.press(page.find("button", "All 4 visits"));
 	expect(contexts()).toContain("Asks");
 	expect(contexts()).toContain("Stop 4 of 5");
 	page.key("j");
@@ -137,7 +137,7 @@ test("a step outside of the followed flow is a side trip, and Back returns", () 
 test("the line of a way opens the step that has it", () => {
 	open();
 	page.press(pathStep("store"));
-	page.press(page.find("button", "All 2 flows, with each visit"));
+	page.press(page.find("button", "All 4 visits"));
 	page.press(
 		page.find("[aria-label='What the flows do here'] button", "line 1"),
 	);

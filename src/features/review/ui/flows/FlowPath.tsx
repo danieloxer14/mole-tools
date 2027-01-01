@@ -3,34 +3,14 @@ import { ArrowLeftRight, CornerUpLeft } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFlowsContext } from "./context";
 import { dragToScroll, goToNode } from "./FlowGraph";
-import { layoutGraph } from "./graph-layout";
 import { flowLetter, flowPaths, flowsOf, type PathStep } from "./groups";
 import type { FlowView, StepView } from "./model";
 import { fileName } from "./parts";
+import { LARGE_PATH, layoutPath, SMALL_PATH } from "./path-layout";
 import type { TabPlace } from "./place";
 import { RowStep, useCurrentInSight } from "./RowStep";
 import { type StepNote, stepContexts, stepNotes } from "./step-contexts";
 
-/** The same picture in two sizes. The height of a large card comes from its text. */
-const SMALL = {
-	width: 114,
-	height: 44,
-	overhang: 0,
-	margin: 3,
-	nodesep: 5,
-	edgesep: 5,
-	ranksep: 12,
-	isPacked: true,
-};
-const LARGE = {
-	...SMALL,
-	width: 250,
-	height: 120,
-	margin: 12,
-	nodesep: 14,
-	edgesep: 10,
-	ranksep: 36,
-};
 /** The small picture is as wide as the page, between these parts of its own width. */
 const STRETCH = { min: 0.8, max: 2 };
 const percent = (part: number, whole: number) => `${(100 * part) / whole}%`;
@@ -132,7 +112,7 @@ export function FlowPath({
 	const { model, move, graphView } = useFlowsContext();
 	const members = flowsOf(tab);
 	const followed = flow === tab ? null : flow;
-	const { steps, links } = useMemo(() => flowPaths(tab), [tab]);
+	const { steps } = useMemo(() => flowPaths(tab), [tab]);
 	const notes = useMemo(
 		() =>
 			new Map(
@@ -158,26 +138,10 @@ export function FlowPath({
 			),
 		);
 	}, [isSmall, steps]);
-	const sizes = isSmall ? SMALL : LARGE;
+	const sizes = isSmall ? SMALL_PATH : LARGE_PATH;
 	const drawn = useMemo(
-		() =>
-			layoutGraph(
-				{
-					nodes: steps.map(({ id }) => ({
-						id,
-						height: heights.get(id) || sizes.height,
-					})),
-					links: links.map((link) => ({
-						...link,
-						out: "",
-						in: "",
-						isBothWays: false,
-						weight: link.flows.length,
-					})),
-				},
-				sizes,
-			),
-		[steps, links, heights, sizes],
+		() => layoutPath(tab, sizes, heights),
+		[tab, sizes, heights],
 	);
 	const currentId = flow.stops[at.stop]?.stepId ?? "";
 	const current = useCurrentInSight(`${currentId} ${drawn.height}`);
@@ -355,7 +319,8 @@ function PathFooter({
 						})
 					: null}
 			</span>
-			{returning.length > 0 ? (
+			{/* The stop numbers of one flow say it too. */}
+			{returning.length > 0 && stops.length === 0 ? (
 				<CornerUpLeft
 					role="img"
 					aria-label="Flows come back here"

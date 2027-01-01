@@ -24,9 +24,10 @@ import {
 	type ScoreState,
 	StopList,
 } from "./FlowTabs";
-import { flowLetter, pathColumns } from "./groups";
+import { flowLetter } from "./groups";
 import { type FlowView, viewedCount } from "./model";
 import { WithHint } from "./parts";
+import { pathColumns } from "./path-layout";
 import { findFlow } from "./place";
 import type { ImportantView } from "./use-place";
 
@@ -275,7 +276,7 @@ function Progress({
 		at.tab === "important"
 			? `Change ${placeContent.important.indexOf(at.stepId) + 1} of ${total}.`
 			: columns
-				? `Step ${at.stop + 1} of ${total}, in column ${(columns.of.get(found?.flow.stops[at.stop]?.stepId ?? "") ?? 0) + 1} of ${columns.count}.`
+				? `Step ${at.stop + 1} of ${total}, in column ${columns.findIndex((ids) => ids.includes(found?.flow.stops[at.stop]?.stepId ?? "")) + 1} of ${columns.length}.`
 				: `Stop ${at.stop + 1} of ${found?.flow.stops.length}.`,
 		left === 0
 			? "All viewed."

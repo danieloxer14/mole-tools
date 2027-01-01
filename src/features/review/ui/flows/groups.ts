@@ -205,27 +205,6 @@ export function flowPaths(tab: FlowView): {
 	};
 }
 
-/** The column of each step, from 0: one more than the last column that leads to it. */
-export function pathColumns(tab: FlowView): {
-	of: ReadonlyMap<string, number>;
-	count: number;
-} {
-	const { steps, links } = flowPaths(tab);
-	const of = new Map<string, number>();
-	// The lines only go forward in the order of the steps.
-	for (const { id } of steps)
-		of.set(
-			id,
-			Math.max(
-				-1,
-				...links.flatMap(({ from, to }) =>
-					to === id ? [of.get(from) ?? -1] : [],
-				),
-			) + 1,
-		);
-	return { of, count: Math.max(-1, ...of.values()) + 1 };
-}
-
 /** The letter of a flow in its group. */
 export const flowLetter = (
 	members: readonly FlowView[],

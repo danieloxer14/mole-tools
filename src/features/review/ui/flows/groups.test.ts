@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { flowPaths, groupFlows, mergedOrder, pathColumns } from "./groups";
+import { flowPaths, groupFlows, mergedOrder } from "./groups";
 import type { FlowView, StepView } from "./model";
+import { pathColumns } from "./path-layout";
 
 /** A flow through steps with one letter or digit, such as "1345". */
 const flow = (id: string, stops: string, name = `Flow ${id}`): FlowView => ({
@@ -125,15 +126,12 @@ describe("the order", () => {
 test("steps that flows take side by side are in one column", () => {
 	const [tab] = group(flow("a", "1345"), flow("b", "1245"));
 	if (!tab) throw new Error("No tab");
-	const { of, count } = pathColumns(tab);
-	expect([...of]).toEqual([
-		["1", 0],
-		["2", 1],
-		["3", 1],
-		["4", 2],
-		["5", 3],
+	expect(pathColumns(tab).map((ids) => ids.toSorted().join(""))).toEqual([
+		"1",
+		"23",
+		"4",
+		"5",
 	]);
-	expect(count).toBe(4);
 });
 
 describe("the branches", () => {

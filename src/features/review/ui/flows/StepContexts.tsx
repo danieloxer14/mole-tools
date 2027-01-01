@@ -9,6 +9,7 @@ import {
 	type StepContext,
 	stepContexts,
 	type Visit,
+	type VisitArrival,
 	visitArrival,
 	waysThrough,
 } from "./step-contexts";
@@ -45,10 +46,10 @@ export function StepContexts({
 	return (
 		<section
 			aria-label="What the flows do here"
-			className="space-y-1 border-l-2 pl-2 text-xs"
+			className="flex items-start gap-3 border-l-2 pl-2 text-xs"
 		>
 			{showsAll || followed.length > 0 ? (
-				<ul className="space-y-1">
+				<ul className="min-w-0 flex-1 space-y-1">
 					{(showsAll ? contexts : followed).map((context) => (
 						<li key={context.flow.id}>
 							<AllVisits context={context} members={members} />
@@ -56,7 +57,7 @@ export function StepContexts({
 					))}
 				</ul>
 			) : (
-				<ul className="space-y-0.5">
+				<ul className="min-w-0 flex-1">
 					{ways.map(({ flows, visit, otherNotes }) => (
 						<li key={`${visit.from} ${visit.to}`}>
 							{flows.map((flow, index) => (
@@ -75,12 +76,12 @@ export function StepContexts({
 											className={`${LINK} text-muted-foreground`}
 											onClick={() => onShowAllChange(true)}
 										>
-											{otherNotes} other {otherNotes === 1 ? "note" : "notes"}
+											+{otherNotes} {otherNotes === 1 ? "note" : "notes"}
 										</Button>
 										{" · "}
 									</>
 								) : null}
-								<Route visit={visit} />
+								<Route visit={visit} isShort />
 							</span>
 						</li>
 					))}
@@ -94,9 +95,7 @@ export function StepContexts({
 					className={`${LINK} text-muted-foreground`}
 					onClick={() => onShowAllChange(!showsAll)}
 				>
-					{showsAll
-						? "Show fewer"
-						: `All ${contexts.length === 1 ? "visits" : `${contexts.length} flows`}, with each visit`}
+					{showsAll ? "Show fewer" : `All ${visitCount} visits`}
 				</Button>
 			) : null}
 		</section>
@@ -146,16 +145,24 @@ function AllVisits({
 }
 
 /** Where a flow comes from, with the line that leads here, and where it goes. */
-function Route({ visit }: { visit: Visit }) {
+function Route({
+	visit,
+	isShort = false,
+}: {
+	visit: Visit;
+	/** The step before opens at the line, and there is no second link. */
+	isShort?: boolean;
+}) {
 	const { model, move } = useFlowsContext();
 	const arrival = visitArrival(model, visit);
 	const line = arrival?.line;
 	return (
-		<span className="whitespace-nowrap">
+		<span className={isShort ? undefined : "whitespace-nowrap"}>
 			{arrival && visit.from ? (
 				<>
-					{arrival.word} <StepNumber id={visit.from} />
-					{line ? (
+					{arrival.word}{" "}
+					<StepNumber id={visit.from} line={isShort ? line : null} />
+					{line && !isShort ? (
 						<>
 							,{" "}
 							<WithHint hint={placeKey(line.at)}>
@@ -176,29 +183,49 @@ function Route({ visit }: { visit: Visit }) {
 			) : (
 				"Starts here"
 			)}
-			{" · "}
 			{visit.to ? (
 				<>
-					then <StepNumber id={visit.to} />
+					{isShort ? " → " : " · then "}
+					<StepNumber id={visit.to} />
 				</>
 			) : (
-				"ends here"
+				" · ends here"
 			)}
 		</span>
 	);
 }
 
-function StepNumber({ id }: { id: string }) {
+function StepNumber({
+	id,
+	line = null,
+}: {
+	id: string;
+	/** A press goes to this line, and not to the top of the step. */
+	line?: VisitArrival["line"];
+}) {
 	const { model, move } = useFlowsContext();
 	const step = model.byId.get(id);
 	if (!step) return null;
 	return (
-		<WithHint hint={<StepName step={step} />}>
+		<WithHint
+			hint={
+				<>
+					<StepName step={step} />
+					{line ? <p>Opens {placeKey(line.at)}</p> : null}
+				</>
+			}
+		>
 			<Button
 				type="button"
 				variant="link"
 				className={LINK}
-				onClick={() => move({ type: "open", stepId: id })}
+				onClick={() =>
+					move({
+						type: "open",
+						stepId: line?.stepId ?? id,
+						line: line?.at,
+					})
+				}
 			>
 				{step.label}
 			</Button>
