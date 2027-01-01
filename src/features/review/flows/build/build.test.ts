@@ -10,6 +10,7 @@ import {
 } from "./build";
 import { expectedCalls, fileBatches } from "./input";
 import { MAX_MESSAGE_BYTES } from "./limits";
+import { flowLimit } from "./plan";
 
 const added = (path: string, lines: string[]) =>
 	parseFileDiff({
@@ -237,6 +238,76 @@ test("shows the steps first, and then each flow with those before it", async () 
 		tests: { done: 2, total: 2 },
 		texts: { done: 1, total: 1 },
 	});
+});
+
+test("a message about a step does not show the changes of its neighbour as its own", async () => {
+	const diff = [
+		parseFileDiff({
+			path: "app.ts",
+			statOnly: false,
+			patch: [
+				"diff --git a/app.ts b/app.ts",
+				"--- a/app.ts",
+				"+++ b/app.ts",
+				"@@ -1,4 +1,5 @@",
+				" first",
+				"-old two",
+				"+new two",
+				"+three",
+				"-old four",
+				"+new four",
+				" last",
+			].join("\n"),
+			insertions: 3,
+			deletions: 2,
+		}),
+	];
+	const { inputs } = await build(
+		{
+			"steps-1": {
+				steps: [
+					{
+						title: "Ends",
+						ranges: [
+							{ path: "app.ts", side: "new", startLine: 2, endLine: 2 },
+							{ path: "app.ts", side: "new", startLine: 4, endLine: 4 },
+							{ path: "app.ts", side: "old", startLine: 3, endLine: 3 },
+						],
+					},
+					{
+						title: "Middle",
+						ranges: [
+							{ path: "app.ts", side: "new", startLine: 3, endLine: 3 },
+							{ path: "app.ts", side: "old", startLine: 2, endLine: 2 },
+						],
+					},
+				],
+			},
+		},
+		{ diff },
+	);
+	const [, ends, middle] = (inputs["texts-1"] ?? "").split(/^# s\d /m);
+	expect(ends?.split("\n").slice(-8).join("\n").trim()).toContain(
+		"+ 2 new two\n  3 three\n- 3 old four\n+ 4 new four",
+	);
+	expect(ends).not.toContain("old two");
+	expect(middle).toContain("- 2 old two");
+	expect(middle).toContain("+ 3 three");
+	expect(middle).not.toMatch(/[+-] \d (new|old four)/);
+});
+
+test("only a large PR can have 12 flows", () => {
+	const product = (count: number) =>
+		added(
+			"app.ts",
+			Array.from({ length: count }, (_, index) => `${index}`),
+		);
+	expect(flowLimit([product(499)])).toBe(8);
+	expect(flowLimit([product(500)])).toBe(12);
+	// Tests, and a file that no agent reads, do not make it large.
+	const other = { ...product(600), newPath: "app.test.ts" };
+	expect(flowLimit([product(499), other])).toBe(8);
+	expect(flowLimit([product(1001)])).toBe(8);
 });
 
 test("cuts a very long line in every message, and says so", async () => {

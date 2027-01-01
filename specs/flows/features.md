@@ -727,15 +727,20 @@ Source: **Daniel, 12-31**, for the first version. It replaces "the AI gives the 
 | One batch for texts or tests | 12 steps, 500 lines or 200 KB | A new call |
 | One message | 400 KB | First no unchanged lines, then the largest files only by name |
 | Calls for steps | 40 | One step for each other file, without AI. Product code goes before tests |
-| Flows, and stops in a flow | 8 and 10 | One correction, then cut |
+| Flows | 8, or 12 for a large PR | One correction, then cut. F4.2 names what has no room |
+| Stops in a flow | 10 | One correction, then cut |
 | Calls at the same time | 16 | The others wait |
 | Time of one call | `review.layerTimeoutSeconds` | The part fails |
+
+A PR is **large** when it has 500 or more changed lines of product code. Tests, files that
+`diff.ignore` hides, and files that are too large for the AI do not count. A small PR has the
+lower limit, and the rules tell the AI not to add a flow only because there is room.
 
 - **X5.1** A PR over each limit still gives a complete result: S2.1 is true.
 - **X5.2** No message is larger than its limit. One real run had a message of 729 KB, and the system refuses about 1 MB.
 - **X5.3** The view stays usable with 500 steps.
 
-Source: Default. The batch sizes, the line limit and the parallel calls are measured. The others are not.
+Source: up to 12 flows for a large PR: **Daniel, 2027-01-01**. What counts as large, and the rest: Default. The batch sizes, the line limit and the parallel calls are measured. The others are not.
 
 ### X6. Safety
 

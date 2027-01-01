@@ -11,11 +11,11 @@ import {
 	MAX_BATCH_LINES,
 	MAX_BATCH_STEPS,
 	MAX_FILE_BYTES,
-	MAX_FLOWS,
 	MAX_STEP_CALLS,
 	MAX_STEP_LINES,
 } from "./limits";
 import { codeSize, isLarge } from "./message";
+import { flowLimit } from "./plan";
 
 /** What the agent reads, and how much of it in one message. */
 
@@ -101,7 +101,7 @@ export function expectedCalls(diff: readonly ParsedFileDiff[]): number {
 	const tests = fileBatches(
 		diff.filter((file) => isTestPath(filePath(file))),
 	).length;
-	return 2 + 2 * batches + Math.min(MAX_FLOWS, 2 * batches) + 2 * tests;
+	return 2 + 2 * batches + Math.min(flowLimit(diff), 2 * batches) + 2 * tests;
 }
 
 export function renderStepList(steps: readonly FlowStep[]): string {

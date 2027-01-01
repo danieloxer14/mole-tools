@@ -2,6 +2,9 @@
 
 /** Every shown flow is a tab. */
 export const MAX_FLOWS = 8;
+export const MAX_FLOWS_LARGE_PR = 12;
+/** Changed lines of product code that the agent reads. From here on, a PR is large. */
+export const LARGE_PR_LINES = 500;
 /** A longer flow has stops that only pass something on. */
 export const MAX_STOPS = 10;
 export const MAX_FLOW_NAME = 40;

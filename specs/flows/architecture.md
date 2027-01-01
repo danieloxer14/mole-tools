@@ -189,7 +189,7 @@ interface FlowsFile extends FlowsContent {
 ### 4.2 The order of the work
 
 ```text
-Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─► code analysis ─┬─► flow 1..8 ─► gaps ─► check ─► more flows
+Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─► code analysis ─┬─► flow 1..12 ─► gaps ─► check ─► more flows
               └──► plan (one call) ────────────────────────────────────────┘├─► test links (two answers)
                                                                             └─► texts (many calls)
 ```

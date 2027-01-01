@@ -1,4 +1,4 @@
-import { MAX_FLOW_NAME, MAX_FLOWS, MAX_LINE_LENGTH, MAX_STOPS } from "./limits";
+import { MAX_FLOW_NAME, MAX_LINE_LENGTH, MAX_STOPS } from "./limits";
 
 /** At the end of a line that is longer in the file than in a message. */
 export const CUT_SIGN = "[THE APP CUT THIS LINE]";
@@ -44,16 +44,16 @@ ${TEXTS_RULE}
 
 ${SHARED_RULES}`;
 
-export const PLAN_RULES = `## This run: choose the flows
+export const planRules = (maxFlows: number) => `## This run: choose the flows
 
 Later runs follow each flow through the code. In this run, you only choose the flows. Follow the instructions about flows.
 
 - The message has the changed files of the product code, and then the titles of the changed tests. ${LINE_RULE} A test title often names a behaviour that needs a flow. The message has all the changed code. Read other files only when you cannot understand a behaviour without them.
 - First list the behaviours: everything that a user or a caller can now do, or that now happens in another way. Look for each way to start it, each place where the user can do it, each different result, a failure, an empty list, and the way back, such as an undo. Go through the files and the test titles, and check that each one belongs to a behaviour of your list.
-- Then choose the flows. A behaviour that goes through 2 or more functions needs a flow. Two behaviours share a flow only when the same code decides both. When there are more than ${MAX_FLOWS}, leave out the least important ones.
+- Then choose the flows. A behaviour that goes through 2 or more functions needs a flow. Two behaviours share a flow only when the same code decides both. Never add a flow only because there is room. Two flows with nearly the same places are one flow: keep the one with the more important result. When there are more than ${maxFlows}, leave out the least important ones.
 - Write this JSON: \`{"behaviours":[{"what":"A guest opens a private project","flow":"Open a private project"},{"what":"The error has a new text","flow":null}],"flows":[{"name":"Open a private project","start":{"path":"src/routes.ts","line":30},"places":[{"path":"src/routes.ts","line":30},{"path":"src/auth.ts","line":14}],"result":"The answer is 401 when the token is too old"}]}\`. \`flow\` is null when one function has the whole behaviour, and when there is no room for its flow. Never name a flow that does not go through the code of the behaviour. Another run checks this.
 - \`start\` is the changed line that the user or the caller touches in this flow. What the user did before, such as the action that an undo takes back, is not in it. \`places\` has at most ${MAX_STOPS} changed lines: only those where the code does something for this flow, such as decide, send, save, change or show something. Leave out types, styles, texts, and code that only passes a value on. Write them in the order in which they run. \`result\` is what the user or the caller gets at the end.
-- Write at most ${MAX_FLOWS} flows, the most important one first. A name has at most ${MAX_FLOW_NAME} characters. It is always complete: choose shorter words, and never cut it.
+- Write at most ${maxFlows} flows, the most important one first. A name has at most ${MAX_FLOW_NAME} characters. It is always complete: choose shorter words, and never cut it.
 
 ${SHARED_RULES}`;
 

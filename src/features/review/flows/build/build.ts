@@ -18,9 +18,9 @@ import { filePath } from "../step-lines";
 import type { Ask, BuildSource, Question } from "./ask";
 import { askMissing } from "./check";
 import { fileBatches, stepBatches } from "./input";
-import { MAX_FLOWS, MAX_STEP_CALLS } from "./limits";
+import { MAX_STEP_CALLS } from "./limits";
 import { isLarge } from "./message";
-import { type Plan, type PlannedFlow, planFlows } from "./plan";
+import { flowLimit, type Plan, type PlannedFlow, planFlows } from "./plan";
 import { askSteps, plainSteps } from "./steps";
 import { askTestLinks, testWork } from "./tests";
 import { askTexts, type ReadBase } from "./texts";
@@ -219,7 +219,7 @@ export async function buildFlows(
 			? []
 			: open.filter(({ flow }) => !flows.some(({ name }) => name === flow));
 		progress.flows.done++;
-		const room = MAX_FLOWS - flows.length;
+		const room = flowLimit(source.diff) - flows.length;
 		const added = missing?.flows.slice(0, room) ?? [];
 		const hasFlow = new Set(added.flatMap((flow) => flow.behaviours));
 		const noRoom = new Set(

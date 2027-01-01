@@ -1,17 +1,26 @@
-import type { DiffHunk, ParsedFileDiff } from "../../../../shared/diff-parse";
+import type {
+	DiffHunk,
+	DiffLine,
+	ParsedFileDiff,
+} from "../../../../shared/diff-parse";
 import {
 	type MergeRequestInput,
 	renderMergeRequestInput,
 } from "../../importance";
 import type { FlowStep } from "../schema";
-import { type ChangedLine, filePath, hasLine, stepFiles } from "../step-lines";
+import {
+	type ChangedLine,
+	changedLineOf,
+	filePath,
+	hasLine,
+	stepFiles,
+} from "../step-lines";
 import {
 	MAX_FILE_BYTES,
 	MAX_FILE_LINES,
 	MAX_LINE_LENGTH,
 	MAX_MESSAGE_BYTES,
 } from "./limits";
-
 import { CUT_SIGN } from "./rules";
 
 /** The input of one question. It never has more than the limit of a message. */
@@ -54,13 +63,19 @@ export function hasShownLine(
 }
 
 /** One number for each line: the old one for a deleted line, and else the new one. */
-function renderHunk({ header, lines }: DiffHunk, detail: Detail): string {
-	const shown =
-		detail === "all" ? lines : lines.filter(({ kind }) => kind !== "context");
+function renderHunk(
+	{ header, lines }: DiffHunk,
+	detail: Detail,
+	isOwn: (line: DiffLine) => boolean,
+): string {
 	return [
 		header,
-		...shown.map(({ kind, oldLine, newLine, text }) => {
-			const mark = kind === "add" ? "+" : kind === "del" ? "-" : " ";
+		...lines.flatMap((each) => {
+			const { kind, oldLine, newLine, text } = each;
+			const isChange = kind !== "context" && isOwn(each);
+			// A change of another step is not one of this step, and a deleted line is not there now.
+			if (!isChange && (detail !== "all" || kind === "del")) return [];
+			const mark = !isChange ? " " : kind === "add" ? "+" : "-";
 			const line =
 				text.length > MAX_LINE_LENGTH
 					? `${text.slice(0, MAX_LINE_LENGTH)} ${CUT_SIGN}`
@@ -73,6 +88,7 @@ function renderHunk({ header, lines }: DiffHunk, detail: Detail): string {
 export function fileCode(
 	file: ParsedFileDiff,
 	hunks: readonly DiffHunk[] = file.hunks,
+	isOwn: (line: DiffLine) => boolean = () => true,
 ): Code {
 	return (detail) =>
 		[
@@ -81,7 +97,7 @@ export function fileCode(
 				? [
 						`The app does not show these ${file.insertions + file.deletions} changed lines, because they are too many. Read the file in the worktree when you need it.`,
 					]
-				: hunks.map((hunk) => renderHunk(hunk, detail))),
+				: hunks.map((hunk) => renderHunk(hunk, detail, isOwn))),
 		].join("\n");
 }
 
@@ -91,7 +107,10 @@ export function stepCode(
 	diff: readonly ParsedFileDiff[],
 ): Code {
 	const files = stepFiles(step, diff).map(({ file, parts }) =>
-		fileCode(file, parts),
+		fileCode(file, parts, (line) => {
+			const place = changedLineOf(file, line);
+			return place !== null && hasLine(step, place);
+		}),
 	);
 	return (detail) =>
 		[`# ${step.id} ${step.title}`, ...files.map((code) => code(detail))].join(
