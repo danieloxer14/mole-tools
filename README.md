@@ -502,7 +502,8 @@ choice applies immediately and is saved as `appearance.colorTheme`
 #### Features
 
 The **Features** tab manages the review feature flags: **One pager**, **Flows** and
-the experiment **Grouped flows**. All are off until you turn them on. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
+**Grouped flows**. All are off until you turn them on. **Grouped flows** needs
+**Flows**: while Flows is off, its switch is disabled and keeps its value. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
 keyed by flag ID, for example `{ "one-pager": false }`. Missing files or keys
 default to off; invalid files also use defaults and are not rewritten until a
 toggle. Unknown keys are preserved when a flag is changed. Review importance
@@ -604,11 +605,20 @@ comments, tags, importance and viewed marks are the same as in Code.
 
 With the flag off, there is no Flows view and no Flows prompt, and nothing of it runs.
 
-**Experiment: grouped flows.** The `grouped-flows` flag puts flows that share at
-least half of their steps in one tab. The row of stops is then one path with
-branches, and each step is there once. An open step says what each flow does
-there. Press a flow above the path to follow only that one. It uses the saved
-flows, so no agent runs.
+**Grouped flows.** Flows often pass through the same steps. With the
+`grouped-flows` flag on, flows that share at least half of their steps are one
+group, and you review each shared step once.
+
+- The top row has a menu with all groups and flows, the path of the open group,
+  and the progress. In the path, branches part and meet, and each step is there
+  once. **Graph** (G) shows the same path large, with every description.
+- An open step says what each flow does there. Press the name of a flow, or
+  choose it in the menu, to follow only that flow.
+- The bottom of the menu says what no flow has, and why.
+- The groups come from the saved flows, so no agent runs. During a build, each
+  flow is alone, and the groups come when the build ends.
+- You can turn it on or off during a review. The open step, the viewed marks and
+  the comments stay.
 
 #### Review-agent setup
 

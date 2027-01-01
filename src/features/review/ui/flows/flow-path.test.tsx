@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import { openFlowsPage } from "../../../../../test/fakes/flowsPage";
+import type { LeftOutFlow } from "../../flows/schema";
 
 const stops = (...visits: string[]) =>
 	visits.map((visit) => {
@@ -28,8 +29,8 @@ const FLOWS = [
 ];
 
 let page: ReturnType<typeof openFlowsPage>;
-const open = (groupsFlows = true) => {
-	page = openFlowsPage({ flows: FLOWS }, { groupsFlows });
+const open = (groupsFlows = true, leftOutFlows: LeftOutFlow[] = []) => {
+	page = openFlowsPage({ flows: FLOWS, leftOutFlows }, { groupsFlows });
 };
 beforeEach(() => window.sessionStorage.clear());
 afterEach(() => page.close());
@@ -37,12 +38,12 @@ afterEach(() => page.close());
 const texts = (selector: string) =>
 	[...document.querySelectorAll(selector)].map((each) => each.textContent);
 const path = () =>
-	[...document.querySelectorAll<HTMLElement>("[data-path-step]")].map(
-		({ dataset }) => dataset.pathStep,
+	[...document.querySelectorAll<HTMLElement>("[data-graph-node]")].map(
+		({ dataset }) => dataset.graphNode,
 	);
 const contexts = () =>
 	page.find("[aria-label='What the flows do here']").textContent ?? "";
-const pathStep = (id: string) => page.find(`[data-path-step="${id}"] button`);
+const pathStep = (id: string) => page.find(`[data-graph-node="${id}"] button`);
 const menu = () => page.find("[aria-haspopup='menu'][aria-label^='Flows']");
 const progress = () =>
 	page.find("[role='progressbar']").getAttribute("aria-label") ?? "";
@@ -58,7 +59,7 @@ const choose = async (name: string) => {
 const flowButton = (name: string) =>
 	page.find("[aria-label='Follow one flow'] button", name);
 
-test("without the experiment, each flow has its own tab and row", () => {
+test("with Grouped flows off, each flow has its own tab and row", () => {
 	open(false);
 	expect(texts("[data-tab]")).toEqual(["Save", "Fail to save", "Alone"]);
 	expect(path()).toEqual([]);
@@ -192,17 +193,78 @@ test("the menu has every flow below its group, and opens a group with one flow",
 	expect(path()).toHaveLength(5);
 });
 
+const LEFT_OUT: LeftOutFlow[] = [{ name: "Rename a note", reason: "limit" }];
+
+test("the menu button says that something has no flow, until the menu was opened", async () => {
+	open(true, LEFT_OUT);
+	const name = () => menu().getAttribute("aria-label");
+	expect(name()).toBe("Flows, Save, 1 behaviour has no flow");
+	await openMenu();
+	expect(name()).toBe("Flows, Save");
+	page.close();
+	open(true, LEFT_OUT);
+	expect(name()).toBe("Flows, Save");
+	page.close();
+	// The flows of another build have their own list.
+	window.sessionStorage.setItem("flows-menu", "b0");
+	open(true, LEFT_OUT);
+	expect(name()).toContain("1 behaviour has no flow");
+});
+
+test("turning Grouped flows on keeps the stop, and the flow is followed", () => {
+	open(false);
+	page.key("v");
+	for (const _ of [1, 2, 3]) page.key("j");
+	page.setHost({ groupsFlows: true });
+	expect(page.step()).toContain("Step store");
+	expect(progress()).toBe("Stop 4 of 5. 3 of 4 steps left in this flow.");
+	expect(path()).toHaveLength(5);
+	page.key("b");
+	expect(page.step()).toContain("Step text");
+});
+
+test("turning Grouped flows off keeps the step, in the first flow that has it", () => {
+	open();
+	page.key("n");
+	page.setHost({ groupsFlows: false });
+	expect(page.step()).toContain("Step menu");
+	expect(page.text()).toContain("Stop 1 of 4");
+	expect(texts("[data-tab][aria-selected=true]")).toEqual(["Fail to save"]);
+	page.key("b");
+	expect(page.step()).toContain("Step button");
+	expect(page.text()).toContain("3 of 4 steps left in this flow");
+});
+
+test("turning Grouped flows off keeps a side trip and the graph", () => {
+	open();
+	page.press(pathStep("store"));
+	page.press(page.find("[data-card='clock'] [data-open-step]"));
+	expect(page.text()).toContain("Return to");
+	const step = page.step();
+	page.key("g");
+	page.setHost({ groupsFlows: false });
+	expect(page.step()).toBe(step);
+	expect(page.text()).toContain("Return to");
+	expect(page.find("button", "Graph").getAttribute("aria-pressed")).toBe(
+		"true",
+	);
+});
+
+test("the place also stays when Grouped flows changes while Flows is closed", () => {
+	open();
+	page.press(pathStep("text"));
+	page.close();
+	open(false);
+	expect(page.step()).toContain("Step text");
+	expect(page.text()).toContain("Stop 3 of 5");
+	page.close();
+	open();
+	expect(page.step()).toContain("Step text");
+	expect(progress()).toContain("Stop 3 of 5");
+});
+
 test("what is in no flow is text in the menu, and its one choice opens Code", async () => {
-	page = openFlowsPage(
-		{
-			flows: FLOWS.slice(0, 2),
-			leftOutFlows: [{ name: "Rename a note", reason: "limit" }],
-		},
-		{ groupsFlows: true },
-	);
-	expect(menu().getAttribute("aria-label")).toBe(
-		"Flows, Save, 1 behaviour has no flow",
-	);
+	open(true, LEFT_OUT);
 	await openMenu();
 	const item = page.find("[role='menuitem']", "Open Code");
 	const about = document.getElementById(

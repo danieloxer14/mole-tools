@@ -9,6 +9,7 @@ import {
 import { type ImportantList, importantList } from "./important-list";
 import type { FlowsModel, FlowsStatus } from "./model";
 import {
+	leaveGroups,
 	movePlace,
 	type PlaceAction,
 	type PlaceContent,
@@ -41,9 +42,11 @@ export function usePlace({
 	isBuilding: boolean;
 	pane: RefObject<HTMLElement | null>;
 }) {
-	const [saved, setPlace] = useState<PlaceState | null>(() =>
+	const [kept, setPlace] = useState<PlaceState | null>(() =>
 		readPlace(sessionStorage, buildId, model),
 	);
+	// The user can turn Grouped flows off while the page is open.
+	const saved = useMemo(() => kept && leaveGroups(kept, model), [kept, model]);
 	const [wantsUnfolded, setUnfolded] = useState(false);
 	const at = saved?.now.at;
 	const keptId = at?.tab === "important" ? at.stepId : null;
@@ -66,6 +69,7 @@ export function usePlace({
 		const { first, reachable, isUnfolded } = important;
 		return {
 			flows: model.flows,
+			steps: model.steps,
 			byId: model.byId,
 			important: isUnfolded ? [...first, ...reachable] : first,
 		};

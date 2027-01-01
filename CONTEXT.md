@@ -140,8 +140,10 @@ server expands tokens to active version text; transcript renders tags and use
 updates most-recently-used order.
 
 ### Review feature flag
-Two registered review flags, both off by default: `one-pager` enables the one
-pager, and `flows` enables the Flows view. Registry lives
+Three registered review flags, all off by default: `one-pager` enables the one
+pager, `flows` enables the Flows view, and `grouped-flows` enables Grouped flows
+in it. A flag can require another one: `grouped-flows` does nothing while `flows`
+is off, and keeps its value. Registry lives
 in `src/shared/feature-flags.ts`; the values live in
 `~/.config/mole-tools/features.json` and is managed in Settings > Features
 through `GET/POST /api/features`. The prompt slots of a flagged feature appear in Settings
@@ -170,6 +172,12 @@ is not the current stop.
 
 **Other important changes**: the last tab, with the steps of High or Critical
 importance that no flow has.
+
+**Grouped flows**: a way to show Flows, behind its own flag. A **group** is two or
+more flows that share steps. Its **path** has each step one time, in columns from
+left to right, with branches that part and meet. The user can **follow** one flow
+of the group, and then its own stops and notes count. The app makes the groups
+from the saved flows, and nothing about them is saved.
 
 **Flows build**: the work that makes the steps and flows, in many small agent
 calls that the app checks. Only a button starts it. It runs in the background of

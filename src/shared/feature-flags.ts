@@ -19,8 +19,9 @@ export const FEATURE_FLAGS = [
 		id: "grouped-flows",
 		label: "Grouped flows (experiment)",
 		description:
-			"In Flows, put flows that share steps in one tab, as one path with branches, so you review each shared step once. It needs no new flows.",
+			"In Flows, show flows that share steps as one path with branches, so you review each shared step once. It uses the flows that you have, and starts no agent.",
 		defaultEnabled: false,
+		requires: "flows",
 	},
 ] as const;
 
@@ -38,6 +39,8 @@ export interface FeatureFlagView {
 	label: string;
 	description: string;
 	enabled: boolean;
+	/** This flag does nothing while that one is off. */
+	requires?: FeatureFlagId;
 }
 
 export function defaultFeatureFlagValues(): FeatureFlagValues {
@@ -47,10 +50,11 @@ export function defaultFeatureFlagValues(): FeatureFlagValues {
 }
 
 export function featureFlagViews(values: FeatureFlagValues): FeatureFlagView[] {
-	return FEATURE_FLAGS.map(({ id, label, description }) => ({
-		id,
-		label,
-		description,
-		enabled: values[id],
+	return FEATURE_FLAGS.map((flag) => ({
+		id: flag.id,
+		label: flag.label,
+		description: flag.description,
+		enabled: values[flag.id],
+		...("requires" in flag ? { requires: flag.requires } : {}),
 	}));
 }

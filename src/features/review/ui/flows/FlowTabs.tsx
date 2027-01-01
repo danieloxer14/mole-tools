@@ -151,11 +151,7 @@ export function FlowTabs({
 					>
 						<button type="button" className={cn(NOTE, "order-3")}>
 							<ByWidth
-								wide={
-									leftOutFlows.length === 1
-										? "1 behaviour has no flow"
-										: `${leftOutFlows.length} behaviours have no flow`
-								}
+								wide={haveNoFlow(leftOutFlows.length)}
 								narrow={`${leftOutFlows.length} without a flow`}
 							/>
 						</button>
@@ -209,7 +205,7 @@ export function FlowTabs({
 const tabOf = (id: string): TabId =>
 	id === IMPORTANT_TAB ? { tab: "important" } : { tab: "flow", flowId: id };
 
-export const importantHint = ({ first, reachable }: ImportantView) =>
+const importantHint = ({ first, reachable }: ImportantView) =>
 	[
 		first.length > 0
 			? `${first.length} important ${first.length === 1 ? "change" : "changes"} that nothing in a flow leads to.`
@@ -227,6 +223,9 @@ export function onlyInCode(count: number, scores: ScoreState): string {
 		? `${count} smaller ${changes} ${are} only in Code`
 		: `${count} ${changes} ${are} in no flow`;
 }
+
+export const haveNoFlow = (count: number) =>
+	count === 1 ? "1 behaviour has no flow" : `${count} behaviours have no flow`;
 
 function leftText(left: number, total: number, isFlow: boolean): string {
 	if (isFlow)
@@ -287,7 +286,7 @@ function MoreFlows({ ids }: { ids: readonly string[] }) {
 }
 
 /** Says why the last tab is not there yet, or not complete. */
-export function ScoreNote({
+function ScoreNote({
 	scores,
 	hasTab,
 }: {

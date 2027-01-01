@@ -61,7 +61,7 @@ export function stepNotes(contexts: readonly StepContext[]): StepNote[] {
 }
 
 /** Flows that leave a step in the same way. */
-export interface WayThrough {
+interface WayThrough {
 	flows: readonly FlowView[];
 	/** The last visit of the first of these flows. */
 	visit: Visit;

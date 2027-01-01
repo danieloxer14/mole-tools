@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronDown, TriangleAlert } from "lucide-react";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import type { LeftOutFlow } from "../../flows/schema";
 import { ProgressBar } from "../components/ProgressBar";
 import {
@@ -17,6 +17,7 @@ import {
 import { useFlowsContext } from "./context";
 import { FlowPath, FlowPicker, useFollow } from "./FlowPath";
 import {
+	haveNoFlow,
 	IMPORTANT_NAME,
 	ImportantSteps,
 	LeftOutFlows,
@@ -32,8 +33,11 @@ import { findFlow } from "./place";
 import type { ImportantView } from "./use-place";
 
 const IMPORTANT = "important";
+/** The last build whose menu the user opened. */
+const OPENED_KEY = "flows-menu";
 
 interface RowProps {
+	buildId: string;
 	leftOutFlows: readonly LeftOutFlow[];
 	important: ImportantView;
 	scores: ScoreState;
@@ -89,6 +93,7 @@ interface Found {
 }
 
 function FlowsMenu({
+	buildId,
 	leftOutFlows,
 	important,
 	scores,
@@ -101,11 +106,17 @@ function FlowsMenu({
 	const listed = [...important.first, ...important.reachable];
 	const name = found?.tab.name ?? IMPORTANT_NAME;
 	const leftOut =
-		leftOutFlows.length === 0
-			? null
-			: leftOutFlows.length === 1
-				? "1 behaviour has no flow"
-				: `${leftOutFlows.length} behaviours have no flow`;
+		leftOutFlows.length > 0 ? haveNoFlow(leftOutFlows.length) : null;
+	const [wasOpened, setWasOpened] = useState(
+		() => sessionStorage.getItem(OPENED_KEY) === buildId,
+	);
+	// Before the end of the build, the list in the menu is not complete.
+	const news = wasOpened || isBuilding ? null : leftOut;
+	const onOpenChange = (isOpen: boolean) => {
+		if (!isOpen || isBuilding) return;
+		sessionStorage.setItem(OPENED_KEY, buildId);
+		setWasOpened(true);
+	};
 	const isWaiting = scores === "waiting" || scores === "failed";
 	const open = (id: string) => {
 		if (id === IMPORTANT)
@@ -116,14 +127,14 @@ function FlowsMenu({
 		else move({ type: "openTab", tab: { tab: "flow", flowId: id } });
 	};
 	return (
-		<DropdownMenu>
-			<WithHint hint={[name, leftOut].filter(Boolean).join(". ")}>
+		<DropdownMenu onOpenChange={onOpenChange}>
+			<WithHint hint={[name, news].filter(Boolean).join(". ")}>
 				<DropdownMenuTrigger
-					aria-label={["Flows", name, leftOut].filter(Boolean).join(", ")}
+					aria-label={["Flows", name, news].filter(Boolean).join(", ")}
 					className="flex h-7 w-44 shrink-0 items-center gap-1.5 rounded-4xl border px-2.5 text-left text-xs font-medium outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 data-popup-open:bg-muted"
 				>
 					<span className="min-w-0 flex-1 truncate">{name}</span>
-					{leftOut ? (
+					{news ? (
 						<TriangleAlert
 							aria-hidden
 							className="size-3 shrink-0 text-muted-foreground"

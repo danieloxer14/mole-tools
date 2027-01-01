@@ -5,7 +5,7 @@ import { useFlowsContext } from "./context";
 import { dragToScroll, goToNode } from "./FlowGraph";
 import { flowLetter, flowPaths, flowsOf, type PathStep } from "./groups";
 import type { FlowView, StepView } from "./model";
-import { fileName } from "./parts";
+import { fileName, WithHint } from "./parts";
 import { LARGE_PATH, layoutPath, SMALL_PATH } from "./path-layout";
 import type { TabPlace } from "./place";
 import { RowStep, useCurrentInSight } from "./RowStep";
@@ -45,20 +45,20 @@ export function FlowPicker({
 			)}
 		>
 			{members.map((each) => (
-				<button
-					key={each.id}
-					type="button"
-					aria-pressed={each === flow}
-					title={each.name}
-					className={cn(
-						"min-w-0 truncate rounded px-1 text-left text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-						each === flow && "bg-accent text-foreground underline",
-					)}
-					onClick={() => follow(each === flow ? group : each)}
-				>
-					<span className="font-semibold">{flowLetter(members, each)}</span>{" "}
-					{each.name}
-				</button>
+				<WithHint key={each.id} hint={each.name}>
+					<button
+						type="button"
+						aria-pressed={each === flow}
+						className={cn(
+							"min-w-0 truncate rounded px-1 text-left text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+							each === flow && "bg-accent text-foreground underline",
+						)}
+						onClick={() => follow(each === flow ? group : each)}
+					>
+						<span className="font-semibold">{flowLetter(members, each)}</span>{" "}
+						{each.name}
+					</button>
+				</WithHint>
 			))}
 		</fieldset>
 	);
@@ -255,7 +255,6 @@ export function FlowPath({
 						return step && corner ? (
 							<li
 								key={path.id}
-								data-path-step={path.id}
 								data-graph-node={path.id}
 								className={cn(
 									"absolute flex bg-background",
