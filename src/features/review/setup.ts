@@ -183,9 +183,7 @@ function remoteMatches(ref: MrRef, remote: string | null): boolean {
 	return normalizeRemote(remote) === normalizeRemote(reviewRemoteUrl(ref));
 }
 
-async function resolveReviewRepo(
-	input: ResolveRepoInput,
-): Promise<string> {
+async function resolveReviewRepo(input: ResolveRepoInput): Promise<string> {
 	const cwd = input.cwd ?? process.cwd();
 	const paths = input.paths ?? getReviewPaths(input.ref);
 	let cwdRemote: string | null = null;

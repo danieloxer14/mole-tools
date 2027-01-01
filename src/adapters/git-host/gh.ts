@@ -107,17 +107,15 @@ function parseJson(text: string, operation: string): unknown {
 	}
 }
 
-type GhSchema<T> = {
-	safeParse(value: unknown):
-		| { success: true; data: T }
-		| {
-				success: false;
-				error: { issues: { message: string; path?: readonly unknown[] }[] };
-		  };
-};
-
 function parsePayload<T>(
-	schema: GhSchema<T>,
+	schema: {
+		safeParse(value: unknown):
+			| { success: true; data: T }
+			| {
+					success: false;
+					error: { issues: { message: string; path?: readonly unknown[] }[] };
+			  };
+	},
 	value: unknown,
 	operation: string,
 ): T {
@@ -165,50 +163,24 @@ function noteFromComment(comment: {
 }
 
 export class GhAdapter implements GitHost {
-	readonly host: string;
-	private readonly execFn: GhExec;
+	constructor(private readonly execFn: GhExec = defaultGhExec) {}
 
-	constructor(options: { host?: string; exec?: GhExec } = {}) {
-		this.host = options.host ?? "github.com";
-		this.execFn = options.exec ?? defaultGhExec;
-	}
-
-	private async lookup<T>(
-		args: string[],
-		schema: GhSchema<T>,
-		operation: string,
-	): Promise<T | null> {
-		let result: GhExecResult;
+	private async currentLogin(host: string): Promise<string | null> {
+		const operation = "current user";
+		let exitCode: number | null = null;
 		try {
-			result = await this.execFn(args);
-		} catch (error) {
-			logger.warn("gh.lookup.failed", {
-				operation,
-				exitCode: null,
-				error: errorMessage(error),
-			});
-			return null;
-		}
-
-		if (result.exitCode !== 0 || !result.stdout.trim()) {
-			logger.warn("gh.lookup.failed", {
-				operation,
-				exitCode: result.exitCode,
-				error: result.stderr.trim() || "empty response",
-			});
-			return null;
-		}
-
-		try {
+			const result = await this.execFn(["api", "--hostname", host, "user"]);
+			exitCode = result.exitCode;
+			if (exitCode !== 0) throw ghApiError(result, operation);
 			return parsePayload(
-				schema,
+				GhUserSchema,
 				parseJson(result.stdout, operation),
 				operation,
-			);
+			).login;
 		} catch (error) {
 			logger.warn("gh.lookup.failed", {
 				operation,
-				exitCode: result.exitCode,
+				exitCode,
 				error: errorMessage(error),
 			});
 			return null;
@@ -471,12 +443,7 @@ export class GhAdapter implements GitHost {
 			}
 		}
 
-		const user = await this.lookup(
-			["api", "--hostname", ref.host, "user"],
-			GhUserSchema,
-			"current user",
-		);
-		return { latestByUser, currentUser: user?.login ?? null };
+		return { latestByUser, currentUser: await this.currentLogin(ref.host) };
 	}
 
 	async fetchApprovalState(ref: MrRef): Promise<MrApprovalState> {

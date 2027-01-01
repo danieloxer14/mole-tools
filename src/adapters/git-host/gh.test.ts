@@ -30,7 +30,7 @@ function makeGh(script: Record<string, GhExecResult | Error>) {
 
 		return result;
 	};
-	return { adapter: new GhAdapter({ host: "github.com", exec }), calls };
+	return { adapter: new GhAdapter(exec), calls };
 }
 
 async function rejectedBy(promise: Promise<unknown>): Promise<unknown> {
@@ -293,12 +293,18 @@ describe("GhAdapter", () => {
 			});
 		});
 
-		test("keeps approvals but sets currentUser null when user lookup fails", async () => {
+		test.each([
+			["fails", fail("not authenticated")],
+			["rejects", new Error("gh is missing")],
+			["is blank", ok(" ")],
+			["is not JSON", ok("<html>")],
+			["has no login", ok(JSON.stringify({ id: 7 }))],
+		])("keeps approvals but sets currentUser null when the user lookup %s", async (_case, user) => {
 			const { adapter, calls } = makeGh({
 				[reviewsArgs.join(" ")]: ok(
 					JSON.stringify([[makeReview(1, "OctoCat", "APPROVED")]]),
 				),
-				[userArgs.join(" ")]: fail("not authenticated"),
+				[userArgs.join(" ")]: user,
 			});
 
 			await expect(adapter.fetchApprovalState(ref)).resolves.toEqual({
@@ -397,7 +403,7 @@ describe("GhAdapter", () => {
 				}
 				throw new Error(`Unexpected gh call: ${args.join(" ")}`);
 			};
-			const adapter = new GhAdapter({ host: "github.com", exec });
+			const adapter = new GhAdapter(exec);
 
 			await expect(adapter.unapproveMr(ref)).resolves.toEqual({
 				approved: false,

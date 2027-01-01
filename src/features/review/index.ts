@@ -10,7 +10,6 @@ import { SkillStore, skillsDir } from "../../adapters/skills/store";
 import type { Context } from "../../core/context";
 import type { GitHost, HostDiscussion } from "../../ports/git-host";
 import { parseFileDiffs } from "../../shared/diff-parse";
-import { gitHostTargetForReview } from "../../shared/git-host-target";
 import { type MrRef, parseReviewUrl } from "../../shared/mr-url";
 import { Recorder } from "./analytics/recorder";
 import { analyticsPath } from "./analytics/store";
@@ -56,7 +55,7 @@ export async function runReviewFlow(
 	args: ReviewArgs,
 ): Promise<ReviewFlowResult> {
 	const { provider, ref } = parseReviewUrl(args.url);
-	const host = ctx.gitHostFor(gitHostTargetForReview(provider, ref));
+	const host = ctx.gitHostFor(provider);
 	const mr = await host.fetchMr(ref);
 	let discussions: HostDiscussion[] = [];
 	try {

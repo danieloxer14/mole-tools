@@ -172,11 +172,7 @@ function mapApprovalIdentity(value: unknown, operation: string): string {
 	}
 	return identity;
 }
-function mapMergeRequest(
-	payload: GitLabMergeRequest,
-	ref: MrRef,
-	operation: string,
-): MrDetail {
+function mapMergeRequest(payload: GitLabMergeRequest, ref: MrRef): MrDetail {
 	if (payload.iid !== ref.iid) {
 		throw new PortError(
 			`GitLab merge request IID mismatch: requested ${ref.iid}, received ${payload.iid}`,
@@ -185,7 +181,7 @@ function mapMergeRequest(
 
 	const author = payload.author.username ?? payload.author.name;
 	if (!author) {
-		throw invalidPayload(operation, "author has no username or name");
+		throw invalidPayload("merge request", "author has no username or name");
 	}
 
 	const diffRefs: DiffRefs = {
@@ -247,8 +243,9 @@ export class GlabAdapter implements GitHost {
 			documents[0],
 			"merge request",
 		);
-		return mapMergeRequest(payload, ref, "merge request");
+		return mapMergeRequest(payload, ref);
 	}
+
 	/** The names that a GitLab approval can give for the signed-in user. */
 	private async currentUser(): Promise<{
 		handle: string;

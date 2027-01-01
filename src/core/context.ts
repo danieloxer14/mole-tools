@@ -8,7 +8,7 @@ import { GlabAdapter } from "../adapters/git-host/glab";
 import { JiraAdapter } from "../adapters/issue-tracker/jira";
 import type { PromptAgentName } from "../adapters/prompts/frontmatter";
 import { GitAdapter } from "../adapters/vcs/git";
-import type { GitHost, GitHostTarget } from "../ports/git-host";
+import type { GitHost, GitHostProvider } from "../ports/git-host";
 import type { IssueTracker } from "../ports/issue-tracker";
 import type { ReviewAgent } from "../ports/review-agent";
 import type { UiPort } from "../ports/ui";
@@ -26,7 +26,7 @@ export interface Context {
 	vcs: Vcs;
 	createReviewAgent(override?: ReviewAgentOverride): ReviewAgent;
 	issues: IssueTracker | null;
-	gitHostFor(target: GitHostTarget): GitHost;
+	gitHostFor(provider: GitHostProvider): GitHost;
 }
 
 export function resolveReviewAgentConfig(
@@ -82,8 +82,10 @@ export function buildContext(input: {
 	reviewAgent?: ReviewAgent;
 }): Context {
 	const { config, ui, reviewAgent } = input;
-	const glab = new GlabAdapter();
-	const github = new Map<string, GhAdapter>();
+	const gitHosts: Record<GitHostProvider, GitHost> = {
+		gitlab: new GlabAdapter(),
+		github: new GhAdapter(),
+	};
 
 	return {
 		config,
@@ -99,15 +101,6 @@ export function buildContext(input: {
 						email: config.jira.email,
 					})
 				: null,
-		gitHostFor: (target) => {
-			if (target.provider === "gitlab") return glab;
-			const key = target.host.toLowerCase();
-			let adapter = github.get(key);
-			if (!adapter) {
-				adapter = new GhAdapter({ host: key });
-				github.set(key, adapter);
-			}
-			return adapter;
-		},
+		gitHostFor: (provider) => gitHosts[provider],
 	};
 }

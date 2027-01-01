@@ -3,9 +3,6 @@ import type { DiffLineSelection } from "../shared/diff-selection";
 import type { MrRef } from "../shared/mr-url";
 
 export type GitHostProvider = "gitlab" | "github";
-export type GitHostTarget =
-	| { provider: "gitlab" }
-	| { provider: "github"; host: string };
 
 export interface DiffRefs {
 	baseSha: string;

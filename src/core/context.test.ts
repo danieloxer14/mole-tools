@@ -7,6 +7,7 @@ import { OmpAgentAdapter } from "../adapters/agent/omp";
 import { ConfigSchema } from "../adapters/config/schema";
 import { GhAdapter } from "../adapters/git-host/gh";
 import { GlabAdapter } from "../adapters/git-host/glab";
+import { JiraAdapter } from "../adapters/issue-tracker/jira";
 import { buildContext, resolveReviewAgentConfig } from "./context";
 
 const config = ConfigSchema.parse({});
@@ -123,29 +124,31 @@ test("override decides the model without inheriting configured model", () => {
 	});
 });
 
-test("composes a GitLab host and cached GitHub hosts", () => {
-	const context = buildContext({
-		config,
+test("gives the adapter of each Git host", () => {
+	const context = buildContext({ config, ui: new FakeUiPort() });
+
+	expect(context.gitHostFor("gitlab")).toBeInstanceOf(GlabAdapter);
+	expect(context.gitHostFor("github")).toBeInstanceOf(GhAdapter);
+});
+
+test.each([
+	["complete settings", {}, true],
+	["Jira off", { enabled: false }, false],
+	["no URL", { url: undefined }, false],
+	["no API key", { apiKey: undefined }, false],
+])("wires Jira with %s", (_case, change, wired) => {
+	const jira = {
+		enabled: true,
+		url: "https://jira.example.com",
+		email: "me@example.com",
+		apiKey: "key",
+		...change,
+	};
+	const { issues } = buildContext({
+		config: ConfigSchema.parse({ jira }),
 		ui: new FakeUiPort(),
 	});
-	const gitLabHost = context.gitHostFor({ provider: "gitlab" });
-	const githubHost = context.gitHostFor({
-		provider: "github",
-		host: "GitHub.com",
-	});
 
-	expect(gitLabHost).toBeInstanceOf(GlabAdapter);
-	expect(githubHost).toBeInstanceOf(GhAdapter);
-	expect((githubHost as GhAdapter).host).toBe("github.com");
-	expect(context.gitHostFor({ provider: "github", host: "github.com" })).toBe(
-		githubHost,
-	);
-
-	const gheHost = context.gitHostFor({
-		provider: "github",
-		host: "GHE.Example.com",
-	});
-	expect(gheHost).toBeInstanceOf(GhAdapter);
-	expect(gheHost).not.toBe(githubHost);
-	expect((gheHost as GhAdapter).host).toBe("ghe.example.com");
+	if (wired) expect(issues).toBeInstanceOf(JiraAdapter);
+	else expect(issues).toBeNull();
 });

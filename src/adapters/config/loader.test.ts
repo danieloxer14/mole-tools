@@ -3,11 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PortError } from "../../core/errors";
-import {
-	CONFIG_TEMPLATE_TEXT,
-	loadConfig,
-	updateConfig,
-} from "./loader";
+import { CONFIG_TEMPLATE_TEXT, loadConfig, updateConfig } from "./loader";
 
 let dir: string;
 
