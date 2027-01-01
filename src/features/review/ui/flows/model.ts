@@ -111,6 +111,8 @@ export interface FlowView {
 	stops: readonly StopView[];
 	/** Each step one time, for the counters. */
 	stepIds: readonly string[];
+	/** The flows that this tab joins. Its stops are then their steps, each one time. */
+	members?: readonly FlowView[];
 }
 
 export interface FlowsModel {

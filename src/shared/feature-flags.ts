@@ -16,6 +16,13 @@ export const FEATURE_FLAGS = [
 		defaultEnabled: false,
 	},
 	{
+		id: "grouped-flows",
+		label: "Grouped flows (experiment)",
+		description:
+			"In Flows, put flows that share steps in one tab, as one path with branches, so you review each shared step once. It needs no new flows.",
+		defaultEnabled: false,
+	},
+	{
 		id: "analytics",
 		label: "Analytics",
 		description:

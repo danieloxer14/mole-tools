@@ -14,6 +14,7 @@ import { FeatureFlagStore, featureFlagsPath } from "./store";
 const DEFAULTS = {
 	"one-pager": false,
 	flows: false,
+	"grouped-flows": false,
 	analytics: false,
 } as const;
 

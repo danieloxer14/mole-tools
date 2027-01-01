@@ -9,13 +9,17 @@ import { Button } from "../components/ui/button";
 import { publishToPage } from "../diff/DiffHeader";
 import { FlowsContext, type FlowsHost } from "./context";
 import { FlowGraph } from "./FlowGraph";
+import { LargeFlowPath } from "./FlowPath";
+import { FlowsRow } from "./FlowsRow";
 import { FlowTabs, type ScoreState } from "./FlowTabs";
 import { useGraphView } from "./graph-view";
+import { groupFlows } from "./groups";
 import { LinkList } from "./LinkList";
 import { buildModel, buildStatus, countOutside, type StepView } from "./model";
 import { NoFlows } from "./NoFlows";
 import { PlaceBar } from "./PlaceBar";
 import { Preview } from "./Preview";
+import { findFlow } from "./place";
 import { createPointing, PointingContext } from "./pointing";
 import { StepPage } from "./StepPage";
 import { usePlace } from "./use-place";
@@ -52,7 +56,7 @@ export function FlowsPage({
 }) {
 	const { steps, links, flows, outsideUses, implementations, viewed } = content;
 	const { drafts, discussions } = host.comments;
-	const model = useMemo(
+	const ownFlows = useMemo(
 		() =>
 			buildModel({
 				steps,
@@ -63,6 +67,12 @@ export function FlowsPage({
 				diff,
 			}),
 		[steps, links, flows, outsideUses, implementations, diff],
+	);
+	// A new flow can change the groups, and then a place in a group is another step.
+	const isGrouped = host.groupsFlows === true && !isBuilding;
+	const model = useMemo(
+		() => (isGrouped ? { ...ownFlows, flows: groupFlows(ownFlows) } : ownFlows),
+		[ownFlows, isGrouped],
 	);
 	const scoreState = !outOfDate
 		? SCORE_STATES[host.importance.status ?? "pending"]
@@ -118,8 +128,8 @@ export function FlowsPage({
 	const visit = place?.visit;
 	const graphView = useGraphView();
 	const at = place?.now.at;
-	const flow =
-		at?.tab === "flow" && model.flows.find(({ id }) => id === at.flowId);
+	const found = at?.tab === "flow" ? findFlow(model.flows, at.flowId) : null;
+	const flow = found?.flow;
 	const graphFlow = graphView.isWanted && flow;
 	const showsGraph = Boolean(graphFlow);
 	// A new one for each visit, so nothing that was open stays open.
@@ -173,6 +183,7 @@ export function FlowsPage({
 				host={host}
 			/>
 		);
+	const Row = host.groupsFlows ? FlowsRow : FlowTabs;
 	return (
 		<FlowsContext.Provider
 			value={{
@@ -197,7 +208,7 @@ export function FlowsPage({
 			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
 				{/* The floating agent panel starts below these rows. */}
 				<div ref={publishToPage} className="shrink-0">
-					<FlowTabs
+					<Row
 						leftOutFlows={content.leftOutFlows}
 						important={important}
 						scores={scoreState}
@@ -221,7 +232,14 @@ export function FlowsPage({
 						<LinkList key={`${visit} ${showsGraph}`} />
 						<Preview step={step} />
 					</PointingContext.Provider>
-					{graphFlow ? (
+					{graphFlow && found && at?.tab === "flow" && host.groupsFlows ? (
+						<LargeFlowPath
+							key={found.tab.id}
+							tab={found.tab}
+							flow={graphFlow}
+							at={at}
+						/>
+					) : graphFlow ? (
 						// A new flow starts at its own open step.
 						<FlowGraph key={graphFlow.id} flow={graphFlow} />
 					) : null}

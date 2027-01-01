@@ -501,8 +501,8 @@ choice applies immediately and is saved as `appearance.colorTheme`
 
 #### Features
 
-The **Features** tab manages the three review feature flags, **One pager**,
-**Flows** and **Analytics**. All are off until you turn them on. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
+The **Features** tab manages the review feature flags: **One pager**, **Flows**, the
+experiment **Grouped flows**, and **Analytics**. All are off until you turn them on. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
 keyed by flag ID, for example `{ "one-pager": false }`. Missing files or keys
 default to off; invalid files also use defaults and are not rewritten until a
 toggle. Unknown keys are preserved when a flag is changed. Review importance
@@ -604,6 +604,12 @@ comments, tags, importance and viewed marks are the same as in Code.
 
 With the flag off, there is no Flows view and no Flows prompt, and nothing of it runs.
 
+**Experiment: grouped flows.** The `grouped-flows` flag puts flows that share at
+least half of their steps in one tab. The row of stops is then one path with
+branches, and each step is there once. An open step says what each flow does
+there. Press a flow above the path to follow only that one. It uses the saved
+flows, so no agent runs.
+
 #### Analytics
 
 The `analytics` flag records what you do in a review, to compare **Flows** with
@@ -616,7 +622,6 @@ request, from 1 to 5. You can close it.
 
 You choose the mode of each pull request, so the dashboard shows how the groups
 differ, and never says that a mode is better.
-
 
 - **What is recorded:** which pull request, file and step you opened, how long you
   looked at it, what you marked as viewed, approvals, runs of the agent, and how

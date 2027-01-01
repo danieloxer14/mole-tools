@@ -218,7 +218,7 @@ function outOfSight(start: number, size: number, view: number): number {
 }
 
 /** A drag on the background scrolls the graph. */
-const dragToScroll = {
+export const dragToScroll = {
 	onPointerDown(event: PointerEvent<HTMLDivElement>) {
 		const { target, currentTarget, button, pointerType, pointerId } = event;
 		if (button !== 0 || pointerType !== "mouse") return;
@@ -241,9 +241,7 @@ const dragToScroll = {
 };
 
 function focusNode(view: HTMLElement | null, id: string): void {
-	view
-		?.querySelector<HTMLElement>(`[data-graph-node="${id}"] [data-open-step]`)
-		?.focus();
+	view?.querySelector<HTMLElement>(`[data-graph-node="${id}"] button`)?.focus();
 }
 
 const DIRECTIONS: Record<string, { x: number; y: number }> = {
@@ -254,7 +252,7 @@ const DIRECTIONS: Record<string, { x: number; y: number }> = {
 };
 
 /** The arrow keys go to the nearest node in their direction. */
-function goToNode(
+export function goToNode(
 	event: KeyboardEvent<HTMLElement>,
 	places: ReadonlyMap<string, { x: number; y: number }>,
 	/** Where the keys start. */

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { FileSummary } from "../components/FileSummary";
 import { ReviewSplitter } from "../components/ReviewSplitter";
 import { useFlowsContext } from "./context";
@@ -7,6 +7,7 @@ import { LinkedSteps } from "./LinkedSteps";
 import type { StepView } from "./model";
 import { CommentCount, StepLink, StepName } from "./parts";
 import { usePointingStore } from "./pointing";
+import { StepContexts } from "./StepContexts";
 import { StepDiff } from "./StepDiff";
 import { StepTests, TestsToggle } from "./StepTests";
 import { useSideColumns } from "./side-columns";
@@ -20,6 +21,8 @@ export function StepPage({ step }: { step: StepView }) {
 	const { place, pane, host, status, showsGraph } = useFlowsContext();
 	const store = usePointingStore();
 	const { style, splitterProps } = useSideColumns();
+	// It stays when the user goes to another step.
+	const [showsAllContexts, setShowsAllContexts] = useState(false);
 	const own = status.get(step.id);
 	const hasCallers = step.callers.length + step.outsideUses.length > 0;
 	const hasNeeds = step.needs.length > 0;
@@ -90,6 +93,11 @@ export function StepPage({ step }: { step: StepView }) {
 							<p className="text-xs text-muted-foreground">Made without AI</p>
 						) : null}
 						{isAlone ? <AloneNote step={step} /> : null}
+						<StepContexts
+							stepId={step.id}
+							showsAll={showsAllContexts}
+							onShowAllChange={setShowsAllContexts}
+						/>
 					</div>
 					<StepDiff step={step} tests={<TestsToggle step={step} />} />
 					<StepTests step={step} />

@@ -497,6 +497,7 @@ function ReviewApp({
 	const [selectedPath, setSelectedPath] = useState<string | null>(null);
 	const onePagerEnabled = useConfirmedFeatureFlag("one-pager");
 	const flowsEnabled = useConfirmedFeatureFlag("flows");
+	const groupsFlows = useConfirmedFeatureFlag("grouped-flows");
 	const onePager = useOnePager(token, onePagerEnabled);
 	const flows = useFlows(
 		token,
@@ -2655,6 +2656,7 @@ function ReviewApp({
 						onRebuild={rebuildFlows}
 						host={{
 							token,
+							groupsFlows,
 							comments: diffComments,
 							importance,
 							largeFileLineThreshold: data.largeFileLineThreshold,

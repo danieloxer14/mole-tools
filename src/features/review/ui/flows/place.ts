@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CodePlace } from "../../flows/schema";
-import type { FlowsModel } from "./model";
+import type { FlowsModel, FlowView } from "./model";
 
 /** Which step is open, and how the user got there. */
 
@@ -84,6 +84,18 @@ const isSameStop = (a: TabPlace, b: TabPlace): boolean =>
 		? b.tab === "flow" && a.flowId === b.flowId && a.stop === b.stop
 		: b.tab === "important" && a.stepId === b.stepId;
 
+/** A flow, and the tab that has it. The flows of a group have no tab of their own. */
+export function findFlow(
+	flows: readonly FlowView[],
+	flowId: string,
+): { flow: FlowView; tab: FlowView } | null {
+	for (const tab of flows) {
+		const flow = [tab, ...(tab.members ?? [])].find(({ id }) => id === flowId);
+		if (flow) return { flow, tab };
+	}
+	return null;
+}
+
 /** Null when the flow has no such stop. */
 function stopAt(
 	at: TabPlace,
@@ -91,7 +103,7 @@ function stopAt(
 ): Stop | null {
 	const stepId =
 		at.tab === "flow"
-			? flows.find(({ id }) => id === at.flowId)?.stops[at.stop]?.stepId
+			? findFlow(flows, at.flowId)?.flow.stops[at.stop]?.stepId
 			: at.stepId;
 	return stepId === undefined ? null : { at, stepId };
 }
@@ -118,6 +130,10 @@ function firstStop(tab: TabId, content: PlaceContent): Stop | null {
 
 function tabAfter(tab: TabId, { flows }: PlaceContent): TabId | null {
 	if (tab.tab === "important") return null;
+	const found = findFlow(flows, tab.flowId);
+	// After one flow of a group, the user goes on with the whole group.
+	if (found && found.tab !== found.flow)
+		return { tab: "flow", flowId: found.tab.id };
 	const next = flows[flows.findIndex(({ id }) => id === tab.flowId) + 1];
 	return next ? { tab: "flow", flowId: next.id } : { tab: "important" };
 }

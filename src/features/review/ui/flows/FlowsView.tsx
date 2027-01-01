@@ -122,7 +122,8 @@ function Body({
 					/>
 				)}
 				<FlowsPage
-					key={shown.buildId}
+					// Another choice has other tabs, so the place starts again.
+					key={`${shown.buildId} ${host.groupsFlows}`}
 					{...shown}
 					diff={diff}
 					isBuilding={isBuilding}
