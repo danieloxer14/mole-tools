@@ -1,6 +1,6 @@
 # Flows: features and acceptance criteria
 
-**Status:** Approved by Daniel on 2026-12-31. The build follows [plan.md](plan.md).
+**Status:** Implemented, behind the feature flag `flows`. Approved by Daniel on 2026-12-31. The build followed [plan.md](plan.md).
 **Design:** [architecture.md](architecture.md). **Build order:** [plan.md](plan.md).
 **Parent feature:** [Interactive review](../review/interactive-review.md)
 
@@ -752,7 +752,7 @@ Source: Default. These are the rules of the review feature.
 
 ### X7. Speed
 
-- **X7.1** A PR with about 60 files and 2,500 changed lines is ready in less than 5 minutes, and its first flow in less than 3.5 minutes. The measured times are about 4.5 and 3.2 minutes, with Codex.
+- **X7.1** A PR with about 60 files and 2,500 changed lines is ready in less than 5 minutes, and its first flow in less than 3.5 minutes. The measured times are about 4.3 and 2.5 minutes, with Claude. Codex needed about 5 minutes for 1,300 lines.
 
 Source: make it faster: **Daniel, 12-31** (he approved the improvement). The numbers: Default. Correct flows are more important than speed.
 

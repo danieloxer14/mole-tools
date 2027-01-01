@@ -1,6 +1,6 @@
 # Flows: build order
 
-**Status:** Approved on 2026-12-31. **Features:** [features.md](features.md). **Design:** [architecture.md](architecture.md).
+**Status:** Implemented. Approved on 2026-12-31. **Features:** [features.md](features.md). **Design:** [architecture.md](architecture.md).
 
 The build is in this worktree. Each slice is one or more local commits, leaves the app
 usable, and is behind the flag `flows` where the user can see it. The draft is only a

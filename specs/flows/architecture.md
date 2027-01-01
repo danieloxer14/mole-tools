@@ -1,6 +1,6 @@
 # Flows: architecture
 
-**Status:** Approved on 2026-12-31. **Features:** [features.md](features.md). **Build order:** [plan.md](plan.md).
+**Status:** Implemented. Approved on 2026-12-31. **Features:** [features.md](features.md). **Build order:** [plan.md](plan.md).
 
 IDs such as `P5.2` are criteria in the feature list. "The draft" is commit `39eead7` of the
 Flows prototype.

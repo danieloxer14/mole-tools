@@ -38,4 +38,4 @@ output. It also gave links between steps by their title, and the app could not c
 - One build starts many processes of the agent. This can reach the limits of an account.
 - The build uses many tokens. The largest test had 11.5 million input tokens, most of them from the cache.
 - Equal builds can give other flows. Tests check the rules of the app, and not the words of the agent.
-- The calls were tested with Codex only. Claude and OMP need a real test before the release.
+- The calls were tested with Claude and Codex on real pull requests. OMP was not tested.
