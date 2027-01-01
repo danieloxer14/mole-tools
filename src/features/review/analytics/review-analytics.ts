@@ -10,7 +10,7 @@ import { importanceProgress } from "../importance-progress";
 import type { ChatMeta, Draft, ReviewState } from "../state";
 import type { ChatEntry } from "../store";
 import { EVENTS, type EventFields, type EventName, type Mode } from "./events";
-import { DiffFacts, type LayerFile, wasShown } from "./facts";
+import { DiffFacts, type LayerFile, wasShownIn } from "./facts";
 import { type Observation, ObservationsSchema } from "./observations";
 import type { Recorder } from "./recorder";
 import type { PastEvents } from "./store";
@@ -309,7 +309,8 @@ export class ReviewAnalytics {
 			approval,
 			discussions,
 			this.approval ? "app" : "remote",
-			(past) => past.wasApproved(prIdOf(state.mr)) === false,
+			// The `pr_opened` of the same read knows the new approval already.
+			(past, at) => past.wasApproved(prIdOf(state.mr), at) === false,
 		);
 	}
 
@@ -318,7 +319,7 @@ export class ReviewAnalytics {
 		approval: MrApprovalState,
 		discussions: readonly HostDiscussion[],
 		source: "app" | "remote",
-		isNew: (past: PastEvents) => boolean = () => true,
+		isNew: (past: PastEvents, at: string) => boolean = () => true,
 	): void {
 		const facts = this.factsOf(state);
 		const at = this.approval?.at ?? now();
@@ -333,7 +334,7 @@ export class ReviewAnalytics {
 				state,
 				{ at, mode: source === "app" ? mode : null },
 				(past) =>
-					isNew(past)
+					isNew(past, at)
 						? {
 								source,
 								...sizeOf(facts),
@@ -490,15 +491,13 @@ export class ReviewAnalytics {
 		mode: Mode | null = this.mode,
 	): void {
 		const facts = this.factsOf(state);
+		const wasShown = shownBefore(state);
 		const mark = (file: string, is_done: boolean) => {
 			const code = facts.file(file);
 			this.add("file_marked_done", state, { mode }, (past) => ({
 				is_done,
 				...code,
-				was_opened: wasShown(
-					{ files: [file], ranges: code.ranges },
-					past.openedCode(prIdOf(state.mr)),
-				),
+				was_opened: wasShown(past)({ files: [file], ranges: code.ranges }),
 			}));
 		};
 		for (const file of after) if (!before.includes(file)) mark(file, true);
@@ -511,6 +510,7 @@ export class ReviewAnalytics {
 		before: Readonly<Record<string, string>>,
 	): void {
 		const facts = this.flowFacts(state, flows);
+		const wasShown = shownBefore(state);
 		for (const step of flows.steps) {
 			const is_done = flows.viewed[step.id] !== undefined;
 			if (is_done === (before[step.id] !== undefined)) continue;
@@ -524,7 +524,7 @@ export class ReviewAnalytics {
 					...code,
 					build_id: flows.buildId,
 					step_id: step.id,
-					was_opened: wasShown(code, past.openedCode(prIdOf(state.mr))),
+					was_opened: wasShown(past)(code),
 				}),
 			);
 		}
@@ -696,6 +696,15 @@ export class ReviewAnalytics {
 
 /** The page shows another revision, or a build that is gone. */
 const UNKNOWN_CODE = { changed_lines: null, importance: null, ranges: null };
+
+/** One press can mark hundreds of steps, and all of them need the same views. */
+function shownBefore({ mr }: ReviewState) {
+	let wasShown: ReturnType<typeof wasShownIn> | null = null;
+	return (past: PastEvents) => {
+		wasShown ??= wasShownIn(past.openedCode(prIdOf(mr)));
+		return wasShown;
+	};
+}
 
 const sizeOf = (facts: DiffFacts) => {
 	const { changed_lines, changed_files } = facts.size();

@@ -50,7 +50,7 @@ export interface PastEvents {
 	/** The code of the PR that was shown. A preview does not count. */
 	openedCode(prId: string): OpenedCode;
 	/** If the PR had an approval of the user. Null when nothing says it. */
-	wasApproved(prId: string): boolean | null;
+	wasApproved(prId: string, before: string): boolean | null;
 }
 
 export interface OpenedCode {
@@ -168,14 +168,14 @@ export class AnalyticsStore implements PastEvents {
 		};
 	}
 
-	wasApproved(prId: string): boolean | null {
+	wasApproved(prId: string, before: string): boolean | null {
 		const last = this.db
-			.query<{ event: string; is_approved: number | null }, [string]>(
-				`SELECT event, is_approved FROM pr_events WHERE pr_id = ?
+			.query<{ event: string; is_approved: number | null }, [string, string]>(
+				`SELECT event, is_approved FROM pr_events WHERE pr_id = ? AND at < ?
 				AND (event IN ('pr_approved', 'pr_unapproved') OR is_approved IS NOT NULL)
 				ORDER BY at DESC LIMIT 1`,
 			)
-			.get(prId);
+			.get(prId, before);
 		if (!last) return null;
 		return last.event === "pr_opened"
 			? last.is_approved === 1

@@ -366,6 +366,20 @@ test("finds an approval in the remote one time, and only when it is new", async 
 	expect(readEvents(second.path, "pr_opened")).toHaveLength(2);
 });
 
+test("finds an approval in the remote from between two runs", async () => {
+	const first = await setup();
+	await first.send("/api/state");
+	expect(await first.end("pr_approved")).toEqual([]);
+	for (let run = 0; run < 2; run++) {
+		const next = await setup({ path: first.path });
+		next.host.approved = true;
+		await next.send("/api/state");
+		expect(await next.end("pr_approved")).toMatchObject([
+			{ source: "remote", mode: null },
+		]);
+	}
+});
+
 test("an approval whose answer was lost is still from the app", async () => {
 	let isLost = false;
 	const review = await setup({

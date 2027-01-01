@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { parseFileDiff } from "../../../shared/diff-parse";
 import type { FlowStep } from "../flows/schema";
 import type { ImportanceFile } from "../importance";
-import { type CodeRange, DiffFacts, wasShown } from "./facts";
+import { type CodeRange, DiffFacts, wasShownIn } from "./facts";
 
 /** A renamed file with two changes, and a lock file. */
 const DIFF = [
@@ -109,14 +109,14 @@ test("a step has only its own lines, also the deleted ones of a renamed file", (
 
 test("old and new lines with one number are different lines", () => {
 	const ranges: CodeRange[] = [["src/cart.ts", "new", 2, 2, null]];
-	const opened = { files: new Set(["src/cart.ts"]), ranges };
+	const wasShown = wasShownIn({ files: new Set(["src/cart.ts"]), ranges });
 	const files = ["src/cart.ts"];
-	expect(wasShown({ files, ranges }, opened)).toBe(true);
+	expect(wasShown({ files, ranges })).toBe(true);
 	const old: CodeRange[] = [["src/cart.ts", "old", 2, 2, null]];
-	expect(wasShown({ files, ranges: old }, opened)).toBe(false);
+	expect(wasShown({ files, ranges: old })).toBe(false);
 	// A file with no text has only its name.
-	expect(wasShown({ files, ranges: [] }, opened)).toBe(true);
-	expect(wasShown({ files: ["logo.png"], ranges: [] }, opened)).toBe(false);
+	expect(wasShown({ files, ranges: [] })).toBe(true);
+	expect(wasShown({ files: ["logo.png"], ranges: [] })).toBe(false);
 });
 
 test("counts important lines that were opened and done one time", () => {

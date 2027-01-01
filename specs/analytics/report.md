@@ -114,7 +114,7 @@ They fire one time for each run of the agent. They do not fire for a saved resul
 **`flows_generated`** (asked)
 - Fields: `flow_count` int, `stop_count` int, `step_count` int, `steps_in_no_flow` int, `left_out_flows` int.
 - Fires: when the build is saved (`flows/route.ts`, `saver`), or when it failed or you stopped it (`flows/job.ts`, `FlowsJob.end`).
-- `steps_in_no_flow` counts all steps that no flow has. Tests are in it, because a flow never has a test as a stop.
+- `steps_in_no_flow` counts all steps that no flow has. Tests are in it, because a flow never has a test as a stop. So is the step that the app makes for files that `diff.ignore` hides.
 - Needed by: G11, C9.
 
 **`one_pager_generated`** (asked)

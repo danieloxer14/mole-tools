@@ -239,13 +239,18 @@ const linesIn = (ranges: readonly CodeRange[]): ReadonlySet<string> =>
 	);
 
 /** If all these lines are in the code that was shown. A file with no lines has only a name. */
-export function wasShown(
-	{ files, ranges }: { files: readonly string[]; ranges: readonly CodeRange[] },
-	opened: { files: ReadonlySet<string>; ranges: readonly CodeRange[] },
-): boolean {
-	if (ranges.length === 0) return files.every((file) => opened.files.has(file));
+export function wasShownIn(opened: {
+	files: ReadonlySet<string>;
+	ranges: readonly CodeRange[];
+}): (code: {
+	files: readonly string[];
+	ranges: readonly CodeRange[];
+}) => boolean {
 	const shown = linesIn(opened.ranges);
-	return [...linesIn(ranges)].every((line) => shown.has(line));
+	return ({ files, ranges }) =>
+		ranges.length === 0
+			? files.every((file) => opened.files.has(file))
+			: [...linesIn(ranges)].every((line) => shown.has(line));
 }
 
 function about(lines: readonly (readonly [file: string, line: Line])[]) {
