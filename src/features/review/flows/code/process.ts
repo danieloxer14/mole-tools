@@ -1,6 +1,5 @@
-import { join } from "node:path";
 import { logger } from "../../../../core/logger";
-import { isCompiled } from "../../../../shared/is-compiled";
+import { startSecondProcess } from "../../../../shared/second-process";
 import { type Analysis, CodeFactsSchema } from "../schema";
 import { isTypeScriptPath } from "./edges";
 import type { AnalysedStep } from "./step-links";
@@ -58,15 +57,7 @@ async function runLimited(
 	signal: AbortSignal,
 	limits: typeof LIMITS,
 ): Promise<{ output: string; errors: string; exitCode: number } | NoAnalysis> {
-	const child = Bun.spawn([...appCommand(), CODE_COMMAND], {
-		// Bun runs what a `bunfig.toml` in the current folder says, and that can be the repo.
-		cwd: "/",
-		// Variables such as GIT_DIR and BUN_OPTIONS change what git and Bun do.
-		env: { PATH: process.env.PATH, HOME: process.env.HOME },
-		stdin: new Blob([input]),
-		stdout: "pipe",
-		stderr: "pipe",
-	});
+	const child = startSecondProcess(CODE_COMMAND, input);
 	let stopped: NoAnalysis | null = null;
 	const stop = (reason: NoAnalysis) => {
 		stopped ??= reason;
@@ -99,13 +90,6 @@ async function runLimited(
 		signal.removeEventListener("abort", onAbort);
 		await memoryCheck;
 	}
-}
-
-/** The compiled app has its code inside. From source, Bun needs the first file. */
-function appCommand(): string[] {
-	return isCompiled()
-		? [process.execPath]
-		: [process.execPath, join(import.meta.dir, "../../../../index.tsx")];
 }
 
 /** macOS has no limit on the memory of one process, so the parent reads it. */

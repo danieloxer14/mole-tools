@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeAnswer } from "../../../../shared/second-process";
 import type { CodeFacts } from "../schema";
 import { blocksOf } from "./code-blocks";
 import { isTypeScriptPath } from "./edges";
@@ -10,11 +11,7 @@ import { createTypeScriptGraph, isReadableCode } from "./typescript-graph";
 /** The second process: one JSON object on stdin, and `CodeFacts` on stdout. */
 export async function runCodeAnalysis(): Promise<void> {
 	const input: CodeAnalysisInput = await Bun.stdin.json();
-	const facts = JSON.stringify(readCodeFacts(input));
-	// `Bun.write` to a pipe can stop in the middle of a large text and never end.
-	const { promise, resolve } = Promise.withResolvers<void>();
-	process.stdout.write(facts, () => resolve());
-	await promise;
+	await writeAnswer(JSON.stringify(readCodeFacts(input)));
 }
 
 function readCodeFacts({
