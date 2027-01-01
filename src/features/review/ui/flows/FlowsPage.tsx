@@ -1,5 +1,11 @@
 import { cn } from "cn";
-import { useEffect, useMemo, useRef } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+} from "react";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { FlowsContent } from "../../flows/schema";
 import { stepFiles } from "../../flows/step-lines";
@@ -8,13 +14,17 @@ import { Button } from "../components/ui/button";
 import { publishToPage } from "../diff/DiffHeader";
 import { FlowsContext, type FlowsHost } from "./context";
 import { FlowGraph } from "./FlowGraph";
+import { LargeFlowPath } from "./FlowPath";
+import { FlowsRow } from "./FlowsRow";
 import { FlowTabs, type ScoreState } from "./FlowTabs";
 import { useGraphView } from "./graph-view";
+import { groupFlows } from "./groups";
 import { LinkList } from "./LinkList";
 import { buildModel, buildStatus, countOutside, type StepView } from "./model";
 import { NoFlows } from "./NoFlows";
 import { PlaceBar } from "./PlaceBar";
 import { Preview } from "./Preview";
+import { findFlow } from "./place";
 import { createPointing, PointingContext } from "./pointing";
 import { StepPage } from "./StepPage";
 import { usePlace } from "./use-place";
@@ -51,7 +61,7 @@ export function FlowsPage({
 }) {
 	const { steps, links, flows, outsideUses, implementations, viewed } = content;
 	const { drafts, discussions } = host.comments;
-	const model = useMemo(
+	const ownFlows = useMemo(
 		() =>
 			buildModel({
 				steps,
@@ -62,6 +72,12 @@ export function FlowsPage({
 				diff,
 			}),
 		[steps, links, flows, outsideUses, implementations, diff],
+	);
+	// A new flow can change the groups, and then a place in a group is another step.
+	const isGrouped = host.groupsFlows === true && !isBuilding;
+	const model = useMemo(
+		() => (isGrouped ? { ...ownFlows, flows: groupFlows(ownFlows) } : ownFlows),
+		[ownFlows, isGrouped],
 	);
 	const scoreState = !outOfDate
 		? SCORE_STATES[host.importance.status ?? "pending"]
@@ -86,6 +102,7 @@ export function FlowsPage({
 		[outOfDate, discussions, model, diff],
 	);
 	const pane = useRef<HTMLElement>(null);
+	useSteadyCode(pane, isGrouped);
 	const { place, placeContent, important, move } = usePlace({
 		buildId,
 		model,
@@ -117,8 +134,8 @@ export function FlowsPage({
 	const visit = place?.visit;
 	const graphView = useGraphView();
 	const at = place?.now.at;
-	const flow =
-		at?.tab === "flow" && model.flows.find(({ id }) => id === at.flowId);
+	const found = at?.tab === "flow" ? findFlow(model.flows, at.flowId) : null;
+	const flow = found?.flow;
 	const graphFlow = graphView.isWanted && flow;
 	const showsGraph = Boolean(graphFlow);
 	// A new one for each visit, so nothing that was open stays open.
@@ -166,6 +183,12 @@ export function FlowsPage({
 				host={host}
 			/>
 		);
+	const row = {
+		leftOutFlows: content.leftOutFlows,
+		important,
+		scores: scoreState,
+		isBuilding,
+	};
 	return (
 		<FlowsContext.Provider
 			value={{
@@ -190,12 +213,11 @@ export function FlowsPage({
 			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
 				{/* The floating agent panel starts below these rows. */}
 				<div ref={publishToPage} className="shrink-0">
-					<FlowTabs
-						leftOutFlows={content.leftOutFlows}
-						important={important}
-						scores={scoreState}
-						isBuilding={isBuilding}
-					/>
+					{host.groupsFlows ? (
+						<FlowsRow buildId={buildId} {...row} />
+					) : (
+						<FlowTabs {...row} />
+					)}
 					<PlaceBar onViewedNext={viewedNext} />
 				</div>
 				<div className="relative flex min-h-0 flex-1 flex-col">
@@ -214,7 +236,14 @@ export function FlowsPage({
 						<LinkList key={`${visit} ${showsGraph}`} />
 						<Preview step={step} />
 					</PointingContext.Provider>
-					{graphFlow ? (
+					{graphFlow && found && at?.tab === "flow" && host.groupsFlows ? (
+						<LargeFlowPath
+							key={found.tab.id}
+							tab={found.tab}
+							flow={graphFlow}
+							at={at}
+						/>
+					) : graphFlow ? (
 						// A new flow starts at its own open step.
 						<FlowGraph key={graphFlow.id} flow={graphFlow} />
 					) : null}
@@ -239,6 +268,39 @@ export function FlowsPage({
 			</div>
 		</FlowsContext.Provider>
 	);
+}
+
+/**
+ * The groups can come or go while the user reads, at the end of a build or from the
+ * settings. The path and the texts above the code then have another height, so without
+ * this the code would jump.
+ */
+function useSteadyCode(
+	pane: RefObject<HTMLElement | null>,
+	isGrouped: boolean,
+): void {
+	const wasGrouped = useRef(isGrouped);
+	// During the render, the page is still as before.
+	const before =
+		wasGrouped.current === isGrouped ? null : firstLineInSight(pane.current);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Only this change moves the code.
+	useLayoutEffect(() => {
+		wasGrouped.current = isGrouped;
+		if (before && pane.current)
+			pane.current.scrollTop +=
+				before.line.getBoundingClientRect().top - before.top;
+	}, [isGrouped]);
+}
+
+/** Null at the top of the pane. The title of the step is there, and must stay in sight. */
+function firstLineInSight(pane: HTMLElement | null) {
+	if (!pane?.scrollTop) return null;
+	const paneTop = pane.getBoundingClientRect().top;
+	for (const line of pane.querySelectorAll("tr")) {
+		const { top } = line.getBoundingClientRect();
+		if (top >= paneTop) return { line, top };
+	}
+	return null;
 }
 
 /** Each key is in the tooltip of the button that does the same. */

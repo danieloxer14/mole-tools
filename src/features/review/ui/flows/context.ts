@@ -14,6 +14,8 @@ import type { PlaceAction, PlaceContent, PlaceState } from "./place";
 /** What the review app gives to the Flows view. */
 export interface FlowsHost {
 	token: string;
+	/** Grouped flows is on: flows that share steps are one path with branches. */
+	groupsFlows?: boolean;
 	/** The same drafts, discussions and tags as in Code. */
 	comments: DiffComments & {
 		drafts: readonly Draft[];

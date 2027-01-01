@@ -14,6 +14,7 @@ import { FeatureFlagStore, featureFlagsPath } from "./store";
 const DEFAULTS = {
 	"one-pager": false,
 	flows: false,
+	"grouped-flows": false,
 } as const;
 
 async function withTempDir(run: (dir: string) => Promise<void>): Promise<void> {

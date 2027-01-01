@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CodePlace } from "../../flows/schema";
-import type { FlowsModel } from "./model";
+import { groupFlows } from "./groups";
+import type { FlowsModel, FlowView } from "./model";
 
 /** Which step is open, and how the user got there. */
 
@@ -49,7 +50,8 @@ export interface PlaceState extends z.infer<typeof SavedStateSchema> {
 export type TabId = { tab: "flow"; flowId: string } | { tab: "important" };
 
 /** What the user can move in. It changes during a build, so the state has only IDs. */
-export interface PlaceContent extends Pick<FlowsModel, "flows" | "byId"> {
+export interface PlaceContent
+	extends Pick<FlowsModel, "flows" | "steps" | "byId"> {
 	/** The steps that the last tab shows. */
 	important: readonly string[];
 }
@@ -84,6 +86,18 @@ const isSameStop = (a: TabPlace, b: TabPlace): boolean =>
 		? b.tab === "flow" && a.flowId === b.flowId && a.stop === b.stop
 		: b.tab === "important" && a.stepId === b.stepId;
 
+/** A flow, and the tab that has it. The flows of a group have no tab of their own. */
+export function findFlow(
+	flows: readonly FlowView[],
+	flowId: string,
+): { flow: FlowView; tab: FlowView } | null {
+	for (const tab of flows) {
+		const flow = [tab, ...(tab.members ?? [])].find(({ id }) => id === flowId);
+		if (flow) return { flow, tab };
+	}
+	return null;
+}
+
 /** Null when the flow has no such stop. */
 function stopAt(
 	at: TabPlace,
@@ -91,7 +105,7 @@ function stopAt(
 ): Stop | null {
 	const stepId =
 		at.tab === "flow"
-			? flows.find(({ id }) => id === at.flowId)?.stops[at.stop]?.stepId
+			? findFlow(flows, at.flowId)?.flow.stops[at.stop]?.stepId
 			: at.stepId;
 	return stepId === undefined ? null : { at, stepId };
 }
@@ -118,6 +132,10 @@ function firstStop(tab: TabId, content: PlaceContent): Stop | null {
 
 function tabAfter(tab: TabId, { flows }: PlaceContent): TabId | null {
 	if (tab.tab === "important") return null;
+	const found = findFlow(flows, tab.flowId);
+	// After one flow of a group, the user goes on with the whole group.
+	if (found && found.tab !== found.flow)
+		return { tab: "flow", flowId: found.tab.id };
 	const next = flows[flows.findIndex(({ id }) => id === tab.flowId) + 1];
 	return next ? { tab: "flow", flowId: next.id } : { tab: "important" };
 }
@@ -279,6 +297,44 @@ export function movePlace(
 	}
 }
 
+/**
+ * The same place after Grouped flows was turned off. Each flow is also there without
+ * groups, but a group is not. So a stop of a group becomes the stop of its first flow that
+ * has the step.
+ */
+export function leaveGroups(
+	state: PlaceState,
+	content: Omit<PlaceContent, "important">,
+): PlaceState {
+	const { now, trail, tabs } = state;
+	const isGone = (at: TabPlace) =>
+		at.tab === "flow" && findFlow(content.flows, at.flowId) === null;
+	const places = [now, ...trail];
+	if (!places.some(({ at }) => isGone(at)) && !Object.values(tabs).some(isGone))
+		return state;
+	const groups = groupFlows(content);
+	const inFlow = (at: TabPlace): TabPlace => {
+		if (at.tab !== "flow" || !isGone(at)) return at;
+		const stepId = stopAt(at, { flows: groups })?.stepId;
+		for (const { id, stops } of findFlow(groups, at.flowId)?.tab.members ??
+			[]) {
+			const stop = stops.findIndex((each) => each.stepId === stepId);
+			if (stop >= 0) return { ...at, flowId: id, stop };
+		}
+		return at;
+	};
+	return {
+		...state,
+		now: { ...now, at: inFlow(now.at) },
+		trail: trail.map((place) => ({ ...place, at: inFlow(place.at) })),
+		tabs: Object.fromEntries(
+			Object.values(tabs)
+				.map(inFlow)
+				.map((at) => [tabKey(at), at]),
+		),
+	};
+}
+
 const STORAGE_KEY = "flows-place";
 const SavedPlaceSchema = z.object({
 	buildId: z.string(),
@@ -303,7 +359,11 @@ export function readPlace(
 		JSON.parse(storage.getItem(STORAGE_KEY) ?? "null"),
 	);
 	if (!saved.success || saved.data.buildId !== buildId) return null;
-	const { state } = saved.data;
+	// The scroll position is saved, so the page does not go to the line of a link again.
+	const state = leaveGroups(
+		{ ...saved.data.state, visit: 0, arrival: NOTHING_TO_SHOW },
+		content,
+	);
 	const places = [state.now, ...state.trail];
 	const stops = [...places.map(({ at }) => at), ...Object.values(state.tabs)];
 	const stepIds = [
@@ -311,8 +371,5 @@ export function readPlace(
 		...stops.map((at) => stopAt(at, content)?.stepId ?? ""),
 		...state.openTests,
 	];
-	// The scroll position is saved, so the page does not go to the line of a link again.
-	return stepIds.every((id) => content.byId.has(id))
-		? { ...state, visit: 0, arrival: NOTHING_TO_SHOW }
-		: null;
+	return stepIds.every((id) => content.byId.has(id)) ? state : null;
 }

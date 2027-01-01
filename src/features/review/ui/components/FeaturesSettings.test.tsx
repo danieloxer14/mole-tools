@@ -75,6 +75,40 @@ test("lists feature metadata and posts checkbox state", async () => {
 	).toBe("true");
 });
 
+test("a flag on top of another one waits for it, and keeps its choice", async () => {
+	let hasFlows = false;
+	globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+		if (init?.method === "POST")
+			hasFlows = JSON.parse(String(init.body)).enabled;
+		const flags: FeatureFlagView[] = [
+			{ ...flag, id: "flows", label: "Flows", enabled: hasFlows },
+			{
+				...flag,
+				id: "grouped-flows",
+				label: "Grouped flows",
+				enabled: true,
+				requires: "flows",
+			},
+		];
+		return response({ flags });
+	}) as typeof fetch;
+	const container = mount();
+	await act(async () => flushPromises());
+	const [flows, grouped] =
+		container.querySelectorAll<HTMLButtonElement>('[role="checkbox"]');
+	const state = () => [
+		grouped?.getAttribute("aria-checked"),
+		grouped?.getAttribute("aria-disabled"),
+	];
+	expect(state()).toEqual(["true", "true"]);
+	expect(container.textContent).toContain("Turn on Flows first.");
+
+	await act(async () => flows?.click());
+	await act(async () => flushPromises());
+	expect(state()).toEqual(["true", null]);
+	expect(container.textContent).not.toContain("Turn on Flows first.");
+});
+
 test("restores checkbox and shows inline alert when a toggle fails", async () => {
 	globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) =>
 		init?.method === "POST"

@@ -107,6 +107,10 @@ export function Centered({ children }: { children: ReactNode }) {
 	);
 }
 
-export function ViewedMark() {
-	return <Check role="img" aria-label="Viewed" className="size-3.5 shrink-0" />;
+export function ViewedMark({
+	className = "size-3.5 shrink-0",
+}: {
+	className?: string;
+}) {
+	return <Check role="img" aria-label="Viewed" className={className} />;
 }

@@ -9,7 +9,7 @@ import {
 import { Button } from "../components/ui/button";
 import { useFlowsContext } from "./context";
 import { StepName, WithHint } from "./parts";
-import { isSideTrip, nextTarget, previousTarget } from "./place";
+import { findFlow, isSideTrip, nextTarget, previousTarget } from "./place";
 
 /** The last places to show. The rest is one press of Back away. */
 const TRAIL_LENGTH = 2;
@@ -19,10 +19,20 @@ const OFF = "aria-disabled:opacity-50";
 
 /** Where the user is, how they got there, and how to go on. */
 export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
-	const { model, status, place, placeContent, move, graphView, showsGraph } =
-		useFlowsContext();
-	const isInFlow = place.now.at.tab === "flow";
-	const stop = isInFlow ? " stop" : "";
+	const {
+		host,
+		model,
+		status,
+		place,
+		placeContent,
+		move,
+		graphView,
+		showsGraph,
+	} = useFlowsContext();
+	const { at } = place.now;
+	const isInFlow = at.tab === "flow";
+	const found = isInFlow ? findFlow(model.flows, at.flowId) : null;
+	const stop = isInFlow ? (found?.flow.members ? " step" : " stop") : "";
 	const stepOf = (id: string | undefined) => model.byId.get(id ?? "");
 	const step = stepOf(place.now.stepId);
 	if (!step) return null;
@@ -59,7 +69,9 @@ export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
 						? "This list is not a flow, so it has no graph"
 						: showsGraph
 							? "Show the code"
-							: "Show the graph of this flow"
+							: host.groupsFlows
+								? "Show the path large, with every description"
+								: "Show the graph of this flow"
 				}
 				shortcut="G"
 			>
@@ -145,7 +157,11 @@ export function PlaceBar({ onViewedNext }: { onViewedNext: () => void }) {
 				>
 					{next?.opensTab
 						? next.at.tab === "flow"
-							? "Next flow"
+							? next.at.flowId === found?.tab.id
+								? "Whole group"
+								: findFlow(model.flows, next.at.flowId)?.flow.members
+									? "Next group"
+									: "Next flow"
 							: "Other changes"
 						: `${isAway ? "Go on with" : `Next${stop}`} ${nextStep?.label ?? ""}`}
 					<ArrowRight aria-hidden />

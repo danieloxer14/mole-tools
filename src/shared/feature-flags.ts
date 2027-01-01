@@ -15,6 +15,14 @@ export const FEATURE_FLAGS = [
 			"Follow what a user does through the changed code, one small step at a time, in a third main view beside Overview and Code. A button starts the agent that makes the flows.",
 		defaultEnabled: false,
 	},
+	{
+		id: "grouped-flows",
+		label: "Grouped flows (experiment)",
+		description:
+			"In Flows, show flows that share steps as one path with branches, so you review each shared step once. It uses the flows that you have, and starts no agent.",
+		defaultEnabled: false,
+		requires: "flows",
+	},
 ] as const;
 
 export type FeatureFlagId = (typeof FEATURE_FLAGS)[number]["id"];
@@ -31,6 +39,8 @@ export interface FeatureFlagView {
 	label: string;
 	description: string;
 	enabled: boolean;
+	/** This flag does nothing while that one is off. */
+	requires?: FeatureFlagId;
 }
 
 export function defaultFeatureFlagValues(): FeatureFlagValues {
@@ -40,10 +50,11 @@ export function defaultFeatureFlagValues(): FeatureFlagValues {
 }
 
 export function featureFlagViews(values: FeatureFlagValues): FeatureFlagView[] {
-	return FEATURE_FLAGS.map(({ id, label, description }) => ({
-		id,
-		label,
-		description,
-		enabled: values[id],
+	return FEATURE_FLAGS.map((flag) => ({
+		id: flag.id,
+		label: flag.label,
+		description: flag.description,
+		enabled: values[flag.id],
+		...("requires" in flag ? { requires: flag.requires } : {}),
 	}));
 }
