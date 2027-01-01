@@ -15,8 +15,10 @@ import {
 } from "../schema";
 import { filePath } from "../step-lines";
 import type { Ask, BuildSource, Question } from "./ask";
+import { askMissing } from "./check";
 import { fileBatches, stepBatches } from "./input";
-import { type PlannedFlow, planFlows } from "./plan";
+import { MAX_FLOWS } from "./limits";
+import { type Plan, type PlannedFlow, planFlows } from "./plan";
 import { askSteps, plainSteps } from "./steps";
 import { askTestLinks, testWork } from "./tests";
 import { askTexts, type ReadBase } from "./texts";
@@ -150,13 +152,14 @@ export async function buildFlows(
 	};
 
 	/** The most important flow is first, so a flow waits for the ones before it. */
-	const makeFlows = async (
+	const addFlows = async (
 		context: TraceContext,
 		planned: readonly PlannedFlow[],
+		first: number,
 	) => {
-		progress.flows.total = planned.length;
+		progress.flows.total += planned.length;
 		const traced = planned.map(async (plan, index) => {
-			const stops = await traceFlow(context, plan, index + 1);
+			const stops = await traceFlow(context, plan, first + index);
 			progress.flows.done++;
 			change();
 			return stops;
@@ -170,14 +173,43 @@ export async function buildFlows(
 				change(
 					reason
 						? { leftOutFlows: [...leftOutFlows, { name, reason }] }
-						: { flows: [...flows, { id: `f${index + 1}`, name, stops }] },
+						: { flows: [...flows, { id: `f${first + index}`, name, stops }] },
 				);
 			}
 		};
 		await Promise.all([show(), ...traced]);
 	};
 
-	const makeContent = async (planning: Promise<PlannedFlow[]>) => {
+	/** The flows of the plan, and then flows for what they do not show. */
+	const makeFlows = async (
+		context: TraceContext,
+		{ flows: planned, behaviours }: Plan,
+	) => {
+		// The check is one more call.
+		if (behaviours.length > 0) progress.flows.total++;
+		await addFlows(context, planned, 1);
+		if (behaviours.length === 0 || !content) return;
+		const { flows, leftOutFlows, steps } = content;
+		// A flow that is left out is named already, for all that it was planned for.
+		const named = new Set(leftOutFlows.map(({ name }) => name));
+		const open = behaviours.filter(({ flow }) => !flow || !named.has(flow));
+		const missing =
+			open.length > 0
+				? await askMissing(ask, source, { behaviours: open, flows, steps })
+				: null;
+		progress.flows.done++;
+		const room = MAX_FLOWS - flows.length;
+		const added = missing?.flows.slice(0, room) ?? [];
+		const noRoom = (missing?.flows.slice(room) ?? []).flatMap((flow) =>
+			flow.behaviours.map((name) => ({ name, reason: "limit" as const })),
+		);
+		change({
+			leftOutFlows: [...leftOutFlows, ...noRoom, ...(missing?.leftOut ?? [])],
+		});
+		await addFlows(context, added, planned.length + 1);
+	};
+
+	const makeContent = async (planning: Promise<Plan>) => {
 		const steps = await makeSteps();
 		const analysis = await analyse(steps);
 		signal.throwIfAborted();
@@ -206,7 +238,7 @@ export async function buildFlows(
 			runsBefore: createOrderReader(facts?.blocks ?? []),
 		};
 		await Promise.all([
-			planning.then((planned) => makeFlows(context, planned)),
+			planning.then((plan) => makeFlows(context, plan)),
 			writeTexts(steps),
 			findTests(steps, links),
 		]);

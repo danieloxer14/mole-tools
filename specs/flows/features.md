@@ -144,10 +144,11 @@ Source: ask again, and then show a dotted arrow: **Daniel, 12-31** (he approved 
 
 ### F4. Left-out flows
 
-- **F4.1** When the app leaves out a flow, the row of tabs says how many. The tooltip has each name and its reason.
-- **F4.2** The reasons are: too many missing links, one step has all of it, the same stops as another flow, or no answer from the AI.
+- **F4.1** When something that the PR changes has no flow, the row of tabs says how many. The tooltip has each one and its reason.
+- **F4.2** The reasons are: too many missing links, one step has all of it, the same stops as another flow, no answer from the AI, no room for one more flow, or the AI could not say which flow shows it.
+- **F4.3** After the flows are made, the AI looks one time for each planned behaviour in them. An answer counts only with a changed line of the stop. A behaviour that no flow shows gets its own flow, behind the others, when there is room.
 
-Source: Default, seen. The coordinator promised it with the improvements of 12-31.
+Source: Default, seen. The coordinator promised it with the improvements of 12-31. F4.3: the coordinator, 2027-01-01. In real runs, the plan named a flow for a behaviour that the flow did not show.
 
 ### F5. The order of the stops
 
@@ -242,6 +243,7 @@ A step has a title. A press shows **Why**, **Before and after**, and **Not obvio
 - **S3.3** The texts are closed at first. When the user opens them, they are open for each step and each file, until the user closes them.
 - **S3.4** A "Before" that names something that only the new code has is not shown.
 - **S3.5** The title is close to the diff, above the header of the file.
+- **S3.6** Each text names a changed line of its own step. The app checks it, and asks one time again. Texts that still name another step are not shown.
 
 Source: the same requirements as the file titles: **Daniel, 12-31**. The three parts: **Daniel, 12-31**. S3.3 to S3.5: Default, seen.
 
@@ -718,7 +720,8 @@ Source: **Daniel, 12-31**, for the first version. It replaces "the AI gives the 
 | Limit | Value | Above it |
 | --- | --- | --- |
 | One file | 1,000 changed lines or 200 KB | One step without AI |
-| One line in a message | 400 characters | Cut in the message only |
+| One line in a message | 2,000 characters | Cut in the message only. The AI knows that it is cut, and says nothing about the rest |
+| Name of a flow | 40 characters | One correction. It is never cut |
 | One batch for steps | 8 files or 300 diff lines | A new call |
 | One batch for texts or tests | 12 steps or 500 lines | A new call |
 | One message | 400 KB | First fewer unchanged lines, then the largest files only by name |

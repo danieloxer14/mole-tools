@@ -164,7 +164,7 @@ async function open(
 
 test("says how large the work is, and shows only the progress until the first flow", async () => {
 	const { untilText, press, text, hold, until, asked, all } = await open();
-	await untilText("2 changed lines. About 5 calls to the agent.");
+	await untilText("2 changed lines. About 6 calls to the agent.");
 	expect(asked).toEqual([]);
 	const release = hold("flow-1");
 	press("Create flows");

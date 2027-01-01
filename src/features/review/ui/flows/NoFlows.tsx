@@ -26,7 +26,7 @@ export function NoFlows({
 			<p>This PR has no flows. Read its changes in the Code tab.</p>
 			{leftOutFlows.length > 0 ? (
 				<div className="text-xs text-muted-foreground">
-					<p>These flows were left out:</p>
+					<p>These behaviours have no flow:</p>
 					<LeftOutFlows flows={leftOutFlows} />
 				</div>
 			) : null}

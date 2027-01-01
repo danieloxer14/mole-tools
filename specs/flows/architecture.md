@@ -187,7 +187,7 @@ interface FlowsFile extends FlowsContent {
 ### 4.2 The order of the work
 
 ```text
-Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─► code analysis ─┬─► flow 1..8 ─► gaps
+Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─► code analysis ─┬─► flow 1..8 ─► gaps ─► check ─► more flows
               └──► plan (one call) ────────────────────────────────────────┘├─► test links (two answers)
                                                                             └─► texts (many calls)
 ```
@@ -200,6 +200,8 @@ Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─
    questions with the same text and different names. Only a step that both name is used. A flow is a part when its gaps
    are closed or marked, and when the flows before it are ready. So the most important flow is
    the first tab, and no tab moves (F1.1 and C4.3).
+   After the flows, `check.ts` asks one time which stop shows each behaviour of the plan. The plan
+   chose before anyone followed the code, so its own answer is not enough. New flows come last.
 6. **Save.** Read the old file, copy the marks, write the new file.
 
 `build.ts` is one function:
@@ -227,6 +229,7 @@ changes the number of a code step (C4.2).
 - The input is in the message, because agents cut long tool output.
 - The agent names lines. The app finds the step.
 - The app checks the answer, and asks one time for a correction in the same session. It uses the better of the two.
+- `limits.ts` has each limit one time. The rules for the agent and the checks of the app both read it.
 - An answer that cannot be used gives `null`. The caller decides what that means (X2).
 
 It is new that `call.ts` keeps good answers in memory, by a hash of the full message, the

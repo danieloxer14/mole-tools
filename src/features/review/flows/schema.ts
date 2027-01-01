@@ -170,12 +170,15 @@ const FlowSchema = z.object({
 export type Flow = z.infer<typeof FlowSchema>;
 
 const LeftOutFlowSchema = z.object({
+	/** The name of a planned flow, or a behaviour that has no flow. */
 	name: z.string(),
 	/**
 	 * `gaps`: too many links were not found. `one-step`: one step has all of it.
 	 * `same`: another flow has the same stops. `failed`: the agent gave no answer.
+	 * `limit`: there is no room for one more flow. `not-found`: the agent said that a flow
+	 * shows it, but could not say where.
 	 */
-	reason: z.enum(["gaps", "one-step", "same", "failed"]),
+	reason: z.enum(["gaps", "one-step", "same", "failed", "limit", "not-found"]),
 });
 export type LeftOutFlow = z.infer<typeof LeftOutFlowSchema>;
 
@@ -184,6 +187,7 @@ export const CALL_KINDS = [
 	"plan",
 	"flow",
 	"gap",
+	"check",
 	"tests",
 	"texts",
 ] as const;

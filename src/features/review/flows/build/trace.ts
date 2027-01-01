@@ -12,7 +12,8 @@ import {
 import { hasLine } from "../step-lines";
 import { type Ask, type BuildSource, clip, text } from "./ask";
 import { renderLinks, renderStep, renderStepList } from "./input";
-import { MAX_STOPS, type PlannedFlow } from "./plan";
+import { MAX_STOPS } from "./limits";
+import type { PlannedFlow } from "./plan";
 import { GAP_RULES, TRACE_RULES } from "./rules";
 
 const MAX_NOTE = 100;
@@ -164,7 +165,7 @@ export function isNear(
 }
 
 /** A line near a step is not of this step when another step has it. */
-function isLineOf(
+export function isLineOf(
 	{ steps }: Pick<TraceContext, "steps">,
 	step: FlowStep,
 	{ path, line }: CodePlace,

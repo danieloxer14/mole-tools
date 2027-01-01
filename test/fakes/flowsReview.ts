@@ -50,8 +50,12 @@ export const ANSWERS: Record<string, unknown> = {
 	},
 	"texts-1": {
 		steps: [
-			{ key: "s1", title: "Remove an item" },
-			{ key: "s2", title: "Send it" },
+			{ key: "s1", line: { ...APP, side: "new" }, title: "Remove an item" },
+			{
+				key: "s2",
+				line: { path: "api.ts", side: "new", line: 1 },
+				title: "Send it",
+			},
 		],
 	},
 };

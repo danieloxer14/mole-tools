@@ -47,7 +47,7 @@ test("says how much work a build is, and starts nothing", async () => {
 		file: null,
 		build: null,
 		// The lock file is not in it.
-		size: { changedLines: 2, calls: 5 },
+		size: { changedLines: 2, calls: 6 },
 		wasRejected: false,
 	});
 	expect(asked).toEqual([]);

@@ -157,10 +157,10 @@ export function FlowTabs({
 							<ByWidth
 								wide={
 									leftOutFlows.length === 1
-										? "1 flow was left out"
-										: `${leftOutFlows.length} flows were left out`
+										? "1 behaviour has no flow"
+										: `${leftOutFlows.length} behaviours have no flow`
 								}
-								narrow={`${leftOutFlows.length} left out`}
+								narrow={`${leftOutFlows.length} without a flow`}
 							/>
 						</button>
 					</WithHint>
@@ -484,7 +484,7 @@ function ImportantSteps({
 	);
 }
 
-/** The name of each flow that the reviewer cannot open, with the reason. */
+/** What the PR changes and no flow shows, with the reason. */
 export function LeftOutFlows({ flows }: { flows: readonly LeftOutFlow[] }) {
 	return flows.map(({ name, reason }, index) => (
 		// biome-ignore lint/suspicious/noArrayIndexKey: Two flows can have one name, and the list never changes.
@@ -499,6 +499,8 @@ const LEFT_OUT_WORDS: Record<LeftOutFlow["reason"], string> = {
 	"one-step": "one step has all of it",
 	same: "another flow has the same stops",
 	failed: "the AI gave no answer",
+	limit: "there is no room for one more flow",
+	"not-found": "the AI could not say which flow shows it",
 };
 
 type Arrow = Pick<StopView, "way"> & {

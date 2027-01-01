@@ -52,7 +52,11 @@ const STEPS = {
 	],
 };
 const TEXTS = {
-	steps: ["s1", "s2", "s3"].map((key) => ({ key, title: `Text ${key}` })),
+	steps: ["app.ts", "api.ts", "app.test.ts"].map((path, index) => ({
+		key: `s${index + 1}`,
+		line: { path, side: "new", line: 1 },
+		title: `Text s${index + 1}`,
+	})),
 };
 const REMOVE = {
 	name: "Remove",
@@ -234,13 +238,16 @@ test("shows the steps first, and then each flow with those before it", async () 
 	});
 });
 
-test("cuts a very long line in every message", async () => {
+test("cuts a very long line in every message, and says so", async () => {
 	const long = [...APP.slice(0, 4), `}// ${"x".repeat(5000)}`];
 	const { inputs } = await build(GOOD, {
 		diff: [added("app.ts", long), ...DIFF.slice(1)],
 	});
-	for (const name of ["plan", "steps-1", "texts-1", "flow-1"])
-		expect(inputs[name]).not.toContain("x".repeat(500));
+	for (const name of ["plan", "steps-1", "texts-1", "flow-1"]) {
+		expect(inputs[name]).toContain(`${"x".repeat(1900)}`);
+		expect(inputs[name]).not.toContain("x".repeat(2001));
+		expect(inputs[name]).toContain("x [THE APP CUT THIS LINE]");
+	}
 });
 
 test("says which lines have no step", async () => {
@@ -404,6 +411,166 @@ test("names each planned flow that it does not show", async () => {
 		{ name: "Lost", reason: "failed" },
 		{ name: "Gap", reason: "gaps" },
 	]);
+});
+
+test("a flow name is never cut, and the agent must write a complete one", async () => {
+	const long = "Print a report that has very wide columns";
+	const { content, problems } = await build({
+		...GOOD,
+		plan: plan(long, "Print a report that has…"),
+		"flow-2": { stops: [send, back] },
+	});
+	expect(problems.plan).toEqual([
+		expect.stringContaining("has 41 characters. The most is 40."),
+		expect.stringContaining('"Print a report that has…" is cut.'),
+	]);
+	expect(content.flows[0]?.name).toBe(long);
+});
+
+test("texts with a line of another step are not used", async () => {
+	const [first, second, third] = TEXTS.steps;
+	const { content, problems } = await build({
+		...GOOD,
+		"texts-1": {
+			steps: [
+				{ ...first, line: second?.line },
+				{ ...second, line: null },
+				third,
+			],
+		},
+	});
+	expect(problems["texts-1"]).toEqual([
+		expect.stringContaining("It is a line of s2. Are these the texts of s2?"),
+		expect.stringContaining('s2 has no "line".'),
+	]);
+	expect(content.steps.map(({ title }) => title)).toEqual([
+		"Remove an item",
+		"Send the item",
+		"Text s3",
+	]);
+});
+
+describe("what no flow shows", () => {
+	const behaviours = (...flows: (string | null)[]) =>
+		flows.map((flow, index) => ({ what: `Behaviour ${index + 1}`, flow }));
+	const at3 = { number: 1, flow: 1, stop: 3, line: at("app.ts", 4) };
+	const nowhere = (number: number) => ({
+		number,
+		flow: null,
+		stop: null,
+		line: null,
+	});
+	const more = (name: string, ...numbers: number[]) => ({
+		...REMOVE,
+		name,
+		behaviours: numbers,
+	});
+
+	test("gets its own flow, behind the others", async () => {
+		const { content, inputs, problems } = await build({
+			...GOOD,
+			plan: {
+				...plan("Remove"),
+				behaviours: behaviours("Remove", "Remove", null),
+			},
+			check: {
+				behaviours: [at3, nowhere(2), nowhere(3)],
+				flows: [more("Remove from the page", 2)],
+			},
+			"flow-2": { stops: [send, back] },
+		});
+		expect(problems.check).toEqual([]);
+		expect(inputs.check).toContain('2. Behaviour 2 (planned in "Remove")');
+		expect(inputs.check).toContain('3. "Takes it out of the list"');
+		expect(content.flows.map(({ id, name }) => [id, name])).toEqual([
+			["f1", "Remove"],
+			["f2", "Remove from the page"],
+		]);
+		expect(content.leftOutFlows).toEqual([
+			{ name: "Behaviour 3", reason: "one-step" },
+		]);
+	});
+
+	test("a claim with no line of its stop does not count", async () => {
+		const { content, problems } = await build({
+			...GOOD,
+			plan: { ...plan("Remove"), behaviours: behaviours("Remove", "Remove") },
+			check: {
+				behaviours: [
+					{ ...at3, line: at("api.ts", 2) },
+					{ ...at3, number: 2, stop: 9 },
+				],
+				flows: [],
+			},
+		});
+		expect(problems.check).toEqual([
+			expect.stringContaining("api.ts:2 is not a line of the step at stop 3"),
+			"Behaviour 2: there is no stop 9 in flow 1.",
+		]);
+		expect(content.leftOutFlows).toEqual([
+			{ name: "Behaviour 1", reason: "not-found" },
+			{ name: "Behaviour 2", reason: "not-found" },
+		]);
+	});
+
+	test("is named when there is no room for its flow", async () => {
+		const names = Array.from({ length: 7 }, (_, index) => `Flow ${index + 1}`);
+		// Each flow needs its own stops.
+		const stops = [
+			[leave, send],
+			[send, leave],
+			[leave, send, leave],
+			[send, leave, send],
+			[leave, send, leave, send],
+			[send, leave, send, leave],
+			[leave, send, leave, send, leave],
+		];
+		const { content, states } = await build({
+			...GOOD,
+			plan: { ...plan(...names), behaviours: behaviours("Flow 1", null, null) },
+			...Object.fromEntries(
+				stops.map((each, index) => [`flow-${index + 1}`, { stops: each }]),
+			),
+			check: {
+				behaviours: [
+					{ ...at3, stop: 1, line: at("app.ts", 2) },
+					nowhere(2),
+					nowhere(3),
+				],
+				flows: [more("The last one", 3), more("No room", 2)],
+			},
+			"flow-8": { stops: [send, leave, send, leave, send] },
+		});
+		expect(content.flows).toHaveLength(8);
+		expect(content.flows.at(-1)?.name).toBe("The last one");
+		expect(content.leftOutFlows).toEqual([
+			{ name: "Behaviour 2", reason: "limit" },
+		]);
+		// Seven flows, the check, and one more flow.
+		expect(states.at(-1)?.progress.flows).toEqual({ done: 9, total: 9 });
+	});
+
+	test("nothing is lost when the check gets no answer", async () => {
+		const { content } = await build({
+			...GOOD,
+			plan: { ...plan("Remove"), behaviours: behaviours("Remove") },
+		});
+		expect(content.flows).toHaveLength(1);
+		expect(content.leftOutFlows).toEqual([]);
+		expect(content.notes.failedCalls).toEqual({ check: 1 });
+	});
+
+	test("a flow that is left out already is not looked for again", async () => {
+		const { content, inputs } = await build({
+			...GOOD,
+			plan: { ...plan("Small"), behaviours: behaviours("Small") },
+			"flow-1": { stops: [{ ...leave, next: null }] },
+		});
+		expect("check" in inputs).toBe(false);
+		expect(content.leftOutFlows).toEqual([
+			{ name: "Small", reason: "one-step" },
+		]);
+	});
 });
 
 test("takes out a Before about something that the old code did not know", async () => {

@@ -6,6 +6,8 @@ import {
 	type LineRange,
 } from "../schema";
 import { filePath, stepFiles } from "../step-lines";
+import { MAX_FLOWS, MAX_LINE_LENGTH } from "./limits";
+import { CUT_SIGN } from "./rules";
 
 /** What the agent reads, and how much of it in one message. */
 
@@ -15,8 +17,6 @@ const MAX_LINES = 300;
 /** For a call that writes about steps that exist. */
 const MAX_STEPS = 12;
 const MAX_STEP_LINES = 500;
-/** A generated file can have one line of some megabytes. */
-const MAX_LINE_LENGTH = 400;
 
 type DiffCode = Pick<ParsedFileDiff, "hunks">;
 const lineCount = ({ hunks }: DiffCode) =>
@@ -78,8 +78,8 @@ export function stepBatches<Step extends Pick<FlowStep, "ranges">>(
 }
 
 /**
- * Measured on earlier builds: texts need as many calls as steps, and flows up to 8. The
- * agent answers two times about the tests.
+ * Measured on earlier builds: texts need as many calls as steps, and flows up to their limit. The
+ * agent answers two times about the tests, and looks one time for what no flow shows.
  */
 export function expectedCalls(diff: readonly ParsedFileDiff[]): number {
 	const batches = fileBatches(diff).length;
@@ -88,7 +88,7 @@ export function expectedCalls(diff: readonly ParsedFileDiff[]): number {
 	).length;
 	return batches === 0
 		? 0
-		: 1 + 2 * batches + Math.min(8, 2 * batches) + 2 * tests;
+		: 2 + 2 * batches + Math.min(MAX_FLOWS, 2 * batches) + 2 * tests;
 }
 
 /** One number for each line: the old one for a deleted line, and else the new one. */
@@ -104,7 +104,7 @@ export function renderCode(
 				const mark = kind === "add" ? "+" : kind === "del" ? "-" : " ";
 				const shown =
 					text.length > MAX_LINE_LENGTH
-						? `${text.slice(0, MAX_LINE_LENGTH)}…`
+						? `${text.slice(0, MAX_LINE_LENGTH)} ${CUT_SIGN}`
 						: text;
 				return `${mark} ${newLine ?? oldLine} ${shown}`;
 			}),
