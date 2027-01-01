@@ -20,7 +20,8 @@ A review must never break or wait because of analytics.
 4. The `Recorder` keeps events in memory and saves them once each second. It waits at most 50 ms for another process, and then tries again later. When the file cannot be opened, it turns itself off for this run.
 5. An event gets its ID and time when it happens, and its row when it is saved. So the row can ask about earlier events, and a second try never makes a second row.
 6. The server writes events about results. The browser only tells what was on the screen, and the server adds size and importance.
-7. Nothing is sent to another computer. The file has no code, no text of messages or comments, and no names of people.
+7. A second process of the app reads the file for the dashboard, and copies or deletes events. It is a hidden command, as in ADR 0009. It answers with the facts of each pull request, and the page groups and compares them.
+8. Nothing is sent to another computer. The file has no code, no text of messages or comments, and no names of people.
 
 ## Alternatives considered
 
@@ -30,9 +31,11 @@ A review must never break or wait because of analytics.
 | One table with a JSON field | Nothing checks the fields, and queries are hard to read. |
 | One table for each event | 28 tables, and each question needs many of them. |
 | A service for analytics | The data is private, and it needs a new dependency. |
+| Reading in the review server | A question about 200,000 events takes more than half a second, and the review would stand still. |
 
 ## Consequences
 
+- Each change of a filter starts a process. With 200,000 events it takes about 0.6 seconds, and no other request waits.
 - A crash can lose the events of the last second, and up to 15 seconds of time.
 - When the file is busy for long, the oldest events are dropped after 1,000. The log says how many.
 - A field can never be renamed or removed. A wrong field needs a new one.

@@ -1,7 +1,7 @@
 # Review analytics: report
 
 **Status:** Approved by Daniel on 2027-01-01. His answers are in [What you decided](#what-you-decided).
-Slices 1 to 4 are built. What the code proved wrong is corrected here, and listed in [What the build changed](#11-what-the-build-changed).
+All slices are built. What the code proved wrong is corrected here, and listed in [What the build changed](#11-what-the-build-changed).
 **Date:** 2027-01-01. **Based on:** commit `3b6faf2` of `danieloxer14/flows` (PR #210, not merged).
 **Question:** Is **Flows** a more effective way to review a PR than **Layers / Files**?
 
@@ -480,7 +480,8 @@ The group comes from your active time on code (`place` is `diff` or `graph`), fr
 
 - Below it is one plain sentence when Layers and Flows differ: "The Flows PRs are larger: 420 changed lines against 150. A difference in the charts can come from this."
 - Two groups differ when one median is more than 1.5 times the other, or when the part of own PRs differs by more than 20 points.
-- With fewer than 5 PRs in a group, it says: "There are too few PRs to compare the groups."
+- With fewer than 5 PRs in a group, it says: "There are too few PRs to say how the groups differ." Then each cell has the value of each PR, and the quality table has counts and no percentages.
+- Each card with numbers that look like a score has one sentence, such as "The groups have different PRs, so a higher number is no win for a mode."
 - **No text on the dashboard says that a mode is better**, faster or safer. It gives the numbers and the number of PRs.
 
 ### 5.3 Quality measures
@@ -505,7 +506,7 @@ Speed says something only together with these:
 
 | PRs in each mode | What you can read |
 | --- | --- |
-| Less than 5 | Only dots. No median and no conclusion. |
+| Less than 5 | Only dots. No median, no percentage and no conclusion. |
 | 5 to 19 | Dots and a median, with the label "early". |
 | About 20 | A time that is half as long becomes visible. |
 | About 80 | 30% less time becomes visible. |
@@ -671,7 +672,7 @@ G13 is there because you asked for these events, and no other number uses them.
 
 ### 7.3 Layers beside Flows
 
-All charts use the groups of [5.1](#51-layers-flows-or-mixed). Each group shows its number of PRs. A chart by PR size shows each PR as a dot, with a line for the median. I recommend this and not bars: with 3 PRs in a bucket, a histogram shows a form that is not there. From 20 PRs in one bucket, it becomes a histogram.
+All charts use the groups of [5.1](#51-layers-flows-or-mixed). Each group shows its number of PRs. A chart by PR size shows each PR as a dot, with a line for the median. I recommend this and not bars: with 3 PRs in a bucket, a histogram shows a form that is not there. From 20 PRs in one bucket, it becomes a histogram. A median needs 5 PRs in one bucket and one group. Each chart says in which sizes both sides have one, because only those can be compared.
 
 An empty bucket says "no PRs". When only one mode has data, the chart shows it, and says that there is nothing to compare.
 
@@ -763,6 +764,20 @@ The code proved some points of this report wrong, or too rough. Each one is corr
 | Waiting | Only while the agent works | Also before you press Create |
 | Time of one file in Layers and in Files | Not defined | Two visits, because they are two modes |
 | Wait for a busy file | 250 ms | 50 ms, and then a later try |
+
+The dashboard also changed some points:
+
+| Point | Before | Now |
+| --- | --- | --- |
+| Median | From 5 PRs in a mode | From 5 PRs of one size in one group. The first readers compared 58 seconds of small PRs with 77 minutes of large ones. |
+| C7 for files and steps | A chart of its own | A table beside C4, with the same sizes |
+| Scores that come after a fast approval | Not defined | They count, because they are about the code of the PR |
+| Seen only in a preview | A part of all important lines | A part of those that were never opened, and only for PRs with Flows |
+| Files as its own group | Not defined | A PR of Layers / Files is in the tab that has more of its time |
+| Time axes | Not defined | Each step is a factor, because review times differ by a factor |
+| End of a PR with no approval | Its last activity | The same, and its last visit counts in full |
+
+The question after an approval is written by the browser, with `POST /api/analytics` as the other events of the page. It is not asked again for the same approval. Another approval after **Unapprove** is a new question, and the last answer counts.
 
 Two limits stay. A press with the middle mouse button on the link to the remote gives no event. The time of a hover starts when the preview opens, and not when the pointer arrives.
 

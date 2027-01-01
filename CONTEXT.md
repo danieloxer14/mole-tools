@@ -195,6 +195,14 @@ the last two minutes. Each second has one place, such as the diff or the chat.
 **Observer**: the one part of the page that knows what is on the screen. Components
 tell it what they draw, and it decides what is an event.
 
+**Group**: Layers / Files, Flows or Mixed. A pull request is in the one that has at least
+80% of its active time on code. All others are Mixed.
+
+**Done and opened**: the words of the dashboard for marked done and viewed.
+
+**End of a review**: its first approval, or else its last event. The comparison has the
+full history until then, and the general numbers have only what happened in the range.
+
 **Recorder**: saves the events in the background. A review never waits for it.
 
 ### One pager

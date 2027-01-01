@@ -607,7 +607,16 @@ With the flag off, there is no Flows view and no Flows prompt, and nothing of it
 #### Analytics
 
 The `analytics` flag records what you do in a review, to compare **Flows** with
-**Layers** and **Files**. There is no page for the numbers yet.
+**Layers** and **Files**. The chart button in the header, left of the link to GitHub
+or GitLab, opens a dashboard over all reviews of this computer. It has filters for
+time and pull request.
+
+After you approve in the app, one question asks how well you understood the pull
+request, from 1 to 5. You can close it.
+
+You choose the mode of each pull request, so the dashboard shows how the groups
+differ, and never says that a mode is better.
+
 
 - **What is recorded:** which pull request, file and step you opened, how long you
   looked at it, what you marked as viewed, approvals, runs of the agent, and how
@@ -618,7 +627,8 @@ The `analytics` flag records what you do in a review, to compare **Flows** with
   the file.
 - **Where:** `~/.config/mole-tools/analytics/analytics.db`, a SQLite file that
   only your user can read. Nothing is sent to another computer.
-- **Delete it:** stop all reviews and remove the folder `analytics`.
+- **Copy or delete it:** use the menu at the top right of the dashboard. A copy can
+  have numbers in place of the names of pull requests, files and layers.
 
 While the flag is off, mole-tools makes no file and records nothing. When the file
 cannot be written, the review goes on without analytics.
