@@ -33,9 +33,6 @@ export const CONFIG_TEMPLATE_TEXT = `{
     "ignore": ["*.lock", "pnpm-lock.yaml", "bun.lockb", "package-lock.json", "*.snap"]
   }
   // "prompts": { "commit-system": "default" }  // active prompt preset per slot (managed from the review UI)
-  // "dynamicEnvRepos": ["org/repo"]                  // repos offered the "create dynamic env" option
-  // "dynamicEnvScript": "hack/local/dynamic-env.sh"  // handoff script for configured repositories
-  // "autoReviewer": { "username": "your-handle" },   // presence enables the "add auto-reviewer?" question
   // "review": {
   //   "agent": "claude",                         // "omp", "claude", or "codex"; default "claude"
   //   // "binary": "claude",                      // optional executable override

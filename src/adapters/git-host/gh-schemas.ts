@@ -4,37 +4,10 @@ const NonEmptyString = z.string().min(1);
 
 export const GhUserSchema = z
 	.object({
-		id: z.number(),
 		login: NonEmptyString,
-		name: z.string().nullable().optional(),
 	})
 	.passthrough();
 
-export const GhTeamSchema = z
-	.object({
-		id: z.number(),
-		name: NonEmptyString,
-	})
-	.passthrough();
-
-export const GhUserSearchSchema = z
-	.object({
-		items: z.array(
-			z
-				.object({
-					login: NonEmptyString,
-				})
-				.passthrough(),
-		),
-	})
-	.passthrough();
-export const GhPullRequestUrlListSchema = z.array(
-	z
-		.object({
-			url: z.string().refine((url) => url.trim().length > 0),
-		})
-		.passthrough(),
-);
 const GhNullableLoginSchema = z
 	.object({ login: NonEmptyString })
 	.passthrough()

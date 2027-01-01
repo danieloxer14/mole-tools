@@ -4806,11 +4806,9 @@ describe("prompt settings read API", () => {
 			const response = await routes(request(`/api/settings?t=${token}`));
 			expect(response.status).toBe(200);
 			const body = await response.json();
-			expect(body.slots).toHaveLength(13);
+			expect(body.slots).toHaveLength(11);
 			expect(body.slots.map((slot: { slot: string }) => slot.slot)).toEqual([
 				"commit-system",
-				"mr-code",
-				"mr-plan",
 				"review-layers-code",
 				"review-layers-plan",
 				"review-chat",

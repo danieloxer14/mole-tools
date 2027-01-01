@@ -48,8 +48,6 @@ export const VISIBLE_SLOTS: readonly PromptName[] = [
 const SHARED_RUN_SLOTS: readonly PromptName[] = ["review-file-summary"];
 export const SLOT_LABELS: Record<PromptName, string> = {
 	"commit-system": "Commit message",
-	"mr-code": "Merge request (code)",
-	"mr-plan": "Merge request (plan)",
 	"review-layers-code": "Review layers (code)",
 	"review-layers-plan": "Review layers (plan)",
 	"review-chat": "Review chat",
@@ -64,10 +62,6 @@ export const SLOT_LABELS: Record<PromptName, string> = {
 export const SLOT_DESCRIPTIONS: Record<PromptName, string> = {
 	"commit-system":
 		"System prompt for generating commit messages (`mole-tools commit`).",
-	"mr-code":
-		"Prompt for the merge request description in code mode (`mole-tools merge-request`).",
-	"mr-plan":
-		"Prompt for the merge request description in plan mode (`mole-tools merge-request --mode plan`).",
 	"review-layers-code":
 		"System prompt the review agent uses to build layered review guides from the code diff.",
 	"review-layers-plan":

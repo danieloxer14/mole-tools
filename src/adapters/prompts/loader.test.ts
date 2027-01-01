@@ -334,29 +334,6 @@ describe("prompt store", () => {
 		).toBe(text);
 	});
 
-	test("migrates mr-system.md into mr-code when mr-code.md is absent", async () => {
-		const root = await promptsDir();
-		const text = "Legacy MR code prompt\n";
-		await Bun.write(join(root, "mr-system.md"), text);
-
-		expect(await loadPrompt("mr-code", { dir: root })).toBe(text.trim());
-		expect(
-			await Bun.file(join(root, "mr-code", "default", "001.md")).text(),
-		).toBe(text);
-	});
-	test("prefers mr-code.md when both legacy flat files exist", async () => {
-		const root = await promptsDir();
-		await Bun.write(join(root, "mr-code.md"), "Current code prompt\n");
-		await Bun.write(join(root, "mr-system.md"), "Legacy code prompt\n");
-
-		expect(await loadPrompt("mr-code", { dir: root })).toBe(
-			"Current code prompt",
-		);
-		expect(
-			await Bun.file(join(root, "mr-code", "default", "001.md")).text(),
-		).toBe("Current code prompt\n");
-	});
-
 	test("rejects invalid preset names", async () => {
 		const root = await promptsDir();
 		await expect(
@@ -411,8 +388,6 @@ describe("prompt store", () => {
 	test("defines a default for every prompt name", () => {
 		expect(Object.keys(DEFAULT_PROMPTS).sort()).toEqual([
 			"commit-system",
-			"mr-code",
-			"mr-plan",
 			"review-chat",
 			"review-comment-from-chat",
 			"review-explain-comment",

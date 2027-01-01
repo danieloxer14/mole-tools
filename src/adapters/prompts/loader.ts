@@ -38,16 +38,6 @@ async function legacyPromptPath(
 		return flatPath;
 	}
 
-	if (
-		name === "mr-code" &&
-		!(await Bun.file(join(dir, "mr-code.md")).exists())
-	) {
-		const legacyPath = join(dir, "mr-system.md");
-		if (await Bun.file(legacyPath).exists()) {
-			return legacyPath;
-		}
-	}
-
 	return null;
 }
 

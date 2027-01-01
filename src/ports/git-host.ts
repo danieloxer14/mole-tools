@@ -7,28 +7,6 @@ export type GitHostTarget =
 	| { provider: "gitlab" }
 	| { provider: "github"; host: string };
 
-export interface HostUser {
-	id: string;
-	handle: string;
-	displayName?: string;
-}
-
-export interface HostMember {
-	id: string;
-	handle: string;
-	displayName?: string;
-	kind: "user" | "group";
-}
-
-export interface CreateMrInput {
-	sourceBranch: string;
-	title: string;
-	description: string;
-	draft: boolean;
-	assignee?: string;
-	reviewers: string[];
-}
-
 export interface DiffRefs {
 	baseSha: string;
 	startSha: string;
@@ -110,13 +88,8 @@ export type CreateDiscussionInput =
 	| PositionedCreateDiscussionInput;
 
 export interface GitHost {
-	preflight(): Promise<void>;
 	/** GitLab-only: token for authenticated GitLab description-media fetches. */
 	getGitLabAuthToken?(hostname: string): Promise<string | null>;
-	currentUser(): Promise<HostUser | null>;
-	findOpenMr(sourceBranch: string): Promise<{ url: string } | null>;
-	resolveHandle(handle: string): Promise<HostMember | null>;
-	createMr(input: CreateMrInput): Promise<{ url: string }>;
 	fetchMr(ref: MrRef): Promise<MrDetail>;
 	listDiscussions(ref: MrRef): Promise<HostDiscussion[]>;
 	createDiscussion(input: CreateDiscussionInput): Promise<HostDiscussion>;

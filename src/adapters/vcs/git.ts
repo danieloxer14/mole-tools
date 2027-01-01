@@ -5,7 +5,6 @@ import type {
 	DiffOptions,
 	FileDiff,
 	LogQuery,
-	TouchAuthor,
 	Vcs,
 	WorktreeInfo,
 } from "../../ports/vcs";
@@ -188,15 +187,6 @@ export class GitAdapter implements Vcs {
 		return (await this.run(["rev-parse", "--abbrev-ref", "HEAD"])).trim();
 	}
 
-	async defaultBranch(): Promise<string> {
-		const result = await this.exec([
-			"symbolic-ref",
-			"refs/remotes/origin/HEAD",
-		]);
-		if (result.exitCode !== 0) return "main";
-		return result.stdout.trim().replace(/^refs\/remotes\/origin\//, "");
-	}
-
 	async hasStagedChanges(): Promise<boolean> {
 		const result = await this.exec(["diff", "--staged", "--quiet"]);
 		return result.exitCode === 1;
@@ -206,9 +196,6 @@ export class GitAdapter implements Vcs {
 		return this.diffBetween(["--staged"]);
 	}
 
-	async rangeDiff(base: string): Promise<FileDiff[]> {
-		return this.diffBetween([`${base}..HEAD`]);
-	}
 	async cloneRepo(remoteUrl: string, destination: string): Promise<void> {
 		await this.run(["clone", remoteUrl, destination]);
 	}
@@ -301,15 +288,6 @@ export class GitAdapter implements Vcs {
 		);
 	}
 
-	async commitsAhead(base: string): Promise<CommitMeta[]> {
-		const out = await this.run([
-			"log",
-			`${base}..HEAD`,
-			`--pretty=format:%H${SEP}%s${SEP}%an${SEP}%aI`,
-		]);
-		return parseCommitLog(out);
-	}
-
 	async log(opts: LogQuery): Promise<CommitMeta[]> {
 		const args = ["log", `--pretty=format:%H${SEP}%s${SEP}%an${SEP}%aI`];
 		if (opts.maxCount) args.push(`-n${opts.maxCount}`);
@@ -341,107 +319,6 @@ export class GitAdapter implements Vcs {
 				result.exitCode,
 			);
 		}
-	}
-
-	async mergeBaseDiff(base: string): Promise<FileDiff[]> {
-		return this.diffBetween([`origin/${base}...HEAD`]);
-	}
-
-	async hasUpstream(branch: string): Promise<boolean> {
-		const result = await this.exec([
-			"rev-parse",
-			"--abbrev-ref",
-			`${branch}@{upstream}`,
-		]);
-		return result.exitCode === 0;
-	}
-
-	async isAheadOfUpstream(branch: string): Promise<boolean> {
-		if (!(await this.hasUpstream(branch))) return false;
-		const count = (
-			await this.run(["rev-list", "--count", "@{upstream}..HEAD"])
-		).trim();
-		return parseInt(count, 10) > 0;
-	}
-
-	async changedFiles(base: string): Promise<string[]> {
-		const result = await this.exec([
-			"diff",
-			`origin/${base}...HEAD`,
-			"--diff-filter=M",
-			"--name-only",
-		]);
-		if (result.exitCode !== 0) return [];
-		return result.stdout
-			.split("\n")
-			.map((f) => f.trim())
-			.filter((f) => f.length > 0);
-	}
-
-	async touchAuthorsForFiles(
-		files: string[],
-		maxCount = 200,
-	): Promise<TouchAuthor[]> {
-		if (files.length === 0) return [];
-		const result = await this.exec([
-			"log",
-			`-n${maxCount}`,
-			"--name-only",
-			`--pretty=format:%an${SEP}%H`,
-			"--",
-			...files,
-		]);
-		const fileSet = new Set(files);
-		const authorCounts = new Map<string, number>();
-
-		if (result.exitCode !== 0) return [];
-
-		const blocks = result.stdout.split(/\n\n+/).filter(Boolean);
-		for (const block of blocks) {
-			const lines = block.split("\n");
-			if (lines.length < 1) continue;
-			const headerLine = lines[0] ?? "";
-			const parts = headerLine.split(SEP);
-			if (parts.length < 2 && !fileSet.has(headerLine)) {
-				continue;
-			}
-			// If no SEP, the whole line is a file name — not a commit header
-			const [author] = parts;
-			if (parts.length < 2 || !author) continue; // pure file line, skip
-			const commitFiles = new Set(
-				lines
-					.slice(1)
-					.map((f) => f.trim())
-					.filter((f) => fileSet.has(f)),
-			);
-			if (commitFiles.size > 0) {
-				const existing = authorCounts.get(author) || 0;
-				authorCounts.set(author, existing + commitFiles.size);
-			}
-		}
-
-		return [...authorCounts.entries()]
-			.map(([author, count]) => ({ author, count }))
-			.sort((a, b) => b.count - a.count);
-	}
-
-	async recentAuthors(maxCount = 100): Promise<string[]> {
-		const out = await this.run(["log", `-n${maxCount}`, "--format=%an"]);
-		const seen = new Set<string>();
-		const result: string[] = [];
-		for (const line of out.split("\n")) {
-			const author = line.trim();
-			if (!author) continue;
-			if (!seen.has(author)) {
-				seen.add(author);
-				result.push(author);
-			}
-		}
-		return result;
-	}
-
-	async repoRoot(): Promise<string> {
-		return (await this.run(["rev-parse", "--show-toplevel"])).trim();
 	}
 }
 

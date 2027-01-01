@@ -49,30 +49,6 @@ describe("GitAdapter", () => {
 		expect(calls[0]).toEqual(["rev-parse", "--abbrev-ref", "HEAD"]);
 	});
 
-	test("defaultBranch falls back to main when no remote HEAD is set", async () => {
-		const git = new GitAdapter(
-			scriptedExec(
-				{ "symbolic-ref refs/remotes/origin/HEAD": fail("not a symbolic ref") },
-				[],
-			),
-		);
-		expect(await git.defaultBranch()).toBe("main");
-	});
-
-	test("defaultBranch strips the origin prefix", async () => {
-		const git = new GitAdapter(
-			scriptedExec(
-				{
-					"symbolic-ref refs/remotes/origin/HEAD": ok(
-						"refs/remotes/origin/develop\n",
-					),
-				},
-				[],
-			),
-		);
-		expect(await git.defaultBranch()).toBe("develop");
-	});
-
 	test("hasStagedChanges is true when git diff --quiet exits 1", async () => {
 		const git = new GitAdapter(
 			scriptedExec({ "diff --staged --quiet": fail("", 1) }, []),
@@ -113,37 +89,6 @@ describe("GitAdapter", () => {
 		expect(diffs[0]?.insertions).toBe(1);
 		expect(diffs[0]?.deletions).toBe(1);
 		expect(diffs[0]?.patch).toContain("+new");
-	});
-
-	test("mergeBaseDiff reads only committed changes between origin and HEAD", async () => {
-		const patch = [
-			"diff --git a/src/a.ts b/src/a.ts",
-			"index 111..222 100644",
-			"--- a/src/a.ts",
-			"+++ b/src/a.ts",
-			"@@ -1 +1 @@",
-			"-old",
-			"+new",
-			"",
-		].join("\n");
-		const calls: string[][] = [];
-		const git = new GitAdapter(
-			scriptedExec(
-				{
-					"diff origin/main...HEAD --numstat -z": ok("1\t1\tsrc/a.ts\0"),
-					"diff origin/main...HEAD": ok(patch),
-				},
-				calls,
-			),
-		);
-
-		const diffs = await git.mergeBaseDiff("main");
-
-		expect(diffs[0]?.path).toBe("src/a.ts");
-		expect(calls).toEqual([
-			["diff", "origin/main...HEAD", "--numstat", "-z"],
-			["diff", "origin/main...HEAD"],
-		]);
 	});
 
 	test("commit pipes the message via stdin and returns the new sha", async () => {
@@ -216,51 +161,6 @@ describe("GitAdapter", () => {
 		}
 	});
 
-	test("commitsAhead parses structured commit metadata", async () => {
-		const line = [
-			"abc123",
-			"feat: x",
-			"Daniel Oxer",
-			"2026-07-08T00:00:00Z",
-		].join("\x1f");
-		const git = new GitAdapter(
-			scriptedExec(
-				{ "log main..HEAD --pretty=format:%H\x1f%s\x1f%an\x1f%aI": ok(line) },
-				[],
-			),
-		);
-		const commits = await git.commitsAhead("main");
-		expect(commits).toEqual([
-			{
-				sha: "abc123",
-				subject: "feat: x",
-				author: "Daniel Oxer",
-				date: "2026-07-08T00:00:00Z",
-			},
-		]);
-	});
-
-	test("rangeDiff diffs against a base ref", async () => {
-		const git = new GitAdapter(
-			scriptedExec(
-				{
-					"diff main..HEAD --numstat -z": ok("2\t0\tsrc/b.ts\0"),
-					"diff main..HEAD": ok(""),
-				},
-				[],
-			),
-		);
-		const diffs = await git.rangeDiff("main");
-		expect(diffs).toEqual([
-			{
-				path: "src/b.ts",
-				statOnly: false,
-				patch: null,
-				insertions: 2,
-				deletions: 0,
-			},
-		]);
-	});
 	test("diffRange preserves existing git commands without options", async () => {
 		const calls: string[][] = [];
 		const git = new GitAdapter(
@@ -437,23 +337,5 @@ describe("GitAdapter", () => {
 		await expect(
 			git.forceRemoveWorktree("/path/to/wt", "/path/to/repo"),
 		).rejects.toThrow(PortError);
-	});
-
-	test("touchAuthorsForFiles counts touched files by author", async () => {
-		const git = new GitAdapter(
-			scriptedExec(
-				{
-					"log -n200 --name-only --pretty=format:%an\x1f%H -- src/a.ts src/b.ts":
-						ok(
-							"Alice Smith\x1fabc123\nsrc/a.ts\nsrc/b.ts\n\nBob Jones\x1fdef456\nsrc/a.ts\n",
-						),
-				},
-				[],
-			),
-		);
-		expect(await git.touchAuthorsForFiles(["src/a.ts", "src/b.ts"])).toEqual([
-			{ author: "Alice Smith", count: 2 },
-			{ author: "Bob Jones", count: 1 },
-		]);
 	});
 });

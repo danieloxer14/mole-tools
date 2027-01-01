@@ -4,13 +4,11 @@ import type {
 	DiffOptions,
 	FileDiff,
 	LogQuery,
-	TouchAuthor,
 	Vcs,
 	WorktreeInfo,
 } from "../../src/ports/vcs";
 export interface FakeVcsOptions {
 	branch?: string;
-	defaultBranch?: string;
 	repoRoot?: string;
 	remoteUrl?: string | null;
 	staged?: boolean;
@@ -22,16 +20,10 @@ export interface FakeVcsOptions {
 	mergeBaseError?: Error;
 	addWorktreeError?: Error;
 	diffRangeError?: Error;
-	commitsAhead?: CommitMeta[];
 	rangeDiff?: FileDiff[];
 	diffRange?: FileDiff[];
 	diffRangeIgnoringWhitespace?: FileDiff[];
 	log?: CommitMeta[];
-	touchAuthors?: TouchAuthor[];
-	recentAuthors?: string[];
-	upstream?: boolean;
-	ahead?: boolean;
-	mergeBaseDiff?: FileDiff[];
 	mergeBase?: string;
 	worktrees?: WorktreeInfo[];
 }
@@ -51,19 +43,12 @@ export class FakeVcs implements Vcs {
 		options?: DiffOptions;
 	}[] = [];
 	remoteUrlCalls: { repoRoot: string; remote: string }[] = [];
-	repoRootCalls: string[] = [];
 	logCalls: LogQuery[] = [];
-	touchAuthorCalls: { files: string[]; maxCount?: number }[] = [];
-	recentAuthorCalls: (number | undefined)[] = [];
 
 	constructor(private readonly opts: FakeVcsOptions = {}) {}
 
 	async currentBranch(): Promise<string> {
 		return this.opts.branch ?? "feature/x";
-	}
-
-	async defaultBranch(): Promise<string> {
-		return this.opts.defaultBranch ?? "main";
 	}
 
 	async hasStagedChanges(): Promise<boolean> {
@@ -83,45 +68,6 @@ export class FakeVcs implements Vcs {
 	async push(opts: { setUpstream: boolean; branch: string }): Promise<void> {
 		if (this.opts.pushError) throw this.opts.pushError;
 		this.pushCalls.push(opts);
-	}
-
-	async commitsAhead(_base: string): Promise<CommitMeta[]> {
-		return this.opts.commitsAhead ?? [];
-	}
-
-	async hasUpstream(_branch: string): Promise<boolean> {
-		return this.opts.upstream ?? true;
-	}
-
-	async isAheadOfUpstream(_branch: string): Promise<boolean> {
-		return this.opts.ahead ?? false;
-	}
-
-	async mergeBaseDiff(_base: string): Promise<FileDiff[]> {
-		return this.opts.mergeBaseDiff ?? this.opts.rangeDiff ?? [];
-	}
-
-	async changedFiles(_base: string): Promise<string[]> {
-		return [];
-	}
-
-	async touchAuthorsForFiles(
-		files: string[],
-		maxCount?: number,
-	): Promise<TouchAuthor[]> {
-		this.touchAuthorCalls.push({ files, maxCount });
-		return this.opts.touchAuthors ?? [];
-	}
-
-	async recentAuthors(maxCount?: number): Promise<string[]> {
-		this.recentAuthorCalls.push(maxCount);
-		return this.opts.recentAuthors ?? [];
-	}
-
-	async repoRoot(): Promise<string> {
-		const root = this.opts.repoRoot ?? "/tmp/fake-repo";
-		this.repoRootCalls.push(root);
-		return root;
 	}
 
 	async cloneRepo(remoteUrl: string, destination: string): Promise<void> {
@@ -172,10 +118,6 @@ export class FakeVcs implements Vcs {
 	async remoteUrl(repoRoot: string, remote: string): Promise<string | null> {
 		this.remoteUrlCalls.push({ repoRoot, remote });
 		return this.opts.remoteUrl ?? null;
-	}
-
-	async rangeDiff(_base: string): Promise<FileDiff[]> {
-		return this.opts.rangeDiff ?? [];
 	}
 
 	async log(opts: LogQuery): Promise<CommitMeta[]> {
