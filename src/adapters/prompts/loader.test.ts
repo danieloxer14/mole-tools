@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { PortError } from "../../core/errors";
 import { DEFAULT_PROMPTS } from "./defaults";
 import {
-	activePreset,
 	listPresets,
 	listVersions,
 	loadPrompt,
@@ -410,24 +409,5 @@ describe("prompt store", () => {
 			expect(typeof value).toBe("string");
 			expect(value.trim().length).toBeGreaterThan(0);
 		}
-	});
-});
-
-describe("activePreset", () => {
-	test("returns the configured preset for a slot", () => {
-		expect(
-			activePreset(
-				{ prompts: { "review-explain-comment": "terse" } },
-				"review-explain-comment",
-			),
-		).toBe("terse");
-	});
-
-	test("falls back to default when config, map, or slot is absent", () => {
-		expect(activePreset(undefined, "review-explain-comment")).toBe("default");
-		expect(activePreset({}, "review-explain-comment")).toBe("default");
-		expect(activePreset({ prompts: {} }, "review-explain-comment")).toBe(
-			"default",
-		);
 	});
 });

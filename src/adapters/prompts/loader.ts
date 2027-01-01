@@ -22,13 +22,6 @@ export function promptsDir(configPath: string = defaultConfigPath()): string {
 	return join(dirname(configPath), "prompts");
 }
 
-export function activePreset(
-	config: { prompts?: Partial<Record<PromptName, string>> } | undefined,
-	name: PromptName,
-): string {
-	return config?.prompts?.[name] ?? DEFAULT_PRESET;
-}
-
 async function legacyPromptPath(
 	name: PromptName,
 	dir: string,
