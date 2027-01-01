@@ -9,6 +9,7 @@ import {
 	InventedPr,
 	range,
 } from "../../../../../test/fakes/analyticsEvents";
+import type { FlowsView, OpenedBy } from "../events";
 import { AnalyticsStore } from "../store";
 import { deleteEvents, exportEvents, readDashboard } from "./database";
 import type { Filter } from "./model";
@@ -280,6 +281,148 @@ test("one review in Flows, with no approval", () => {
 		important: { done: 0, neverOpened: 20, onlyPreview: 20, swept: 0 },
 		openedAgain: { part: 1, whole: 1 },
 		items: [{ mode: "flows", name: "a.ts", lines: 25, ms: 2 * MIN }],
+	});
+});
+
+/** Each opening is one minute, and its view comes after one second. */
+function openings(
+	target: InventedPr,
+	start: number,
+	mode: "flows" | "layers",
+	...opened: [
+		name: string,
+		opened_by?: OpenedBy,
+		more?: { visit_id?: string; flows_view?: FlowsView },
+	][]
+) {
+	opened.forEach(([name, opened_by, more = {}], index) => {
+		const about =
+			mode === "flows"
+				? { build_id: "b", step_id: name, file: `${name}.ts` }
+				: { file: name };
+		const common = { mode, ...about, ...more };
+		target
+			.add("time_spent", start + index, {
+				...common,
+				place: "diff",
+				active_ms: MIN,
+			})
+			.add(
+				mode === "flows" ? "section_viewed" : "diff_viewed",
+				start + index + 1 / 60,
+				{
+					...common,
+					...(mode === "flows" && { view_action: "full", opened_by }),
+				},
+			);
+	});
+	return target;
+}
+
+test("code that was opened again in Flows, with looks and Back apart", () => {
+	const run = pr(1).add("pr_opened", 0, { changed_lines: 10 });
+	openings(
+		run,
+		1,
+		"flows",
+		["s1", "start"],
+		["s2", "next"],
+		// A look at new code is no repeat, and the way back is one.
+		["s3", "link"],
+		["s2", "back"],
+		["s3", "next"],
+		["s1", "link"],
+		// The next flow has s2 and s3 again.
+		["s2", "tab"],
+		["s3", "next"],
+	);
+	// An open test comes again with its step.
+	run.add("section_viewed", 8.5, {
+		mode: "flows",
+		build_id: "b",
+		step_id: "t1",
+		view_action: "full",
+		opened_by: "test",
+	});
+	expect(only(read().reviews).repeats).toEqual({
+		opens: 8,
+		again: 3,
+		looks: 2,
+		ms: 8 * MIN,
+		againMs: 3 * MIN,
+		looksMs: 2 * MIN,
+	});
+});
+
+test("code that was opened again in Code, and not by a new run or new commits", () => {
+	const run = pr(1).add("pr_opened", 0, { changed_lines: 10 });
+	openings(run, 1, "layers", ["a.ts"], ["b.ts"], ["a.ts"]);
+	openings(
+		run,
+		10,
+		"layers",
+		["b.ts", undefined, { visit_id: "next day" }],
+		["a.ts", undefined, { visit_id: "next day" }],
+	);
+	run.add("diff_viewed", 20, { mode: "layers", ...A, head_sha: "new" });
+	expect(only(read().reviews).repeats).toEqual({
+		opens: 6,
+		again: 2,
+		looks: 0,
+		ms: 5 * MIN,
+		againMs: 2 * MIN,
+		looksMs: 0,
+	});
+});
+
+test("a visit that a chat splits, or that ends after the approval", () => {
+	const run = pr(1).add("pr_opened", 0, { changed_lines: 10 });
+	openings(run, 1, "flows", ["s1", "start"], ["s2", "next"], ["s1", "stop"]);
+	const s1 = { mode: "flows", build_id: "b", step_id: "s1" } as const;
+	run
+		.add("time_spent", 4, { mode: "flows", place: "chat", active_ms: MIN })
+		// No new view, because the same step was there before the chat.
+		.add("time_spent", 5, { ...s1, place: "diff", active_ms: 3 * MIN })
+		.add("pr_approved", 6, { source: "app", mode: "flows", changed_lines: 10 });
+	expect(only(read().reviews).repeats).toMatchObject({
+		opens: 3,
+		again: 1,
+		ms: 4 * MIN,
+		againMs: 2 * MIN,
+	});
+});
+
+test("the two views of Flows have their own time and items", () => {
+	const run = pr(1).add("pr_opened", 0, { changed_lines: 10 });
+	openings(
+		run,
+		1,
+		"flows",
+		["s1", "start", { flows_view: "single" }],
+		["s2", "start", { flows_view: "grouped" }],
+		["s3", "next", { flows_view: "grouped" }],
+	);
+	run
+		.add("time_spent", 4, {
+			mode: "flows",
+			flows_view: "grouped",
+			place: "graph",
+			active_ms: MIN,
+		})
+		.add("section_marked_done", 5, {
+			mode: "flows",
+			flows_view: "grouped",
+			build_id: "b",
+			step_id: "s3",
+			file: "s3.ts",
+			changed_lines: 4,
+			is_done: true,
+		});
+	expect(only(read().reviews)).toMatchObject({
+		firstMode: "flows",
+		modeChanges: 0,
+		codeMs: { layers: 0, files: 0, flows: MIN, grouped: 3 * MIN },
+		items: [{ mode: "grouped", name: "s3.ts", lines: 4, ms: MIN }],
 	});
 });
 

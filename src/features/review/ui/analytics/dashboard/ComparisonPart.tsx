@@ -5,6 +5,7 @@ import { IMPORTANCE_LABELS } from "../../../../../shared/importance-labels";
 import {
 	adviceFor,
 	approvalTime,
+	BOTH_FLOWS_LABEL,
 	bySize,
 	CODE_LABEL,
 	cautionFor,
@@ -17,7 +18,6 @@ import {
 	FEW,
 	GROUP_LABELS,
 	type Group,
-	groupOf,
 	importantShare,
 	isShort,
 	known,
@@ -25,11 +25,13 @@ import {
 	type Measure,
 	type MeasureValue,
 	measure,
+	modeShares,
 	ownShare,
 	perLine,
+	REPEATS,
 	type SizeRow,
 } from "../../../analytics/dashboard/comparison";
-import type { CodeMode, Review } from "../../../analytics/dashboard/model";
+import { CODE_MODES, type Review } from "../../../analytics/dashboard/model";
 import { median, SIZES, sizeOf } from "../../../analytics/dashboard/stats";
 import {
 	SegmentedToggleGroup,
@@ -55,18 +57,20 @@ import {
 	TIME_STEPS,
 } from "./scale";
 
-/** Layers and Files beside Flows, for the reviews that ended in the range. */
+/** Code beside the two views of Flows, for the reviews that ended in the range. */
 export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 	const [isFilesApart, setFilesApart] = useState(false);
+	const [isFlowsTogether, setFlowsTogether] = useState(false);
 	const [hidesOwn, setHidesOwn] = useState(false);
-	const comparison = useMemo(
-		() => compare(reviews, { isFilesApart, hidesOwn }),
-		[reviews, isFilesApart, hidesOwn],
+	const { groups, sides, unopened } = useMemo(
+		() => compare(reviews, { isFilesApart, isFlowsTogether, hidesOwn }),
+		[reviews, isFilesApart, isFlowsTogether, hidesOwn],
 	);
-	const { groups, code, flows, unopened } = comparison;
-	const advice = adviceFor(code.length, flows.length);
-	const caution = cautionFor(code, flows);
-	const shown = groups.filter((group) => group.reviews.length > 0);
+	const advice = adviceFor(sides);
+	const caution = cautionFor(sides);
+	const hasBothFlows = (["flows", "grouped"] as const).every((mode) =>
+		reviews.some(({ codeMs }) => codeMs[mode] > 0),
+	);
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="grid gap-4 rounded-2xl border bg-card p-4 lg:grid-cols-2">
@@ -89,13 +93,25 @@ export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 					</div>
 				</div>
 			</div>
-			{shown.length === 0 && unopened.length === 0 ? null : (
+			{groups.length === 0 && unopened.length === 0 ? null : (
 				<GroupsCard
 					groups={groups}
 					unopened={unopened}
-					differences={differencesOf(code, flows)}
+					differences={differencesOf(sides)}
+					note={
+						hasBothFlows
+							? `"Flows together" puts Flows and Grouped flows in one group, "${BOTH_FLOWS_LABEL}", so that the group has more PRs.`
+							: ""
+					}
 					switches={
 						<div className="flex flex-wrap gap-4">
+							{hasBothFlows ? (
+								<Switch
+									label="Flows together"
+									isOn={isFlowsTogether}
+									onChange={setFlowsTogether}
+								/>
+							) : null}
 							<Switch
 								label="Files as its own group"
 								isOn={isFilesApart}
@@ -110,13 +126,13 @@ export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 					}
 				/>
 			)}
-			{shown.length > 0 ? (
+			{groups.length > 0 ? (
 				<>
 					<div className="grid items-start gap-4 xl:grid-cols-2">
 						<SizeChart
 							title="Time to approval, by PR size"
 							info="Active time from the first opened code to your first approval in this app, with chats and without waiting for the agent. PRs of your own, and PRs approved in the remote, are not in it."
-							rows={bySize(shown, approvalTime)}
+							rows={bySize(groups, approvalTime)}
 							kind="time"
 							format={formatTime}
 							none="No PR was approved in this app after you opened its code"
@@ -128,7 +144,7 @@ export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 						<SizeChart
 							title="Time for each changed line, by PR size"
 							info="The time to approval, divided by the changed lines of the PR. Large PRs often need less time for each line, so compare only inside one size."
-							rows={bySize(shown, (review) =>
+							rows={bySize(groups, (review) =>
 								perLine(approvalTime(review), review.lines),
 							)}
 							kind="per-line"
@@ -137,17 +153,31 @@ export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 							missing={NO_APPROVAL_TIME}
 						/>
 					</div>
+					<MeasuresCard
+						title="Code that you opened again"
+						info="Its code was on the screen for a second, then other code, and then it again in the same PR. The first code of a new run, open tests and new commits are no repeat."
+						note={`The first two numbers say how often you came to code that you knew. In Code, a look and a normal opening are the same to the app, so the first number there has both. ${caution}`}
+						measures={REPEATS}
+						groups={groups}
+					/>
 					<ItemChart
-						reviews={reviewsOf(groups)}
+						reviews={groups.flatMap((group) => group.reviews)}
 						isFilesApart={isFilesApart}
+						isFlowsTogether={isFlowsTogether}
 						note="A file and a step are different pieces of work, and the PRs are different too. So a shorter time is no win for a mode. Files and steps of Mixed PRs are in it."
 					/>
-					<QualityCard groups={shown} caution={caution} />
+					<MeasuresCard
+						title="Quality before the approval"
+						info={`A fast review is not a good review on its own. Each number is for all PRs of the group together, until the first approval. With fewer than ${FEW} PRs there is no percentage. The app never learns about a bug that you missed.`}
+						note={caution}
+						measures={MEASURES}
+						groups={groups}
+					/>
 					<div className="grid items-start gap-4 xl:grid-cols-2">
 						<SizeChart
 							title="Lines done, by PR size"
 							info="Different changed lines that you marked as Viewed before the approval, as a part of all changed lines."
-							rows={bySize(shown, doneShare)}
+							rows={bySize(groups, doneShare)}
 							kind="share"
 							format={formatPercent}
 							none="No PR with changed lines"
@@ -156,16 +186,18 @@ export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 							}
 						/>
 						<div className="grid content-start gap-4">
-							<ScoresCard groups={shown} caution={caution} />
-							<RatingCard groups={shown} caution={caution} />
+							<ScoresCard groups={groups} caution={caution} />
+							<RatingCard groups={groups} caution={caution} />
 						</div>
-						<ChatsCard groups={shown} />
-						<CommentsCard groups={shown} />
+						<ChatsCard groups={groups} />
+						<CommentsCard groups={groups} />
 					</div>
 					<Values
 						label="Show each PR of this comparison as a table"
 						head={PR_HEAD}
-						rows={reviewsOf(groups).map(prRow)}
+						rows={groups.flatMap((group) =>
+							group.reviews.map((review) => prRow(group, review)),
+						)}
 					/>
 				</>
 			) : null}
@@ -175,9 +207,6 @@ export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 
 const NO_APPROVAL_TIME =
 	"The others are your own, were approved in the remote, or have no approval. Waiting for the agent is not in the time.";
-
-const reviewsOf = (groups: readonly Group[]) =>
-	groups.flatMap(({ reviews }) => reviews);
 
 const or = <Value,>(
 	value: Value | null,
@@ -191,21 +220,23 @@ const PR_HEAD = [
 	"Time on code",
 	"Time to approval",
 	"For each line",
+	"Opened again",
 	"Lines done",
 	"Chats",
 	"Messages",
 	"Comments",
 	"Understood",
 ];
-const prRow = (review: Review): string[] => {
-	const group = groupOf(review);
+const prRow = ({ id, label }: Group, review: Review): string[] => {
+	const { again, looks, opens } = review.repeats;
 	return [
 		`${review.name ?? ""} ${shortId(review.id)}`,
-		group === "layers" ? CODE_LABEL : group ? GROUP_LABELS[group] : "–",
+		id === "mixed" ? `${label}: ${modesText([review])}` : label,
 		or(review.lines, formatNumber),
 		formatTime(codeTime(review)),
 		or(review.approvalMs, formatTime),
 		or(perLine(review.approvalMs, review.lines), formatPerLine),
+		`${again} of ${opens}${looks > 0 ? `, and ${looks} looks` : ""}`,
 		or(doneShare(review), formatPercent),
 		String(review.chats),
 		String(review.messages),
@@ -228,16 +259,21 @@ function middleText(
 
 const formatWhole = (value: number) => formatNumber(Math.round(value));
 
-const MODE_NAMES: Record<CodeMode, string> = GROUP_LABELS;
 const firstModes = (reviews: readonly Review[]): string =>
-	(["layers", "files", "flows"] as const)
-		.map((mode) => ({
-			mode,
-			times: reviews.filter(({ firstMode }) => firstMode === mode).length,
-		}))
+	CODE_MODES.map((mode) => ({
+		mode,
+		times: reviews.filter(({ firstMode }) => firstMode === mode).length,
+	}))
 		.filter(({ times }) => times > 0)
-		.map(({ mode, times }) => `${MODE_NAMES[mode]} ${times}`)
+		.map(({ mode, times }) => `${GROUP_LABELS[mode]} ${times}`)
 		.join(" · ") || "–";
+
+/** In which modes the time on code was, the most used one first. */
+export const modesText = (reviews: readonly Review[]): string =>
+	modeShares(reviews)
+		.toSorted((a, b) => b.share - a.share)
+		.map(({ mode, share }) => `${GROUP_LABELS[mode]} ${formatPercent(share)}`)
+		.join(", ") || "–";
 
 const GROUP_ROWS: {
 	name: string;
@@ -301,17 +337,20 @@ const GROUP_ROWS: {
 			),
 	},
 	{ name: "Opened first in", of: firstModes },
+	{ name: "All time on code", hint: "of the group", of: modesText },
 ];
 
 function GroupsCard({
 	groups,
 	unopened,
 	differences,
+	note,
 	switches,
 }: {
 	groups: readonly Group[];
 	unopened: readonly Review[];
 	differences: string;
+	note: string;
 	switches: ReactNode;
 }) {
 	// So that the first value of each row is about the same PR.
@@ -322,54 +361,57 @@ function GroupsCard({
 	return (
 		<Card
 			title="Which PRs are in each group"
-			info={`A PR is in ${CODE_LABEL} or in Flows when at least 80% of your time on code was there. All others are Mixed. The full history of a PR decides, and not the filter.`}
+			info={`A PR is in ${CODE_LABEL}, in Flows or in Grouped flows when at least 80% of your time on code was there. All others are Mixed. The full history of a PR decides, and not the filter. A group with no PR is not here.`}
 			action={switches}
 		>
-			<div className="overflow-x-auto">
-				<table className="w-full min-w-[40rem] table-fixed border-collapse text-sm tabular-nums">
-					<thead>
-						<tr className="border-b text-left align-bottom">
-							<th
-								scope="col"
-								className="w-64 py-2 pr-3 text-xs font-normal text-muted-foreground"
-							>
-								Median of the group. With fewer than {FEW} PRs: each PR, the
-								smallest first.
-							</th>
-							{groups.map(({ id, label, reviews }) => {
-								const short = reviews.filter(isShort).length;
-								return (
-									<th key={id} scope="col" className="py-2 pr-3 font-medium">
-										<GroupName id={id} label={label} />
-										<span className="block text-xs font-normal text-muted-foreground">
-											{count(reviews.length, "PR")}
-											{short > 0 ? `, ${short} under 1 minute on code` : ""}
-										</span>
-									</th>
-								);
-							})}
-						</tr>
-					</thead>
-					<tbody>
-						{GROUP_ROWS.map(({ name, hint, of }) => (
-							<tr key={name} className="border-b last:border-b-0">
+			{note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+			{groups.length > 0 ? (
+				<div className="overflow-x-auto">
+					<table className="w-full min-w-[40rem] table-fixed border-collapse text-sm tabular-nums">
+						<thead>
+							<tr className="border-b text-left align-bottom">
 								<th
-									scope="row"
-									className="py-1.5 pr-3 text-left font-normal text-muted-foreground"
+									scope="col"
+									className="w-64 py-2 pr-3 text-xs font-normal text-muted-foreground"
 								>
-									{name}
-									{hint ? <span className="text-xs"> ({hint})</span> : null}
+									Median of the group. With fewer than {FEW} PRs: each PR, the
+									smallest first.
 								</th>
-								{bySizeOfPr.map(({ id, reviews }) => (
-									<td key={id} className="py-1.5 pr-3">
-										{of(reviews)}
-									</td>
-								))}
+								{groups.map(({ id, label, reviews }) => {
+									const short = reviews.filter(isShort).length;
+									return (
+										<th key={id} scope="col" className="py-2 pr-3 font-medium">
+											<GroupName id={id} label={label} />
+											<span className="block text-xs font-normal text-muted-foreground">
+												{count(reviews.length, "PR")}
+												{short > 0 ? `, ${short} under 1 minute on code` : ""}
+											</span>
+										</th>
+									);
+								})}
 							</tr>
-						))}
-					</tbody>
-				</table>
-			</div>
+						</thead>
+						<tbody>
+							{GROUP_ROWS.map(({ name, hint, of }) => (
+								<tr key={name} className="border-b last:border-b-0">
+									<th
+										scope="row"
+										className="py-1.5 pr-3 text-left font-normal text-muted-foreground"
+									>
+										{name}
+										{hint ? <span className="text-xs"> ({hint})</span> : null}
+									</th>
+									{bySizeOfPr.map(({ id, reviews }) => (
+										<td key={id} className="py-1.5 pr-3">
+											{of(reviews)}
+										</td>
+									))}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			) : null}
 			<p className="text-sm text-pretty">{differences}</p>
 			{unopened.length > 0 ? (
 				<p className="text-xs text-muted-foreground">
@@ -457,8 +499,8 @@ function SizeRows({
 			<div className="flex flex-col gap-1 text-xs text-pretty">
 				<p>
 					{comparable.length > 0
-						? `Compare only in one size: both sides have a median in ${comparable.join(", ")}.`
-						: `No size has ${FEW} PRs on both sides yet, so the medians cannot be compared.`}
+						? `Compare only in one size: ${comparable.map(({ size, labels }) => `${size} (${labels.join(", ")})`).join(", ")}.`
+						: `No size has ${FEW} PRs in two groups yet, so the medians cannot be compared.`}
 				</p>
 				<p className="text-muted-foreground">
 					Each mark is one PR.
@@ -531,7 +573,8 @@ function SizeRows({
 											<span
 												className={cn(
 													"text-right tabular-nums",
-													!comparable.includes(size) && "text-muted-foreground",
+													!comparable.some((each) => each.size === size) &&
+														"text-muted-foreground",
 												)}
 											>
 												{middle(own) === null ? (
@@ -778,9 +821,11 @@ export function measureText(
 	hasPercent: boolean,
 ): { value: string; of: string } {
 	if (value === null) return { value: prs === 0 ? none : "–", of: "" };
-	const counted = `${formatNumber(share.part)} of ${formatNumber(share.whole)}`;
+	const format = unit === "time" ? formatTime : formatNumber;
+	const counted = `${format(share.part)} of ${format(share.whole)}`;
 	switch (unit) {
 		case "percent":
+		case "time":
 			return hasPercent
 				? { value: formatPercent(value), of: counted }
 				: { value: counted, of: "" };
@@ -800,13 +845,22 @@ export function measureText(
 	}
 }
 
-function QualityCard({ groups, caution }: GroupsProps) {
+function MeasuresCard({
+	title,
+	info,
+	note,
+	measures,
+	groups,
+}: {
+	title: string;
+	info: string;
+	note: string;
+	measures: readonly Measure[];
+	groups: readonly Group[];
+}) {
 	return (
-		<Card
-			title="Quality before the approval"
-			info={`A fast review is not a good review on its own. Each number is for all PRs of the group together, until the first approval. With fewer than ${FEW} PRs there is no percentage. The app never learns about a bug that you missed.`}
-		>
-			<Caution>{caution}</Caution>
+		<Card title={title} info={info}>
+			<Caution>{note}</Caution>
 			<div className="overflow-x-auto">
 				<table className="w-full min-w-[44rem] table-fixed border-collapse text-sm tabular-nums">
 					<thead>
@@ -826,7 +880,7 @@ function QualityCard({ groups, caution }: GroupsProps) {
 						</tr>
 					</thead>
 					<tbody>
-						{MEASURES.map((each) => (
+						{measures.map((each) => (
 							<tr key={each.id} className="border-b last:border-b-0">
 								<th scope="row" className="py-1.5 pr-3 text-left font-normal">
 									{each.label}

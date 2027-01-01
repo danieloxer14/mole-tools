@@ -73,6 +73,7 @@
 	--color-mode-layers: var(--mode-layers);
 	--color-mode-files: var(--mode-files);
 	--color-mode-flows: var(--mode-flows);
+	--color-mode-grouped: var(--mode-grouped);
 	--color-mode-mixed: var(--mode-mixed);
 	--color-link-mark: var(--link-mark);
 	--color-link-glow: var(--link-glow);
@@ -137,6 +138,7 @@
 	--mode-layers: oklch(0.36 0.03 260);
 	--mode-files: oklch(0.55 0.05 260);
 	--mode-flows: oklch(0.55 0.21 300);
+	--mode-grouped: oklch(0.58 0.2 350);
 	--mode-mixed: oklch(0.64 0.01 56);
 	--link-mark: oklch(0.53 0.21 300);
 	--link-glow: oklch(0.53 0.21 300 / 45%);
@@ -199,6 +201,7 @@
 	--mode-layers: oklch(0.93 0.01 260);
 	--mode-files: oklch(0.7 0.04 260);
 	--mode-flows: oklch(0.72 0.18 300);
+	--mode-grouped: oklch(0.76 0.15 350);
 	--mode-mixed: oklch(0.66 0.01 56);
 	--link-mark: oklch(0.78 0.14 300);
 	--link-glow: oklch(1 0 0 / 60%);

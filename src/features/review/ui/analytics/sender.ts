@@ -1,4 +1,4 @@
-import type { Mode } from "../../analytics/events";
+import type { FlowsView, Mode } from "../../analytics/events";
 import {
 	MAX_OBSERVATIONS,
 	type Observation,
@@ -16,9 +16,15 @@ export interface SenderOptions {
 	hasFocus: () => boolean;
 }
 
+/** What the page shows. The server needs it for its own events. */
+export interface PageView {
+	mode: Mode;
+	flowsView: FlowsView;
+}
+
 /** Sends what the page saw, one request at a time. It gives up after some errors. */
 export class Sender {
-	private mode: Mode | null = null;
+	private view: PageView | null = null;
 	/** By ID. An event that goes on replaces its last state. */
 	private waiting = new Map<string, Observation>();
 	private sending = new Map<string, Observation>();
@@ -28,9 +34,8 @@ export class Sender {
 
 	constructor(private readonly options: SenderOptions) {}
 
-	/** The server needs the mode for its own events. */
-	setMode(mode: Mode): void {
-		this.mode = mode;
+	setView(view: PageView): void {
+		this.view = view;
 		this.plan();
 	}
 
@@ -44,9 +49,9 @@ export class Sender {
 	sendLast(): void {
 		const all = [...new Map([...this.sending, ...this.waiting]).values()];
 		this.waiting.clear();
-		if (this.mode === null || all.length === 0) return;
+		if (this.view === null || all.length === 0) return;
 		if (this.failures < MAX_FAILURES)
-			this.options.postLast(this.body(this.mode, all));
+			this.options.postLast(this.body(this.view, all));
 	}
 
 	private plan(ms = 0): void {
@@ -60,17 +65,17 @@ export class Sender {
 	}
 
 	private async post(): Promise<void> {
-		if (this.isSending || this.mode === null) return;
+		if (this.isSending || this.view === null) return;
 		this.isSending = true;
 		const entries = [...this.waiting];
 		this.sending = new Map(entries.slice(0, MAX_OBSERVATIONS));
 		this.waiting = new Map(entries.slice(MAX_OBSERVATIONS));
-		const { mode } = this;
+		const { view } = this;
 		try {
-			await this.options.post(this.body(mode, [...this.sending.values()]));
+			await this.options.post(this.body(view, [...this.sending.values()]));
 			this.failures = 0;
 			this.sending.clear();
-			if (this.waiting.size > 0 || this.mode !== mode) this.plan();
+			if (this.waiting.size > 0 || this.view !== view) this.plan();
 		} catch {
 			this.failures++;
 			this.waiting = new Map([...this.sending, ...this.waiting]);
@@ -82,7 +87,15 @@ export class Sender {
 		}
 	}
 
-	private body(mode: Mode, observations: Observation[]): Observations {
-		return { mode, hasFocus: this.options.hasFocus(), observations };
+	private body(
+		{ mode, flowsView }: PageView,
+		observations: Observation[],
+	): Observations {
+		return {
+			mode,
+			flows_view: flowsView,
+			hasFocus: this.options.hasFocus(),
+			observations,
+		};
 	}
 }

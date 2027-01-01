@@ -247,6 +247,44 @@ describe("arrival", () => {
 	});
 });
 
+test("knows what opened each step", () => {
+	const ways = (...actions: PlaceAction[]) =>
+		actions.map((_, index) => after(...actions.slice(0, index + 1)).openedBy);
+	expect(started(content).openedBy).toBe("start");
+	expect(ways(next, previous, stop(2), tab("f2"), back)).toEqual([
+		"next",
+		"previous",
+		"stop",
+		"tab",
+		"back",
+	]);
+	// The press on the next step is the same as Next. Any other step is a look.
+	expect(ways(open("a"), open("e"), previous, open("e"), next)).toEqual([
+		"next",
+		"link",
+		"back",
+		"link",
+		"next",
+	]);
+	// A press on the stop where the flow waits also ends the look.
+	expect(ways(open("e"), stop(0))).toEqual(["link", "back"]);
+	// Nothing was opened.
+	expect(ways(next, scrolled(4))).toEqual(["next", "next"]);
+});
+
+test("another flow of a group is another tab, and not a stop", () => {
+	const [first, second] = content.flows;
+	if (!first || !second) throw new Error("No flows");
+	const group = { ...first, id: "group f1", members: [first, second] };
+	const grouped = { ...content, flows: [group] };
+	const follow = { type: "goToStop", at: at("f1", 1) } as const;
+	const followed = go(grouped, started(grouped), follow);
+	expect(followed.openedBy).toBe("tab");
+	expect(
+		go(grouped, followed, { type: "goToStop", at: at("f1", 2) }).openedBy,
+	).toBe("stop");
+});
+
 test("tests close alone, and stay open in other steps", () => {
 	const set = (testIds: string[], isOpen: boolean): PlaceAction => ({
 		type: "setTestsOpen",
@@ -319,6 +357,7 @@ describe("the saved place", () => {
 		expect(readPlace(saved(place), "build 1", withList)).toEqual({
 			...place,
 			visit: 0,
+			openedBy: "start",
 			arrival: { line: null, test: null, from: null },
 		});
 	});

@@ -3,7 +3,6 @@ import {
 	CODE_LABEL,
 	doneShare,
 	FEW,
-	flowsShare,
 	GROUP_LABELS,
 	groupOf,
 	known,
@@ -11,10 +10,11 @@ import {
 	measure,
 	medianOf,
 	perLine,
+	REPEATS,
 } from "../../../analytics/dashboard/comparison";
 import type { Review } from "../../../analytics/dashboard/model";
 import { median } from "../../../analytics/dashboard/stats";
-import { measureText, sizeText } from "./ComparisonPart";
+import { measureText, modesText, sizeText } from "./ComparisonPart";
 import { shortId } from "./filter";
 import { count, formatPercent, formatPerLine, formatTime } from "./format";
 import { ItemChart } from "./ItemChart";
@@ -34,7 +34,6 @@ export function OnePr({
 				<Nothing>The review of this PR did not end in this range.</Nothing>
 			</Card>
 		);
-	const flows = flowsShare(review);
 	const group = groupOf(review);
 	const rows = [
 		...(
@@ -58,14 +57,14 @@ export function OnePr({
 				others: middle === null ? "–" : format(middle),
 			};
 		}),
-		...MEASURES.map((each) => {
+		...[...REPEATS, ...MEASURES].map((each) => {
 			const text = measureText(each, measure(each, [review]), true);
 			const middle = medianOf(each, peers);
 			return {
 				name: each.label,
 				hint: each.hint,
 				own: text.value,
-				of: each.unit === "percent" ? text.of : "",
+				of: each.unit === "percent" || each.unit === "time" ? text.of : "",
 				others: measureText(
 					each,
 					{ value: middle, share: { part: 0, whole: 0 }, prs: 1 },
@@ -82,9 +81,9 @@ export function OnePr({
 				</strong>{" "}
 				<span className="text-muted-foreground">{shortId(review.id)}</span>
 				<br />
-				{flows === null || group === null
+				{group === null
 					? "You opened no code of this PR, so it is in no group."
-					: `This PR is in ${group === "layers" ? CODE_LABEL : GROUP_LABELS[group]}: ${formatPercent(flows)} of your time on code in Flows, and ${formatPercent(1 - flows)} in ${CODE_LABEL}.`}{" "}
+					: `This PR is in ${group === "layers" ? CODE_LABEL : GROUP_LABELS[group]}. Your time on code: ${modesText([review])}.`}{" "}
 				A comparison of the modes needs more PRs.
 			</p>
 			<Card
@@ -134,7 +133,11 @@ export function OnePr({
 					</tbody>
 				</table>
 			</Card>
-			<ItemChart reviews={[review]} isFilesApart={false} />
+			<ItemChart
+				reviews={[review]}
+				isFilesApart={false}
+				isFlowsTogether={false}
+			/>
 		</div>
 	);
 }

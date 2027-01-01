@@ -1,6 +1,6 @@
 import type { COMMON_FIELDS, EVENTS, EventName, Mode, Place } from "../events";
 import type { CodeRange } from "../facts";
-import type { LinesByScore } from "./model";
+import type { CodeMode, LinesByScore } from "./model";
 
 /** The saved events of one pull request, and the questions that all numbers ask. */
 
@@ -27,6 +27,15 @@ export type DoneRow = SavedEvent<"file_marked_done"> &
 	Partial<SavedEvent<"section_marked_done">>;
 export type ViewRow = SavedEvent<"diff_viewed"> &
 	Partial<SavedEvent<"section_viewed">>;
+
+/** Null outside of Code and Flows. An event from before the two views has no view. */
+export function codeModeOf({
+	mode,
+	flows_view,
+}: Pick<TimeRow, "mode" | "flows_view">): CodeMode | null {
+	if (mode === "flows") return flows_view === "grouped" ? "grouped" : "flows";
+	return mode === "layers" || mode === "files" ? mode : null;
+}
 
 /** From `from` until just before `to`. Null means no limit. */
 export interface Range {

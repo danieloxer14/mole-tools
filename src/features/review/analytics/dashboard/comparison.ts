@@ -1,9 +1,15 @@
-import type { CodeMode, DoneItem, Review, Share } from "./model";
+import {
+	CODE_MODES,
+	type CodeMode,
+	type DoneItem,
+	type Review,
+	type Share,
+} from "./model";
 import { addShares, median, SIZES, type Size, sizeOf, sum } from "./stats";
 
 /**
- * Layers and Files beside Flows. The user chooses the mode of each pull request, so nothing
- * here can say that a mode is better. It has no server code.
+ * Code beside the two views of Flows. The user chooses the mode of each pull request, so
+ * nothing here can say that a mode is better. It has no server code.
  */
 
 /** A pull request is in a group from this share of its time on code. */
@@ -27,76 +33,105 @@ export interface Group {
 export interface Choices {
 	/** Layers and Files are two groups. */
 	isFilesApart: boolean;
+	/** Both views of Flows are one group. */
+	isFlowsTogether: boolean;
 	hidesOwn: boolean;
 }
 
 export const codeTime = ({ codeMs }: Review): number =>
-	codeMs.layers + codeMs.files + codeMs.flows;
+	sum(Object.values(codeMs));
 /** A dot of such a review is hollow. */
 export const isShort = (review: Review): boolean => codeTime(review) < SHORT_MS;
 
-/** The part of Flows in the time on code. Null when no code was opened. */
-export function flowsShare(review: Review): number | null {
-	const all = codeTime(review);
-	return review.hasOpenedCode && all > 0 ? review.codeMs.flows / all : null;
-}
+/** The ways to review that have a group. Layers and Files are always one. */
+type Way = Exclude<GroupId, "files" | "mixed">;
+export type WayOrMixed = Way | "mixed";
 
-export function groupOf(review: Review): "layers" | "flows" | "mixed" | null {
-	const flows = flowsShare(review);
-	if (flows === null) return null;
-	if (flows >= GROUP_SHARE) return "flows";
-	return 1 - flows >= GROUP_SHARE ? "layers" : "mixed";
+/** Null when no code was opened. */
+export function groupOf(
+	{ codeMs, hasOpenedCode }: Review,
+	isFlowsTogether = false,
+): WayOrMixed | null {
+	const ms: Record<Way, number> = {
+		layers: codeMs.layers + codeMs.files,
+		flows: codeMs.flows + (isFlowsTogether ? codeMs.grouped : 0),
+		grouped: isFlowsTogether ? 0 : codeMs.grouped,
+	};
+	const all = sum(Object.values(ms));
+	if (!hasOpenedCode || all === 0) return null;
+	const ways = ["layers", "flows", "grouped"] as const;
+	return ways.find((way) => ms[way] >= GROUP_SHARE * all) ?? "mixed";
 }
 
 export const GROUP_LABELS: Record<GroupId, string> = {
 	layers: "Layers",
 	files: "Files",
 	flows: "Flows",
+	grouped: "Grouped flows",
 	mixed: "Mixed",
 };
 export const CODE_LABEL = "Layers / Files";
+export const BOTH_FLOWS_LABEL = "Flows (both)";
+
+/** The part of each mode in the time on code of these reviews, without the unused ones. */
+export function modeShares(
+	reviews: readonly Review[],
+): { mode: CodeMode; share: number }[] {
+	const all = totalTime(reviews);
+	return CODE_MODES.map((mode) => ({
+		mode,
+		share: all > 0 ? sum(reviews.map(({ codeMs }) => codeMs[mode])) / all : 0,
+	})).filter(({ share }) => share > 0);
+}
 
 export interface Comparison {
+	/** Only those that have a pull request. */
 	groups: Group[];
-	/** Always both tabs of Code together. */
-	code: readonly Review[];
-	flows: readonly Review[];
+	/** The groups to put beside each other: not Mixed, and both tabs of Code together. */
+	sides: Group[];
 	/** Approved, but no code was opened. */
 	unopened: readonly Review[];
 }
 
 export function compare(
 	all: readonly Review[],
-	{ isFilesApart, hidesOwn }: Choices,
+	{ isFilesApart, isFlowsTogether, hidesOwn }: Choices,
 ): Comparison {
 	const reviews = hidesOwn ? all.filter(({ isOwn }) => !isOwn) : all;
-	const of = (id: ReturnType<typeof groupOf>) =>
-		reviews.filter((review) => groupOf(review) === id);
-	const code = of("layers");
-	const flows = of("flows");
+	const of = (id: WayOrMixed | null) =>
+		reviews.filter((review) => groupOf(review, isFlowsTogether) === id);
 	const isInFiles = ({ codeMs }: Review) => codeMs.files > codeMs.layers;
 	const group = (
 		id: GroupId,
 		own: readonly Review[],
 		label = GROUP_LABELS[id],
 	): Group => ({ id, label, reviews: own });
+	const hasReviews = (each: Group) => each.reviews.length > 0;
+	const code = group("layers", of("layers"), CODE_LABEL);
+	const flows = [
+		group(
+			"flows",
+			of("flows"),
+			isFlowsTogether ? BOTH_FLOWS_LABEL : GROUP_LABELS.flows,
+		),
+		group("grouped", of("grouped")),
+	];
 	return {
-		code,
-		flows,
+		sides: [code, ...flows].filter(hasReviews),
 		unopened: of(null).filter(({ approval }) => approval !== null),
 		groups: [
 			...(isFilesApart
 				? [
 						group(
 							"layers",
-							code.filter((review) => !isInFiles(review)),
+							code.reviews.filter((review) => !isInFiles(review)),
 						),
-						group("files", code.filter(isInFiles)),
+						group("files", code.reviews.filter(isInFiles)),
 					]
-				: [group("layers", code, CODE_LABEL)]),
-			group("flows", flows),
+				: [code]),
+			...flows,
 			group("mixed", of("mixed")),
-		],
+		].filter(hasReviews),
 	};
 }
 
@@ -111,20 +146,32 @@ const prs = (count: number) => `${count} ${count === 1 ? "PR" : "PRs"}`;
 
 const MEDIAN_RULE = `A median needs ${FEW} PRs of one size in one group.`;
 
-/** How much the numbers of this many pull requests can show. */
-export function adviceFor(code: number, flows: number): Advice {
-	const have = `${CODE_LABEL} has ${prs(code)}, and Flows has ${prs(flows)}.`;
-	const least = Math.min(code, flows);
-	if (code + flows === 0)
+/** How much the numbers of this many pull requests can show. The best pair decides. */
+export function adviceFor(sides: readonly Group[]): Advice {
+	if (sides.length === 0)
 		return {
 			title: "No review to compare yet",
 			text: `Review a PR in Layers, Files or Flows. ${MEDIAN_RULE}`,
 		};
-	if (least === 0)
+	const has = list(
+		sides.map(({ label, reviews }) => `${label} has ${prs(reviews.length)}`),
+	);
+	const counts = sides.map(({ reviews }) => reviews.length);
+	const least = counts.toSorted((a, b) => b - a)[1];
+	if (least === undefined)
 		return {
 			title: "Nothing to compare yet",
-			text: `${have} A comparison needs both. ${MEDIAN_RULE}`,
+			text: `${has}. A comparison needs two groups. ${MEDIAN_RULE}`,
 		};
+	const stepOf = (count: number) =>
+		[FEW, EARLY, MANY].filter((step) => count >= step).length;
+	const weaker = sides.filter(
+		({ reviews }) => stepOf(reviews.length) < stepOf(least),
+	);
+	const have =
+		weaker.length === 0
+			? `${has}.`
+			: `${has}. ${list(weaker.map(({ label }) => label))} has too few for what follows.`;
 	if (least < FEW)
 		return {
 			title: "Too few PRs to compare",
@@ -169,33 +216,51 @@ export const ownShare = (reviews: readonly Review[]): number => {
 };
 
 /** One sentence beside numbers that look like a score. */
-export function cautionFor(
-	code: readonly Review[],
-	flows: readonly Review[],
-): string {
-	if (Math.min(code.length, flows.length) < FEW)
+export function cautionFor(sides: readonly Group[]): string {
+	const pairs = pairsOf(sides);
+	if (pairs.length === 0)
 		return "Too few PRs: this shows what happened, and not how the modes differ.";
-	return findDifferences(code, flows).length > 0
+	return pairs.some(([a, b]) => findDifferences(a, b).length > 0)
 		? "The groups have different PRs, so a higher number is no win for a mode."
 		: "The PRs of the groups are similar, but a difference can still be chance.";
 }
 
-/** Says in words how the pull requests of the two groups differ. */
-export function differencesOf(
-	code: readonly Review[],
-	flows: readonly Review[],
-): string {
-	if (Math.min(code.length, flows.length) < FEW)
+/** Each two groups that both have enough pull requests. */
+const pairsOf = (sides: readonly Group[]): [Group, Group][] => {
+	const enough = sides.filter(({ reviews }) => reviews.length >= FEW);
+	return enough.flatMap((first, index) =>
+		enough.slice(index + 1).map((second): [Group, Group] => [first, second]),
+	);
+};
+
+/** Says in words how the pull requests of the groups differ. */
+export function differencesOf(sides: readonly Group[]): string {
+	const pairs = pairsOf(sides);
+	if (pairs.length === 0)
 		return "There are too few PRs to say how the groups differ.";
-	const found = findDifferences(code, flows);
-	if (found.length === 0)
-		return `The PRs of ${CODE_LABEL} and Flows are similar in size, important lines, files and own PRs.`;
-	return `The groups have different PRs. Compared with ${CODE_LABEL}, Flows has ${list(found)}. A difference in the charts can come from this, and not from the mode.`;
+	const few = sides.filter(({ reviews }) => reviews.length < FEW);
+	const left =
+		few.length > 0
+			? ` ${list(few.map(({ label }) => label))} has too few PRs for this.`
+			: "";
+	const found = pairs.flatMap(([first, second]) => {
+		const differences = findDifferences(first, second);
+		return differences.length > 0
+			? [
+					`Compared with ${first.label}, ${second.label} has ${list(differences)}.`,
+				]
+			: [];
+	});
+	if (found.length === 0) {
+		const names = [...new Set(pairs.flat().map(({ label }) => label))];
+		return `The PRs of ${list(names)} are similar in size, important lines, files and own PRs.${left}`;
+	}
+	return `The groups have different PRs. ${found.join(" ")} A difference in the charts can come from this, and not from the mode.${left}`;
 }
 
 function findDifferences(
-	code: readonly Review[],
-	flows: readonly Review[],
+	{ reviews: first }: Group,
+	{ reviews: second }: Group,
 ): string[] {
 	const found = (
 		[
@@ -214,8 +279,8 @@ function findDifferences(
 			string,
 		][]
 	).flatMap(([more, fewer, numberOf, unit]) => {
-		const a = median(known(code, numberOf));
-		const b = median(known(flows, numberOf));
+		const a = median(known(first, numberOf));
+		const b = median(known(second, numberOf));
 		if (a === null || b === null || a === b) return [];
 		if (Math.max(a, b) <= DIFFERENT_TIMES * Math.min(a, b)) return [];
 		const number = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -223,10 +288,10 @@ function findDifferences(
 			`${b > a ? more : fewer} (${number(b)}${unit && ` ${unit}`} against ${number(a)})`,
 		];
 	});
-	const [ownCode, ownFlows] = [ownShare(code), ownShare(flows)];
-	if (Math.abs(ownCode - ownFlows) > DIFFERENT_SHARE)
+	const [ownFirst, ownSecond] = [ownShare(first), ownShare(second)];
+	if (Math.abs(ownFirst - ownSecond) > DIFFERENT_SHARE)
 		found.push(
-			`${ownFlows > ownCode ? "more" : "fewer"} PRs of your own (${percent(ownFlows)} against ${percent(ownCode)})`,
+			`${ownSecond > ownFirst ? "more" : "fewer"} PRs of your own (${percent(ownSecond)} against ${percent(ownFirst)})`,
 		);
 	return found;
 }
@@ -279,16 +344,20 @@ export const doneShare = ({ doneLines, lines }: Review): number | null =>
 	// New commits move lines, and then one line can have two numbers.
 	lines ? Math.min(doneLines / lines, 1) : null;
 
-/** In which sizes both sides have a median. Only those can be compared. */
-export function comparableSizes(rows: readonly SizeRow[]): Size[] {
-	const hasOne = ({ groups }: SizeRow, ids: readonly GroupId[]) =>
-		groups.some(
-			({ group, points }) => ids.includes(group.id) && points.length >= FEW,
-		);
-	return rows
-		.filter((row) => hasOne(row, ["layers", "files"]) && hasOne(row, ["flows"]))
-		.map(({ size }) => size);
-}
+/** The sizes in which two or more groups have a median. Only those can be compared. */
+export const comparableSizes = (
+	rows: readonly SizeRow[],
+): { size: Size; labels: string[] }[] =>
+	rows
+		.map(({ size, groups }) => ({
+			size,
+			labels: groups
+				.filter(
+					({ group, points }) => group.id !== "mixed" && points.length >= FEW,
+				)
+				.map(({ group }) => group.label),
+		}))
+		.filter(({ labels }) => labels.length > 1);
 
 // Single files and steps.
 
@@ -302,42 +371,38 @@ export const ITEM_SIZES = [
 export interface ItemPoint extends DoneItem {
 	review: Review;
 }
+export interface ItemGroup {
+	id: CodeMode;
+	label: string;
+	items: ItemPoint[];
+}
 
 /** Each file and step that was opened and then marked, in the mode of its mark. */
 export function itemsByMode(
 	reviews: readonly Review[],
-	isFilesApart: boolean,
-): { id: CodeMode; label: string; items: ItemPoint[] }[] {
+	{
+		isFilesApart,
+		isFlowsTogether,
+	}: Pick<Choices, "isFilesApart" | "isFlowsTogether">,
+): ItemGroup[] {
 	const items = reviews.flatMap((review) =>
 		review.items
 			.filter(({ lines, ms }) => lines > 0 && ms > 0)
 			.map((item) => ({ ...item, review })),
 	);
-	const of = (...modes: CodeMode[]) =>
-		items.filter(({ mode }) => modes.includes(mode));
+	const of = (label: string, id: CodeMode, ...others: CodeMode[]) => ({
+		id,
+		label,
+		items: items.filter(({ mode }) => mode === id || others.includes(mode)),
+	});
 	return [
 		...(isFilesApart
-			? [
-					{
-						id: "layers" as const,
-						label: GROUP_LABELS.layers,
-						items: of("layers"),
-					},
-					{
-						id: "files" as const,
-						label: GROUP_LABELS.files,
-						items: of("files"),
-					},
-				]
-			: [
-					{
-						id: "layers" as const,
-						label: CODE_LABEL,
-						items: of("layers", "files"),
-					},
-				]),
-		{ id: "flows", label: GROUP_LABELS.flows, items: of("flows") },
-	];
+			? [of(GROUP_LABELS.layers, "layers"), of(GROUP_LABELS.files, "files")]
+			: [of(CODE_LABEL, "layers", "files")]),
+		...(isFlowsTogether
+			? [of(BOTH_FLOWS_LABEL, "flows", "grouped")]
+			: [of(GROUP_LABELS.flows, "flows"), of(GROUP_LABELS.grouped, "grouped")]),
+	].filter((each) => each.items.length > 0);
 }
 
 /** Many items of few pull requests are still few pull requests. */
@@ -351,8 +416,11 @@ export interface Measure {
 	label: string;
 	/** What a reader should look at. */
 	hint: string;
-	/** Percent, a number for each 100 changed lines, a number, or an answer from 1 to 5. */
-	unit: "percent" | "per-100" | "count" | "answer";
+	/**
+	 * Percent, percent of a time, a number for each 100 changed lines, a number, or an
+	 * answer from 1 to 5.
+	 */
+	unit: "percent" | "time" | "per-100" | "count" | "answer";
 	of: (review: Review) => Share | null;
 	/** In place of a dash, when a group cannot have this. */
 	none?: string;
@@ -390,7 +458,7 @@ export const MEASURES: readonly Measure[] = [
 		none: "no previews",
 		unit: "percent",
 		of: ({ important, codeMs }) =>
-			important && codeMs.flows > 0
+			important && codeMs.flows + codeMs.grouped > 0
 				? { part: important.onlyPreview, whole: important.neverOpened }
 				: null,
 	},
@@ -465,6 +533,48 @@ export const MEASURES: readonly Measure[] = [
 		hint: "Low is a bad sign",
 		unit: "answer",
 		of: ({ understanding }) => one(understanding),
+	},
+];
+
+const hasLooks = ({ codeMs }: Review) => codeMs.flows + codeMs.grouped > 0;
+
+/** If the user had to open code that he knew. This is no sign of quality. */
+export const REPEATS: readonly Measure[] = [
+	{
+		id: "again",
+		label: "Opened again",
+		hint: "With Next, in a list, or in another flow. Part of all openings",
+		unit: "percent",
+		of: ({ repeats: { again, opens } }) => some({ part: again, whole: opens }),
+	},
+	{
+		id: "again-time",
+		label: "Time on code opened again",
+		hint: "Part of the time on code",
+		unit: "time",
+		of: ({ repeats: { againMs, ms } }) => some({ part: againMs, whole: ms }),
+	},
+	{
+		id: "looks",
+		label: "Opened again for a look, or with Back",
+		hint: "From a card, a name or a link. Not in the first number",
+		none: "not known in Code",
+		unit: "percent",
+		of: (review) =>
+			hasLooks(review)
+				? some({ part: review.repeats.looks, whole: review.repeats.opens })
+				: null,
+	},
+	{
+		id: "looks-time",
+		label: "Time on these looks",
+		hint: "Part of the time on code",
+		none: "not known in Code",
+		unit: "time",
+		of: (review) =>
+			hasLooks(review)
+				? some({ part: review.repeats.looksMs, whole: review.repeats.ms })
+				: null,
 	},
 ];
 

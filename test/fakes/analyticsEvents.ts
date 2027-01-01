@@ -1,6 +1,7 @@
 import type {
 	EventFields,
 	EventName,
+	FlowsView,
 	Mode,
 } from "../../src/features/review/analytics/events";
 import type { AnalyticsStore } from "../../src/features/review/analytics/store";
@@ -27,6 +28,8 @@ export class InventedPr {
 		minutes: number,
 		fields: Partial<EventFields<Name>> & {
 			mode?: Mode;
+			flows_view?: FlowsView;
+			visit_id?: string;
 			head_sha?: string;
 		} = {},
 	): this {

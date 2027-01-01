@@ -1023,6 +1023,7 @@ function ReviewApp({
 		if (headSha === undefined) return;
 		observer?.show({
 			mode: reviewView === "code" ? codeTab : reviewView,
+			flowsView: groupsFlows ? "grouped" : "single",
 			place: reviewView === "overview" ? overviewPlace : "diff",
 			file: selectedPath,
 			headSha,
@@ -1035,6 +1036,7 @@ function ReviewApp({
 		headSha,
 		reviewView,
 		codeTab,
+		groupsFlows,
 		overviewPlace,
 		selectedPath,
 		settingsOpen,

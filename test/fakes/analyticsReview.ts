@@ -6,6 +6,7 @@ import { FeatureFlagStore } from "../../src/adapters/feature-flags/store";
 import {
 	EVENTS,
 	type EventName,
+	type FlowsView,
 	type Mode,
 } from "../../src/features/review/analytics/events";
 import type { Observation } from "../../src/features/review/analytics/observations";
@@ -68,14 +69,17 @@ export async function setupAnalytics({
 			mode: Mode,
 			observations: Partial<Observation>[] = [],
 			hasFocus = true,
+			flows_view: FlowsView = "single",
 		) =>
 			send("/api/analytics", {
 				mode,
+				flows_view,
 				hasFocus,
 				observations: observations.map((each) => ({
 					id: crypto.randomUUID(),
 					at: new Date().toISOString(),
 					mode,
+					flows_view,
 					headSha: "head",
 					...each,
 				})),

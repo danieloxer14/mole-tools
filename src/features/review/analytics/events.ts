@@ -9,6 +9,30 @@ export const MODES = ["overview", "layers", "files", "flows"] as const;
 /** What the review shows. Layers and Files are the two tabs of Code. */
 export type Mode = (typeof MODES)[number];
 
+export const FLOWS_VIEWS = ["single", "grouped"] as const;
+/** Flows has two: each flow on its own, or flows that share steps as one path. */
+export type FlowsView = (typeof FLOWS_VIEWS)[number];
+
+export const OPENED_BY = [
+	/** The app, such as the first step of a run. */
+	"start",
+	/** Next, or a press on the step that comes next anyway. */
+	"next",
+	"previous",
+	/** A press in the row of steps, or in the graph. */
+	"stop",
+	/** Another flow, or the list of important changes. */
+	"tab",
+	/** A look from a card, a name or a link, while the flow waits. */
+	"link",
+	/** Back, and each other way to end such a look. */
+	"back",
+	/** A test that opens below its step. */
+	"test",
+] as const;
+/** What the user did to open a step of Flows. */
+export type OpenedBy = (typeof OPENED_BY)[number];
+
 export const PLACES = [
 	"diff",
 	"overview",
@@ -31,6 +55,8 @@ export const COMMON_FIELDS = {
 	pr_id: "text",
 	/** Null for work in the background. */
 	mode: "text",
+	/** Null outside of Flows. */
+	flows_view: "text",
 	/** One run of `mole-tools review`. */
 	visit_id: "text",
 	head_sha: "text",
@@ -58,6 +84,12 @@ const STEP = {
 	files: "json",
 	is_test: "bool",
 } as const;
+/**
+ * Where in Flows the user was. A step can be in many flows, and it is still one event:
+ * the path of a group has only the group, a flow that the user follows in it has both, a
+ * flow on its own has only the flow, and the list of important changes has none.
+ */
+const IN_FLOW = { group_id: "text", flow_id: "text" } as const;
 const DONE = { is_done: "bool" } as const;
 const CHAT = { chat_id: "text", chat_kind: "text" } as const;
 const MESSAGE = { user_messages: "int", agent_messages: "int" } as const;
@@ -153,7 +185,8 @@ export const EVENTS = {
 			view_action: "text",
 			...CODE,
 			...STEP,
-			flow_id: "text",
+			...IN_FLOW,
+			opened_by: "text",
 			hover_count: "int",
 			hover_ms: "int",
 		},
@@ -193,6 +226,7 @@ export const EVENTS = {
 			file: "text",
 			build_id: "text",
 			step_id: "text",
+			...IN_FLOW,
 			shown_lines: "int",
 			scroll_share: "real",
 		},

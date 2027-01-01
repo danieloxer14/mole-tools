@@ -101,7 +101,7 @@ test("with few PRs there is no median and no percentage", async () => {
 	];
 	await open(answer({ reviews: few }));
 	expect(text()).toContain("Too few PRs to compare");
-	expect(text()).toContain("Layers / Files has 2 PRs, and Flows has 1 PR.");
+	expect(text()).toContain("Layers / Files has 2 PRs and Flows has 1 PR.");
 	expect(text()).toContain("This page cannot say which mode is better");
 	const quality = [...document.querySelectorAll("tr")].find((row) =>
 		row.textContent?.startsWith("Important lines done"),
@@ -131,6 +131,47 @@ test("from 5 PRs on there is a median", async () => {
 	expect(text()).not.toContain("Layers / Files5");
 });
 
+test("Flows together is there only with both views, and makes one group", async () => {
+	const inFlows = reviews(3, 1, { code: { flows: 600_000 } });
+	await open(answer({ reviews: inFlows }));
+	expect(text()).not.toContain("Flows together");
+	act(() => root.render(<span />));
+	const inGroups = reviews(3, 11, { code: { grouped: 600_000 } });
+	await open(answer({ reviews: [...inFlows, ...inGroups] }));
+	expect(text()).toContain("Flows has 3 PRs and Grouped flows has 3 PRs");
+	expect(text()).not.toContain("Mixed0");
+	expect(document.querySelector("[data-tip^=Median]")).toBeNull();
+	await press("Flows together");
+	expect(text()).toContain("Flows (both) has 6 PRs");
+	expect(document.querySelector("[data-tip^=Median]")).not.toBeNull();
+});
+
+test("says how much code was opened again", async () => {
+	const repeats = {
+		opens: 20,
+		again: 5,
+		looks: 2,
+		ms: 600_000,
+		againMs: 60_000,
+		looksMs: 30_000,
+	};
+	await open(
+		answer({
+			reviews: [
+				...reviews(5, 1),
+				...reviews(5, 11, { code: { grouped: 600_000 }, repeats }),
+			],
+		}),
+	);
+	const row = (name: string) =>
+		[...document.querySelectorAll("tr")]
+			.find((each) => each.querySelector("th")?.textContent?.startsWith(name))
+			?.textContent?.replaceAll("\u00a0", " ");
+	expect(row("Opened again")).toContain("10% (5 of 50)25% (25 of 100)");
+	expect(row("Time on code opened again")).toContain("10% (5 min of 50 min)");
+	expect(row("Time on these looks")).toContain("not known in Code");
+});
+
 test("a mark says which PR it is", async () => {
 	await open(answer({ reviews: [review(7, { approvalMs: 120_000 })] }));
 	const mark = [...document.querySelectorAll("[data-tip]")].find((each) =>
@@ -156,7 +197,7 @@ test("one PR is beside the others of its size", async () => {
 	);
 	expect(asked).toEqual([expect.objectContaining({ prs: [THIS] })]);
 	expect(text()).toContain(
-		"This PR is in Mixed: 62% of your time on code in Flows, and 38% in Layers / Files.",
+		"This PR is in Mixed. Your time on code: Flows 62%, Layers 38%.",
 	);
 	expect(text()).toContain("Time to approval1.5 min 5 min");
 	expect(text()).not.toContain("by PR size");

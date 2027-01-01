@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import {
+	type Choices,
 	FEW,
 	hasMedian,
 	ITEM_SIZES,
+	type ItemGroup,
 	type ItemPoint,
 	itemsByMode,
 	perLine,
@@ -26,36 +28,40 @@ const DASHES: Record<CodeMode, string | undefined> = {
 	layers: undefined,
 	files: "2 3",
 	flows: "7 4",
+	grouped: "12 3 2 3",
 };
 /** What the user marks in this mode. */
 const UNITS: Record<CodeMode, string> = {
 	layers: "file",
 	files: "file",
 	flows: "step",
+	grouped: "step",
 };
 const DASH_NAMES: Record<CodeMode, string> = {
 	layers: "solid",
 	files: "dotted",
 	flows: "dashed",
+	grouped: "dash and dot",
 };
 const LINES: Record<CodeMode, string> = {
 	layers: "stroke-mode-layers",
 	files: "stroke-mode-files",
 	flows: "stroke-mode-flows",
+	grouped: "stroke-mode-grouped",
 };
 
 export function ItemChart({
 	reviews,
 	isFilesApart,
+	isFlowsTogether,
 	note,
-}: {
+}: Pick<Choices, "isFilesApart" | "isFlowsTogether"> & {
 	reviews: readonly Review[];
-	isFilesApart: boolean;
 	note?: string;
 }) {
 	const modes = useMemo(
-		() => itemsByMode(reviews, isFilesApart),
-		[reviews, isFilesApart],
+		() => itemsByMode(reviews, { isFilesApart, isFlowsTogether }),
+		[reviews, isFilesApart, isFlowsTogether],
 	);
 	const all = modes.flatMap(({ items }) => items);
 	return (
@@ -78,7 +84,7 @@ export function ItemChart({
 	);
 }
 
-type Modes = ReturnType<typeof itemsByMode>;
+type Modes = readonly ItemGroup[];
 
 const inSize = (
 	items: readonly ItemPoint[],

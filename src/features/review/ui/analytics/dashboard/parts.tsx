@@ -24,6 +24,7 @@ const MODE_COLOURS: Record<MarkId, string> = {
 	layers: "text-mode-layers",
 	files: "text-mode-files",
 	flows: "text-mode-flows",
+	grouped: "text-mode-grouped",
 	mixed: "text-mode-mixed",
 };
 /** Each group has its own shape, so no colour is needed to read a chart. */
@@ -33,6 +34,7 @@ const SHAPES: Record<MarkId, string> = {
 	layers: "M1 1h8v8H1z",
 	files: "M5 0.5L9.8 9H0.2z",
 	flows: CIRCLE,
+	grouped: "M3.2 0h3.6v3.2H10v3.6H6.8V10H3.2V6.8H0V3.2h3.2z",
 	mixed: "M5 0L10 5L5 10L0 5z",
 };
 

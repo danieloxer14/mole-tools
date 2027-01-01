@@ -120,7 +120,7 @@ function Page({
 							>
 								<Heading
 									id="analytics-comparison"
-									title={isOne ? "One PR" : "Layers / Files beside Flows"}
+									title={isOne ? "One PR" : "The modes side by side"}
 									text={
 										isOne
 											? "Its full history until the first approval, when its review ended in this range."

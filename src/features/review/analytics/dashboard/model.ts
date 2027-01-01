@@ -32,7 +32,9 @@ export interface Share {
 	whole: number;
 }
 
-export type CodeMode = "layers" | "files" | "flows";
+/** `flows` has each flow on its own, and `grouped` has the view with shared paths. */
+export const CODE_MODES = ["layers", "files", "flows", "grouped"] as const;
+export type CodeMode = (typeof CODE_MODES)[number];
 
 /** A file that was marked in Code, or a step that was marked in Flows. */
 export interface DoneItem {
@@ -41,6 +43,23 @@ export interface DoneItem {
 	lines: number;
 	/** Active time until the mark. 0 when it was marked without opening it. */
 	ms: number;
+}
+
+/**
+ * Files and steps that were opened again. An open test belongs to its step, and the code
+ * that a new run opens by itself is no repeat.
+ */
+export interface Repeats {
+	/** All openings, also the first one of each file and step. */
+	opens: number;
+	/** Opened again with Next, in a list, or in another flow. In Code, every way. */
+	again: number;
+	/** In Flows: a look from a card, a name or a link, and the way back from it. */
+	looks: number;
+	/** Active time on code, and the parts of it after such an opening. */
+	ms: number;
+	againMs: number;
+	looksMs: number;
 }
 
 /**
@@ -85,6 +104,7 @@ export interface Review {
 	doneBeforeEnd: Share;
 	openedAgain: Share;
 	takenAway: Share;
+	repeats: Repeats;
 	chats: number;
 	messages: number;
 	comments: number;

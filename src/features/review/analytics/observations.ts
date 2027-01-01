@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MODES, PLACES } from "./events";
+import { FLOWS_VIEWS, MODES, OPENED_BY, PLACES } from "./events";
 
 /**
  * What the browser tells the server. It says only what the user did. The server adds the
@@ -10,6 +10,8 @@ const observed = {
 	id: z.string().min(1).max(100),
 	at: z.iso.datetime(),
 	mode: z.enum(MODES),
+	/** The view that Flows has, also while it is not open. */
+	flows_view: z.enum(FLOWS_VIEWS),
 	/** The revision that the page shows. */
 	headSha: z.string(),
 };
@@ -18,6 +20,10 @@ const chat = {
 	chat_kind: z.string(),
 };
 const step = { build_id: z.string(), step_id: z.string() };
+const inFlow = {
+	group_id: z.string().nullable(),
+	flow_id: z.string().nullable(),
+};
 const count = z.number().int().nonnegative();
 const line = z.number().int().positive();
 
@@ -38,8 +44,10 @@ export const ObservationSchema = z.discriminatedUnion("event", [
 		event: z.literal("section_viewed"),
 		...observed,
 		...step,
-		flow_id: z.string().nullable(),
+		...inFlow,
 		view_action: z.enum(["full", "inlineHover", "cardHover"]),
+		/** Null for a preview. */
+		opened_by: z.enum(OPENED_BY).nullable(),
 		hover_count: count.nullable(),
 		hover_ms: count.nullable(),
 	}),
@@ -50,6 +58,7 @@ export const ObservationSchema = z.discriminatedUnion("event", [
 		active_ms: count,
 		file: z.string().nullable(),
 		build_id: z.string().nullable(),
+		...inFlow,
 		/** The open step, and its open tests. */
 		step_ids: z.array(z.string()),
 		scroll_share: z.number().min(0).max(1).nullable(),
@@ -90,7 +99,8 @@ export const MAX_OBSERVATIONS = 200;
 /** The body of `POST /api/analytics`. */
 export const ObservationsSchema = z.object({
 	mode: z.enum(MODES),
-	/** With several tabs, the one with the focus decides about the mode. */
+	flows_view: z.enum(FLOWS_VIEWS),
+	/** With several tabs, the one with the focus decides about these two. */
 	hasFocus: z.boolean(),
 	observations: z.array(ObservationSchema).max(MAX_OBSERVATIONS),
 });

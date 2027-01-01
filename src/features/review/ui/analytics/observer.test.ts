@@ -21,7 +21,8 @@ function openPage(storage = new Map<string, string>()) {
 		scrollShare: () => page.scroll,
 		send: (observation) =>
 			sent.push(ObservationSchema.parse(structuredClone(observation))),
-		onMode: (mode) => modes.push(mode),
+		onView: ({ mode, flowsView }) =>
+			modes.push(flowsView === "single" ? mode : `${mode} ${flowsView}`),
 		storage: {
 			getItem: (key) => storage.get(key) ?? null,
 			setItem: (key, value) => void storage.set(key, value),
@@ -29,6 +30,7 @@ function openPage(storage = new Map<string, string>()) {
 	});
 	let screen: ReviewScreen = {
 		mode: "overview",
+		flowsView: "single",
 		place: "overview",
 		file: "a.ts",
 		headSha: "head",
@@ -61,7 +63,9 @@ function openPage(storage = new Map<string, string>()) {
 			observer.showFlows({
 				buildId: "b1",
 				stepId,
+				groupId: null,
 				flowId: "f1",
+				openedBy: "next",
 				showsGraph: false,
 				...change,
 			});
@@ -322,6 +326,86 @@ describe("mode changed", () => {
 	});
 });
 
+describe("the two views of Flows", () => {
+	const inGroup = { groupId: "group f1", flowId: null };
+
+	test("another view is no other mode, and later events have it", () => {
+		const close = page.step("s1");
+		page.look(2);
+		page.sent.length = 0;
+		close();
+		page.show({ flowsView: "grouped" });
+		page.step("s2", inGroup);
+		page.look(2);
+		page.observer.openedRemote();
+		page.observer.leave();
+		expect(page.of("mode_changed")).toEqual([]);
+		expect(page.modes).toEqual(["overview", "flows", "flows grouped"]);
+		const views = page.sent.map(({ event, flows_view }) => [event, flows_view]);
+		expect(views).toEqual([
+			// The time before the change.
+			["time_spent", "single"],
+			["section_viewed", "grouped"],
+			["pr_opened_in_remote", "grouped"],
+			["time_spent", "grouped"],
+		]);
+		page.observer.cameToFront();
+		expect(page.modes.at(-1)).toBe("flows grouped");
+	});
+
+	test("the same step in the group and in one flow of it has two times and one view", () => {
+		page.show({ flowsView: "grouped" });
+		page.step("s1", { ...inGroup, openedBy: "start" });
+		page.look(3);
+		page.step("s1", { groupId: "group f1", flowId: "f2", openedBy: "tab" });
+		page.look(4);
+		page.observer.hover("s3", "cardHover")();
+		page.observer.leave();
+		expect(page.of("time_spent")).toMatchObject([
+			{ group_id: "group f1", flow_id: null, active_ms: 3_000 },
+			{ group_id: "group f1", flow_id: "f2", active_ms: 4_000 },
+		]);
+		expect(page.of("section_viewed")).toMatchObject([
+			{
+				step_id: "s1",
+				...{ group_id: "group f1", flow_id: null },
+				opened_by: "start",
+			},
+			{ step_id: "s3", group_id: "group f1", flow_id: "f2", opened_by: null },
+		]);
+	});
+
+	test("the large path is the graph of the grouped view", () => {
+		page.show({ flowsView: "grouped" });
+		page.step("s1", { ...inGroup, showsGraph: true });
+		page.look(3);
+		page.observer.leave();
+		expect(page.of("time_spent")).toMatchObject([
+			{ place: "graph", flows_view: "grouped", group_id: "group f1" },
+		]);
+	});
+
+	test("a view says what opened it, and an open test is no opening of a step", () => {
+		const close = page.step("s1", { openedBy: "link" });
+		page.look(2);
+		page.observer.showCode({ stepId: "t1" });
+		page.look(2);
+		close();
+		page.step("s2", { openedBy: "back" });
+		page.look(2);
+		expect(
+			page
+				.of("section_viewed")
+				.map(({ step_id, opened_by }) => [step_id, opened_by]),
+		).toEqual([
+			["s1", "link"],
+			["t1", "test"],
+			["s2", "back"],
+			["t1", "test"],
+		]);
+	});
+});
+
 describe("active time", () => {
 	test("each place has its own, and together they are all of it", () => {
 		page.look(5);
@@ -339,7 +423,9 @@ describe("active time", () => {
 		page.observer.showFlows({
 			buildId: "b1",
 			stepId: "s1",
+			groupId: null,
 			flowId: "f1",
+			openedBy: "next",
 			showsGraph: true,
 		});
 		page.look(1);

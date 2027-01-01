@@ -1,5 +1,6 @@
-import type { CodeMode, DoneItem, Review, Share } from "./model";
+import type { CodeMode, DoneItem, Repeats, Review, Share } from "./model";
 import {
+	codeModeOf,
 	type DoneRow,
 	fullViews,
 	IMPORTANT,
@@ -10,6 +11,7 @@ import {
 	type SavedEvent,
 	scoresOf,
 	standingMarks,
+	type ViewRow,
 } from "./saved-events";
 import { sum } from "./stats";
 
@@ -20,8 +22,6 @@ const END_SHARE = 0.98;
 
 type Time = SavedEvent<"time_spent">;
 
-const isCodeMode = (mode: string | null): mode is CodeMode =>
-	mode === "layers" || mode === "files" || mode === "flows";
 /** Flows also marks a file when its last step is done. That is no item of its own. */
 const isItem = ({ step_id, mode }: DoneRow): boolean =>
 	step_id ? mode === "flows" : mode === "layers" || mode === "files";
@@ -55,12 +55,12 @@ export function reviewOf(id: string, events: PrEvents): Review {
 		timeOf(
 			reviewTimes.filter(
 				(row) =>
-					row.mode === mode && (row.place === "diff" || row.place === "graph"),
+					codeModeOf(row) === mode &&
+					(row.place === "diff" || row.place === "graph"),
 			),
 		);
 	const size =
 		approval ?? newest(events.pr_synced.at(-1), events.pr_opened.at(-1));
-	const firstMode = views[0]?.mode ?? null;
 	const messages = events.chat_message_sent;
 	const comments = events.comment_sent;
 	const scoredComments = comments.filter(
@@ -87,8 +87,9 @@ export function reviewOf(id: string, events: PrEvents): Review {
 			layers: codeMsOf("layers"),
 			files: codeMsOf("files"),
 			flows: codeMsOf("flows"),
+			grouped: codeMsOf("grouped"),
 		},
-		firstMode: isCodeMode(firstMode) ? firstMode : null,
+		firstMode: views[0] ? codeModeOf(views[0]) : null,
 		overviewMs: timeOf(
 			times.filter(
 				({ place }) => place === "overview" || place === "one-pager",
@@ -130,6 +131,7 @@ export function reviewOf(id: string, events: PrEvents): Review {
 		takenAway: shareOf(itemMarks, ([, rows]) =>
 			rows.some(({ is_done }) => !is_done),
 		),
+		repeats: repeatsOf(views, reviewTimes, approval?.at ?? null),
 		chats: new Set(messages.map(({ chat_id }) => chat_id)).size,
 		messages: messages.length,
 		comments: comments.length,
@@ -187,7 +189,7 @@ function visitsOf(row: DoneRow, times: readonly Time[]): Time[] {
 function itemOf(row: DoneRow, times: readonly Time[]): DoneItem {
 	const visits = visitsOf(row, times);
 	return {
-		mode: row.mode as CodeMode,
+		mode: codeModeOf(row) ?? "layers",
 		name: row.file ?? "",
 		// Open tests share the screen with their step, so the time is about both.
 		lines: Math.max(
@@ -195,6 +197,56 @@ function itemOf(row: DoneRow, times: readonly Time[]): DoneItem {
 			row.step_id ? Math.max(0, ...visits.map((v) => v.shown_lines ?? 0)) : 0,
 		),
 		ms: sum(visits.map((visit) => activeUntil(visit, row.at))),
+	};
+}
+
+type Opening = "first" | "again" | "look";
+
+/**
+ * New commits start again in both modes: a file has other code then, and Flows has new
+ * steps.
+ */
+function repeatsOf(
+	allViews: readonly ViewRow[],
+	times: readonly Time[],
+	end: string | null,
+): Repeats {
+	const views = allViews.filter(({ opened_by }) => opened_by !== "test");
+	const keyOf = (row: ViewRow | Time) =>
+		row.step_id ? itemKey(row) : `${itemKey(row)} ${row.head_sha}`;
+	const known = new Set<string>();
+	const runs = new Set<string | null>();
+	const openings = views.map((view) => {
+		const key = keyOf(view);
+		const isByApp = !runs.has(view.visit_id) || view.opened_by === "start";
+		const isLook = view.opened_by === "link" || view.opened_by === "back";
+		const opening: Opening =
+			!known.has(key) || isByApp ? "first" : isLook ? "look" : "again";
+		known.add(key);
+		runs.add(view.visit_id);
+		return { key, at: view.at, opening };
+	});
+	const byKey = Map.groupBy(openings, ({ key }) => key);
+	const visits = times.flatMap((row, index) => {
+		if (row.place !== "diff") return [];
+		// A view comes one second after the start of its visit, and a chat splits a visit.
+		const next = times[index + 1]?.at;
+		const opening = byKey
+			.get(keyOf(row))
+			?.findLast(({ at }) => next === undefined || at < next)?.opening;
+		return [{ opening, ms: activeUntil(row, end) }];
+	});
+	const countOf = (opening: Opening) =>
+		openings.filter((each) => each.opening === opening).length;
+	const msOf = (opening: Opening) =>
+		sum(visits.filter((each) => each.opening === opening).map(({ ms }) => ms));
+	return {
+		opens: openings.length,
+		again: countOf("again"),
+		looks: countOf("look"),
+		ms: sum(visits.map(({ ms }) => ms)),
+		againMs: msOf("again"),
+		looksMs: msOf("look"),
 	};
 }
 

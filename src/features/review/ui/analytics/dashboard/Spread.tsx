@@ -146,6 +146,7 @@ const FILLS: Record<MarkId, string> = {
 	layers: "fill-mode-layers",
 	files: "fill-mode-files",
 	flows: "fill-mode-flows",
+	grouped: "fill-mode-grouped",
 	mixed: "fill-mode-mixed",
 };
 

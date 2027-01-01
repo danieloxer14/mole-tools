@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OpenedBy } from "../../analytics/events";
 import type { CodePlace } from "../../flows/schema";
 import type { FlowsModel, FlowView } from "./model";
 
@@ -37,6 +38,8 @@ const SavedStateSchema = z.object({
 export interface PlaceState extends z.infer<typeof SavedStateSchema> {
 	/** One more with each move, so the page knows when to scroll. */
 	visit: number;
+	/** For the analytics. */
+	openedBy: Exclude<OpenedBy, "test">;
 	/** What to show on arrival. */
 	arrival: {
 		line: CodePlace | null;
@@ -83,6 +86,9 @@ const isSameStop = (a: TabPlace, b: TabPlace): boolean =>
 	a.tab === "flow"
 		? b.tab === "flow" && a.flowId === b.flowId && a.stop === b.stop
 		: b.tab === "important" && a.stepId === b.stepId;
+
+const isSameTab = (a: TabPlace, b: TabPlace): boolean =>
+	tabKey(a) === tabKey(b);
 
 /** A flow, and the tab that has it. The flows of a group have no tab of their own. */
 export function findFlow(
@@ -171,6 +177,7 @@ export function startPlace(content: PlaceContent): PlaceState | null {
 			tabs: {},
 			openTests: [],
 			visit: 0,
+			openedBy: "start",
 			arrival: NOTHING_TO_SHOW,
 		}
 	);
@@ -226,6 +233,7 @@ function arrive(
 				? openTests
 				: [...openTests, test],
 		visit: state.visit + 1,
+		openedBy: state.openedBy,
 		arrival,
 	};
 }
@@ -252,6 +260,31 @@ function open(
 }
 
 export function movePlace(
+	state: PlaceState,
+	action: PlaceAction,
+	content: PlaceContent,
+): PlaceState {
+	const moved = placeAfter(state, action, content);
+	return moved.visit === state.visit
+		? moved
+		: { ...moved, openedBy: openedBy(action, state.now.at, moved.now.at) };
+}
+
+/** A tab that stays at its stop waits during a side trip, or the side trip ends. */
+function openedBy(
+	{ type }: PlaceAction,
+	before: TabPlace,
+	after: TabPlace,
+): PlaceState["openedBy"] {
+	const isWaiting = isSameStop(before, after);
+	if (type === "open") return isWaiting ? "link" : "next";
+	if (type === "back" || isWaiting) return "back";
+	if (type === "next" || type === "previous") return type;
+	// In a group, the user follows another flow with a move to one of its stops.
+	return type === "openTab" || !isSameTab(before, after) ? "tab" : "stop";
+}
+
+function placeAfter(
 	state: PlaceState,
 	action: PlaceAction,
 	content: PlaceContent,
@@ -329,6 +362,6 @@ export function readPlace(
 	];
 	// The scroll position is saved, so the page does not go to the line of a link again.
 	return stepIds.every((id) => content.byId.has(id))
-		? { ...state, visit: 0, arrival: NOTHING_TO_SHOW }
+		? { ...state, visit: 0, openedBy: "start", arrival: NOTHING_TO_SHOW }
 		: null;
 }

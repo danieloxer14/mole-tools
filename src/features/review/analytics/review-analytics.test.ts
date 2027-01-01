@@ -441,7 +441,13 @@ test("a start that moved the review is a sync", async () => {
 test("the server adds size and importance to what the page saw", async () => {
 	const review = await setup();
 	const buildId = await review.makeFlows();
-	const step = { build_id: buildId, flow_id: "f1", hover_ms: null };
+	const step = {
+		build_id: buildId,
+		group_id: null,
+		flow_id: "f1",
+		opened_by: null,
+		hover_ms: null,
+	};
 	const ids = { first: "a".repeat(8), hover: "b".repeat(8) };
 	const hover = (hover_count: number, hover_ms: number) =>
 		review.observe("flows", [
@@ -575,6 +581,84 @@ test("marks in Flows are events for the steps, and for the files that they compl
 	expect(readEvents(review.path, "file_marked_done")).toMatchObject([
 		{ file: "app.ts", is_done: 1, mode: "flows" },
 		{ file: "api.ts", is_done: 0, mode: "flows" },
+	]);
+});
+
+test("each event in Flows has its view, and a step of many flows is one event", async () => {
+	const review = await setup();
+	const buildId = await review.makeFlows();
+	const chatId = await review.chatId();
+	const inGroup = { build_id: buildId, group_id: "group f1", flow_id: null };
+	const see = (flows_view: "single" | "grouped") =>
+		review.observe(
+			"flows",
+			[
+				{
+					event: "section_viewed",
+					...inGroup,
+					step_id: "s1",
+					view_action: "full",
+					opened_by: "next",
+					hover_count: null,
+					hover_ms: null,
+				},
+				{
+					event: "time_spent",
+					...inGroup,
+					place: "diff",
+					active_ms: 2_000,
+					file: null,
+					step_ids: ["s1"],
+					scroll_share: 1,
+				},
+			],
+			true,
+			flows_view,
+		);
+	const mark = (viewed: boolean) =>
+		review.post("/api/flows/viewed", { buildId, stepIds: ["s1"], viewed });
+	await see("single");
+	await mark(true);
+	await see("grouped");
+	await mark(false);
+	await review.post("/api/chat", { chatId, message: "One", tags: [] });
+	await review.post("/api/approval", { action: "approve" });
+	// Code has no view of Flows, also while the grouped one waits.
+	await review.observe("files", [], true, "grouped");
+	await review.post("/api/progress", {
+		viewedFiles: { paths: ["app.ts"], viewed: true },
+	});
+	const marks = await review.end("section_marked_done");
+	expect(marks).toMatchObject([
+		{ is_done: 1, mode: "flows", flows_view: "single" },
+		{ is_done: 0, mode: "flows", flows_view: "grouped" },
+	]);
+	const read = (event: EventName) => readEvents(review.path, event);
+	expect(read("section_viewed")).toMatchObject([
+		{ flows_view: "single", opened_by: "next" },
+		{ flows_view: "grouped", group_id: "group f1", flow_id: null },
+	]);
+	expect(read("time_spent").at(-1)).toMatchObject({
+		flows_view: "grouped",
+		group_id: "group f1",
+		flow_id: null,
+		step_id: "s1",
+	});
+	for (const event of [
+		"chat_message_sent",
+		"chat_message_received",
+		"pr_approved",
+	] as const)
+		expect(read(event)).toMatchObject([
+			{ mode: "flows", flows_view: "grouped" },
+		]);
+	expect(read("file_marked_done").at(-1)).toMatchObject({
+		file: "app.ts",
+		mode: "files",
+		flows_view: null,
+	});
+	expect(read("flows_generated")).toMatchObject([
+		{ mode: null, flows_view: null },
 	]);
 });
 

@@ -146,7 +146,9 @@ export function FlowsPage({
 	useFlowsScreen({
 		buildId,
 		stepId: step?.id ?? null,
-		flowId: flow ? flow.id : null,
+		groupId: found?.tab.members ? found.tab.id : null,
+		flowId: flow && !flow.members ? flow.id : null,
+		openedBy: place?.openedBy ?? "start",
 		showsGraph,
 	});
 	const viewedNext = () => {

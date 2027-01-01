@@ -1,8 +1,9 @@
-import type { Mode, Place } from "../../analytics/events";
+import type { FlowsView, Mode, OpenedBy, Place } from "../../analytics/events";
 import type { Observation } from "../../analytics/observations";
 import type { ChatTag } from "../../chat-tags";
 import type { ChatKind } from "../../state";
 import { ActiveClock, type PageSigns } from "./active-clock";
+import type { PageView } from "./sender";
 
 /** Code counts as shown after this much active time. */
 const SHOWN_MS = 1_000;
@@ -12,6 +13,8 @@ const SEEN_KEY = "analytics-seen";
 /** What the review shows, without what only Flows knows. */
 export interface ReviewScreen {
 	mode: Mode;
+	/** The view that Flows has, also while it is not open. */
+	flowsView: FlowsView;
 	/** In Flows, `showFlows` says it. */
 	place: Extract<Place, "diff" | "overview" | "one-pager" | "waiting">;
 	/** The open file of Code. */
@@ -27,7 +30,11 @@ export interface ReviewScreen {
 export interface FlowsScreen {
 	buildId: string;
 	stepId: string;
+	/** The group whose path is open. Null for a flow on its own. */
+	groupId: string | null;
+	/** In a group, only the flow that the user follows. */
 	flowId: string | null;
+	openedBy: Exclude<OpenedBy, "test">;
 	showsGraph: boolean;
 }
 
@@ -47,12 +54,12 @@ export interface ObserverOptions {
 	/** How far down the open code is scrolled, from 0 to 1. */
 	scrollShare: (mode: Mode) => number | null;
 	send: (observation: Observation) => void;
-	onMode: (mode: Mode) => void;
+	onView: (view: PageView) => void;
 	storage: Pick<Storage, "getItem" | "setItem">;
 }
 
 type Own<Each> = Each extends Observation
-	? Omit<Each, "id" | "at" | "mode" | "headSha">
+	? Omit<Each, "id" | "at" | "mode" | "flows_view" | "headSha">
 	: never;
 type TimeSpent = Extract<Observation, { event: "time_spent" }>;
 type Viewed = Extract<Observation, { event: "section_viewed" }>;
@@ -70,6 +77,8 @@ interface Shown {
 	visitKey: string;
 	/** The open file or step, for the code of one revision. */
 	key: string;
+	/** The same step in another flow, or in the other view of Flows, is another visit. */
+	path: string;
 	area: "code" | "flows" | null;
 	place: Place;
 	file: string | null;
@@ -113,13 +122,15 @@ export class Observer {
 	// What the review draws.
 
 	show(screen: ReviewScreen): void {
-		const before = this.screen?.mode;
+		const before = this.screen;
 		this.change(() => {
 			this.screen = screen;
 		});
-		if (before === screen.mode) return;
-		if (before !== undefined) this.send({ event: "mode_changed" });
-		this.options.onMode(screen.mode);
+		const { mode, flowsView } = screen;
+		if (before?.mode === mode && before.flowsView === flowsView) return;
+		// Another view of Flows is no other mode.
+		if (before && before.mode !== mode) this.send({ event: "mode_changed" });
+		this.options.onView({ mode, flowsView });
 	}
 
 	/** Null when Flows has no open step. */
@@ -150,16 +161,19 @@ export class Observer {
 		const shown = this.shown();
 		const flows = shown?.flows;
 		if (!shown || !flows) return () => {};
-		if (this.hoveredFor !== shown.key) this.hovers = new Map();
-		this.hoveredFor = shown.key;
+		const from = `${shown.key} ${shown.path}`;
+		if (this.hoveredFor !== from) this.hovers = new Map();
+		this.hoveredFor = from;
 		const key = `${action} ${stepId}`;
 		const hovered: Viewed = this.hovers.get(key) ?? {
 			...this.common(),
 			event: "section_viewed",
 			build_id: flows.buildId,
 			step_id: stepId,
+			group_id: flows.groupId,
 			flow_id: flows.flowId,
 			view_action: action,
+			opened_by: null,
 			hover_count: 0,
 			hover_ms: 0,
 		};
@@ -228,7 +242,9 @@ export class Observer {
 	/** The page is in front again, so this tab decides about the mode. */
 	cameToFront(): void {
 		this.count();
-		if (this.screen) this.options.onMode(this.screen.mode);
+		if (!this.screen) return;
+		const { mode, flowsView } = this.screen;
+		this.options.onView({ mode, flowsView });
 	}
 
 	/** The page can be gone after this. */
@@ -261,30 +277,46 @@ export class Observer {
 			open && {
 				...open,
 				// The same file in Layers and in Files is the same code, but not the same time.
-				visitKey: `${screen?.mode} ${open.place} ${open.key}`,
+				visitKey: `${screen?.mode} ${open.place} ${open.key} ${open.path}`,
 			}
 		);
 	}
 
 	private openCode(screen: ReviewScreen): Omit<Shown, "visitKey"> | null {
 		const flows = this.flows;
-		const { mode, place, file, headSha } = screen;
+		const { mode, flowsView, place, file, headSha } = screen;
 		if (mode === "flows")
 			return flows
 				? {
 						key: `${flows.buildId} ${flows.stepId}`,
+						path: `${flowsView} ${flows.groupId} ${flows.flowId}`,
 						area: "flows",
 						place: flows.showsGraph ? "graph" : "diff",
 						file: null,
 						flows,
 					}
-				: { key: mode, area: null, place: "waiting", file: null, flows };
+				: {
+						key: mode,
+						path: flowsView,
+						area: null,
+						place: "waiting",
+						file: null,
+						flows,
+					};
 		if (place !== "diff")
-			return { key: mode, area: null, place, file: null, flows: null };
+			return {
+				key: mode,
+				path: "",
+				area: null,
+				place,
+				file: null,
+				flows: null,
+			};
 		return file === null
 			? null
 			: {
 					key: `${headSha} ${file}`,
+					path: "",
 					area: "code",
 					place,
 					file,
@@ -329,8 +361,10 @@ export class Observer {
 					event: "section_viewed",
 					build_id: flows.buildId,
 					step_id: code.stepId,
+					group_id: flows.groupId,
 					flow_id: flows.flowId,
 					view_action: "full",
+					opened_by: isStep(code, flows.stepId) ? flows.openedBy : "test",
 					hover_count: null,
 					hover_ms: null,
 				});
@@ -354,6 +388,8 @@ export class Observer {
 					active_ms: 0,
 					file: isChat ? null : file,
 					build_id: isChat ? null : (flows?.buildId ?? null),
+					group_id: isChat ? null : (flows?.groupId ?? null),
+					flow_id: isChat ? null : (flows?.flowId ?? null),
 					step_ids: isChat || !flows ? [] : [flows.stepId],
 					scroll_share: null,
 				},
@@ -410,6 +446,7 @@ export class Observer {
 			id: crypto.randomUUID(),
 			at: new Date(this.options.time() - agoMs).toISOString(),
 			mode: this.screen?.mode ?? "overview",
+			flows_view: this.screen?.flowsView ?? "single",
 			headSha: this.screen?.headSha ?? "",
 		};
 	}

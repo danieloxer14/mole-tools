@@ -14,7 +14,7 @@ import {
 import type { CodeRange, DiffFacts } from "./facts";
 
 /** Goes up when a version adds a table or a column. */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 /** The server stands still during this wait, so it is short. The recorder tries again. */
 const BUSY_MS = 50;
 

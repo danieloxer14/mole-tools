@@ -7,6 +7,7 @@ const seen = (id: string, file = id): Observation => ({
 	id,
 	at: "2027-01-01T00:00:00.000Z",
 	mode: "files",
+	flows_view: "single",
 	headSha: "head",
 	file,
 });
@@ -32,7 +33,7 @@ beforeEach(() => {
 
 test("sends at once, and what belongs together in one request", async () => {
 	const sender = open();
-	sender.setMode("files");
+	sender.setView({ mode: "files", flowsView: "single" });
 	sender.send(seen("1"));
 	sender.send(seen("2"));
 	expect(posted).toEqual([]);
@@ -46,11 +47,11 @@ test("waits for the answer, and then sends only the last state of an event", asy
 	const sender = open();
 	const { promise, resolve } = Promise.withResolvers<void>();
 	answer = () => promise;
-	sender.setMode("files");
+	sender.setView({ mode: "files", flowsView: "single" });
 	await Bun.sleep(5);
 	sender.send(seen("1", "old"));
 	sender.send(seen("1", "new"));
-	sender.setMode("flows");
+	sender.setView({ mode: "flows", flowsView: "single" });
 	await Bun.sleep(5);
 	expect(posted).toHaveLength(1);
 	resolve();
@@ -65,7 +66,7 @@ test("waits for the answer, and then sends only the last state of an event", asy
 test("a page that closes also sends what is on its way", async () => {
 	const sender = open();
 	answer = () => new Promise(() => {});
-	sender.setMode("files");
+	sender.setView({ mode: "files", flowsView: "single" });
 	sender.send(seen("1"));
 	await Bun.sleep(5);
 	sender.send(seen("2"));
@@ -78,12 +79,12 @@ test("a page that closes also sends what is on its way", async () => {
 test("keeps the events of a failed request, and gives up after three", async () => {
 	const sender = open();
 	answer = () => Promise.reject(new Error("The server is gone"));
-	sender.setMode("files");
+	sender.setView({ mode: "files", flowsView: "single" });
 	sender.send(seen("1"));
 	await Bun.sleep(4_200);
 	expect(ids(posted)).toEqual([["1"], ["1"], ["1"]]);
 	sender.send(seen("2"));
-	sender.setMode("flows");
+	sender.setView({ mode: "flows", flowsView: "single" });
 	await Bun.sleep(2_100);
 	sender.sendLast();
 	expect(posted).toHaveLength(3);

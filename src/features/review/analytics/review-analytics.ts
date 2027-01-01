@@ -9,7 +9,13 @@ import type { ImportanceFile } from "../importance";
 import { importanceProgress } from "../importance-progress";
 import type { ChatMeta, Draft, ReviewState } from "../state";
 import type { ChatEntry } from "../store";
-import { EVENTS, type EventFields, type EventName, type Mode } from "./events";
+import {
+	EVENTS,
+	type EventFields,
+	type EventName,
+	type FlowsView,
+	type Mode,
+} from "./events";
 import { DiffFacts, type LayerFile, wasShownIn } from "./facts";
 import { type Observation, ObservationsSchema } from "./observations";
 import type { Recorder } from "./recorder";
@@ -43,8 +49,13 @@ export type EndMessage = (
 	hasText: boolean,
 ) => void;
 
-interface Where {
-	mode?: Mode | null;
+/** What the page shows. Flows keeps its view while another mode is open. */
+interface View {
+	mode: Mode | null;
+	flowsView: FlowsView | null;
+}
+
+interface Where extends Partial<View> {
 	at?: string;
 	id?: string;
 	headSha?: string;
@@ -70,7 +81,7 @@ export const prIdOf = ({
  */
 export class ReviewAnalytics {
 	private readonly visitId = crypto.randomUUID();
-	private mode: Mode | null = null;
+	private view: View = { mode: null, flowsView: null };
 	private scores: { key: string; files: readonly ImportanceFile[] } | null =
 		null;
 	private known: { key: string; facts: DiffFacts } | null = null;
@@ -95,8 +106,9 @@ export class ReviewAnalytics {
 		);
 		if (!body.success)
 			return Response.json({ error: "Invalid observations" }, { status: 400 });
-		const { mode, hasFocus, observations } = body.data;
-		if (hasFocus || this.mode === null) this.mode = mode;
+		const { mode, flows_view, hasFocus, observations } = body.data;
+		if (hasFocus || this.view.mode === null)
+			this.view = { mode, flowsView: flows_view };
 		recorder.later(async () => {
 			const state = await this.options.readState();
 			// The user can turn the feature on during a review.
@@ -133,8 +145,8 @@ export class ReviewAnalytics {
 		state: ReviewState,
 		observation: Observation,
 	): Promise<void> {
-		const { id, at, mode, headSha } = observation;
-		const where = { id, at, mode, headSha };
+		const { id, at, mode, flows_view: flowsView, headSha } = observation;
+		const where = { id, at, mode, flowsView, headSha };
 		// A page from before a sync shows other code.
 		const facts =
 			headSha === state.revision.headSha ? this.factsOf(state) : null;
@@ -145,22 +157,24 @@ export class ReviewAnalytics {
 				return this.add("diff_viewed", state, where, () => code);
 			}
 			case "section_viewed": {
-				const { build_id, step_id, flow_id } = observation;
-				const { view_action, hover_count, hover_ms } = observation;
+				const { build_id, step_id, group_id, flow_id } = observation;
+				const { view_action, opened_by, hover_count, hover_ms } = observation;
 				const code = await this.stepCode(state, build_id, step_id);
 				return this.add("section_viewed", state, where, () => ({
 					...code,
 					build_id,
 					step_id,
+					group_id,
 					flow_id,
 					view_action,
+					opened_by,
 					hover_count,
 					hover_ms,
 				}));
 			}
 			case "time_spent": {
-				const { place, active_ms, file, build_id, step_ids, scroll_share } =
-					observation;
+				const { place, active_ms, file, scroll_share } = observation;
+				const { build_id, step_ids, group_id, flow_id } = observation;
 				const steps =
 					build_id === null
 						? []
@@ -177,6 +191,8 @@ export class ReviewAnalytics {
 					file: file ?? steps[0]?.file ?? null,
 					build_id,
 					step_id: step_ids[0] ?? null,
+					group_id,
+					flow_id,
 					shown_lines:
 						sizes.length === 0 || sizes.includes(null)
 							? null
@@ -190,6 +206,7 @@ export class ReviewAnalytics {
 					id: _,
 					at: _at,
 					mode: _mode,
+					flows_view: _view,
 					headSha: _sha,
 					...own
 				} = observation;
@@ -326,13 +343,13 @@ export class ReviewAnalytics {
 		this.approval = null;
 		this.isApproved = true;
 		const wasOutOfDate = this.isOutOfDate;
-		const { mode } = this;
+		const { view } = this;
 		this.options.recorder?.later(async () => {
 			const flows = await this.options.readFlows();
 			this.add(
 				"pr_approved",
 				state,
-				{ at, mode: source === "app" ? mode : null },
+				{ at, ...(source === "app" ? view : { mode: null }) },
 				(past) =>
 					isNew(past, at)
 						? {
@@ -488,7 +505,7 @@ export class ReviewAnalytics {
 		state: ReviewState,
 		before: readonly string[],
 		after: readonly string[],
-		mode: Mode | null = this.mode,
+		mode: Mode | null = this.view.mode,
 	): void {
 		const facts = this.factsOf(state);
 		const wasShown = shownBefore(state);
@@ -579,10 +596,10 @@ export class ReviewAnalytics {
 		tags: readonly ChatTag[],
 	): EndMessage {
 		const startedAt = Date.now();
-		const { mode } = this;
+		const { view } = this;
 		const { user, agent } = countTurns(past);
 		const about = { ...chatOf(chat), user_messages: user + 1 };
-		this.add("chat_message_sent", state, { mode }, () => ({
+		this.add("chat_message_sent", state, view, () => ({
 			...about,
 			agent_messages: agent,
 			tagged_files: [
@@ -593,7 +610,7 @@ export class ReviewAnalytics {
 		}));
 		return (status, hasText) => {
 			const duration_ms = Date.now() - startedAt;
-			this.add("chat_message_received", state, { mode }, () => ({
+			this.add("chat_message_received", state, view, () => ({
 				...about,
 				agent_messages: agent + (hasText ? 1 : 0),
 				status,
@@ -615,12 +632,12 @@ export class ReviewAnalytics {
 		chatId: string,
 	): (status: "ok" | "failed" | "stopped", length: number | null) => void {
 		const startedAt = Date.now();
-		const { mode } = this;
+		const { view } = this;
 		const about = { ...placeOf(draft), chat_id: chatId };
-		this.add("comment_from_chat_started", state, { mode }, () => about);
+		this.add("comment_from_chat_started", state, view, () => about);
 		return (status, comment_length) => {
 			const duration_ms = Date.now() - startedAt;
-			this.add("comment_from_chat_ended", state, { mode }, () => ({
+			this.add("comment_from_chat_ended", state, view, () => ({
 				...about,
 				status,
 				duration_ms,
@@ -677,12 +694,14 @@ export class ReviewAnalytics {
 		where: Where,
 		fields: (past: PastEvents) => EventFields<Name> | null,
 	): void {
+		const { mode, flowsView } = { ...this.view, ...where };
 		const common = {
 			event,
 			event_id: where.id ?? crypto.randomUUID(),
 			at: where.at ?? now(),
 			pr_id: prIdOf(mr),
-			mode: where.mode === undefined ? this.mode : where.mode,
+			mode,
+			flows_view: mode === "flows" ? flowsView : null,
 			visit_id: this.visitId,
 			head_sha: (where.headSha ?? revision.headSha).slice(0, SHA_LENGTH),
 			app_version: APP_VERSION,

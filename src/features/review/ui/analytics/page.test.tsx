@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { CONTENT, openFlowsPage } from "../../../../../test/fakes/flowsPage";
+import {
+	CONTENT,
+	openFlowsPage,
+	score,
+	scored,
+} from "../../../../../test/fakes/flowsPage";
 import { FeatureFlagStore } from "../../../../adapters/feature-flags/store";
 import type { FileDiff } from "../../../../ports/vcs";
 import {
@@ -31,7 +36,7 @@ class FakeObserver extends Observer {
 			time: () => 0,
 			scrollShare: () => null,
 			send: () => {},
-			onMode: () => {},
+			onView: () => {},
 			storage: { getItem: () => null, setItem: () => {} },
 		});
 	}
@@ -69,7 +74,9 @@ test("Flows tells the open step, its flow, its open tests and the graph", () => 
 	expect(observer.flowsNow).toEqual({
 		buildId: "b1",
 		stepId: "button",
+		groupId: null,
 		flowId: "f1",
+		openedBy: "start",
 		showsGraph: false,
 	});
 	page.key("j");
@@ -86,6 +93,56 @@ test("Flows tells the open step, its flow, its open tests and the graph", () => 
 	page.close();
 	expect(observer.drawn).toEqual([]);
 	expect(observer.flowsNow).toBeNull();
+});
+
+test("the grouped view tells the group, and the flow that the user follows in it", () => {
+	const stops = (...steps: string[]) =>
+		steps.map((step) => ({ step, note: `At ${step}`, way: null }));
+	const page = openPage(
+		{
+			flows: [
+				{ id: "f1", name: "Save", stops: stops("button", "store", "text") },
+				{ id: "f2", name: "Choose", stops: stops("menu", "store", "text") },
+				{ id: "f3", name: "Alone", stops: stops("clock", "lonely") },
+			],
+		},
+		{ groupsFlows: true },
+	);
+	const now = () => {
+		const { stepId, groupId, flowId, openedBy } = observer.flowsNow ?? {};
+		return [stepId, groupId, flowId, openedBy];
+	};
+	expect(now()).toEqual(["button", "group f1", null, "start"]);
+	page.key("j");
+	page.press(page.find("[aria-label='Follow one flow'] button", "Choose"));
+	expect(now()[1]).toBe("group f1");
+	expect(now().slice(2)).toEqual(["f2", "tab"]);
+	page.key("g");
+	expect(observer.flowsNow).toMatchObject({
+		showsGraph: true,
+		groupId: "group f1",
+		flowId: "f2",
+	});
+});
+
+test("a flow that is alone, and the list of important changes, have no group", async () => {
+	const stops = (...steps: string[]) =>
+		steps.map((step) => ({ step, note: `At ${step}`, way: null }));
+	const page = openPage(
+		{
+			flows: [{ id: "f3", name: "Alone", stops: stops("button", "store") }],
+		},
+		{ groupsFlows: true, importance: scored(score("lonely.ts", 5)) },
+	);
+	expect(observer.flowsNow).toMatchObject({ groupId: null, flowId: "f3" });
+	page.key("j");
+	page.key("j");
+	expect(observer.flowsNow).toMatchObject({
+		stepId: "lonely",
+		groupId: null,
+		flowId: null,
+		openedBy: "next",
+	});
 });
 
 test("a step that starts closed is not on the screen until it opens", () => {

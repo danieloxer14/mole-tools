@@ -48,15 +48,19 @@ export function useHover(stepId: string, action: HoverAction): void {
 export function useFlowsScreen({
 	buildId,
 	stepId,
+	groupId,
 	flowId,
+	openedBy,
 	showsGraph,
 }: Omit<FlowsScreen, "stepId"> & { stepId: string | null }): void {
 	const observer = useContext(ObserverContext);
 	useEffect(() => {
 		observer?.showFlows(
-			stepId === null ? null : { buildId, stepId, flowId, showsGraph },
+			stepId === null
+				? null
+				: { buildId, stepId, groupId, flowId, openedBy, showsGraph },
 		);
-	}, [observer, buildId, stepId, flowId, showsGraph]);
+	}, [observer, buildId, stepId, groupId, flowId, openedBy, showsGraph]);
 	useEffect(() => () => observer?.showFlows(null), [observer]);
 }
 
@@ -91,7 +95,7 @@ function createObserver(token: string): Created {
 		time: () => Date.now(),
 		scrollShare,
 		send: (observation) => sender.send(observation),
-		onMode: (mode) => sender.setMode(mode),
+		onView: (view) => sender.setView(view),
 		storage: sessionStorage,
 	});
 	return { observer, sender };
