@@ -501,8 +501,8 @@ choice applies immediately and is saved as `appearance.colorTheme`
 
 #### Features
 
-The **Features** tab manages the two review feature flags, **One pager** and
-**Flows**. Both are off until you turn them on. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
+The **Features** tab manages the three review feature flags, **One pager**,
+**Flows** and **Analytics**. All are off until you turn them on. The values are stored in `~/.config/mole-tools/features.json` as a JSON object
 keyed by flag ID, for example `{ "one-pager": false }`. Missing files or keys
 default to off; invalid files also use defaults and are not rewritten until a
 toggle. Unknown keys are preserved when a flag is changed. Review importance
@@ -603,6 +603,25 @@ comments, tags, importance and viewed marks are the same as in Code.
   result is in `~/.config/mole-tools/reviews/<host>/<project>/mr-<iid>/flows/`.
 
 With the flag off, there is no Flows view and no Flows prompt, and nothing of it runs.
+
+#### Analytics
+
+The `analytics` flag records what you do in a review, to compare **Flows** with
+**Layers** and **Files**. There is no page for the numbers yet.
+
+- **What is recorded:** which pull request, file and step you opened, how long you
+  looked at it, what you marked as viewed, approvals, runs of the agent, and how
+  many chats and comments you made. Time counts only while the page is in front
+  and you were active in the last two minutes.
+- **What is not recorded:** code, the text of messages and comments, names of
+  chats, and names of people. The names of pull requests, layers and files are in
+  the file.
+- **Where:** `~/.config/mole-tools/analytics/analytics.db`, a SQLite file that
+  only your user can read. Nothing is sent to another computer.
+- **Delete it:** stop all reviews and remove the folder `analytics`.
+
+While the flag is off, mole-tools makes no file and records nothing. When the file
+cannot be written, the review goes on without analytics.
 
 #### Review-agent setup
 

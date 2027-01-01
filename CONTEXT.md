@@ -140,8 +140,8 @@ server expands tokens to active version text; transcript renders tags and use
 updates most-recently-used order.
 
 ### Review feature flag
-Two registered review flags, both off by default: `one-pager` enables the one
-pager, and `flows` enables the Flows view. Registry lives
+Three registered review flags, all off by default: `one-pager` enables the one
+pager, `flows` enables the Flows view, and `analytics` records events. Registry lives
 in `src/shared/feature-flags.ts`; the values live in
 `~/.config/mole-tools/features.json` and is managed in Settings > Features
 through `GET/POST /api/features`. The prompt slots of a flagged feature appear in Settings
@@ -174,6 +174,28 @@ importance that no flow has.
 **Flows build**: the work that makes the steps and flows, in many small agent
 calls that the app checks. Only a button starts it. It runs in the background of
 the review server and ends with the CLI.
+
+### Review analytics
+Events about how the user reviews, in one SQLite file for all merge requests. It
+answers if Flows is a better way to review than Layers and Files. The events and
+all definitions are in `specs/analytics/report.md`, and the storage is in
+`docs/adr/0011-review-analytics-storage.md`.
+
+**Mode**: what the user reviews with: Overview, Layers, Files or Flows. Layers and
+Files are two modes here, although both are in Code.
+
+**Viewed** in an event name means that the code was shown for one second. **Marked
+done** is the **Viewed** checkbox of the app.
+
+**Visit**: one run of `mole-tools review`. Not to confuse with a review session.
+
+**Active time**: time in which the page is in front and the user did something in
+the last two minutes. Each second has one place, such as the diff or the chat.
+
+**Observer**: the one part of the page that knows what is on the screen. Components
+tell it what they draw, and it decides what is an event.
+
+**Recorder**: saves the events in the background. A review never waits for it.
 
 ### One pager
 An agent-written, reviewer-facing one-page Markdown summary of a merge

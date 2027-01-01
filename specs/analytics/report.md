@@ -1,6 +1,7 @@
 # Review analytics: report
 
 **Status:** Approved by Daniel on 2027-01-01. His answers are in [What you decided](#what-you-decided).
+Slices 1 to 4 are built. What the code proved wrong is corrected here, and listed in [What the build changed](#11-what-the-build-changed).
 **Date:** 2027-01-01. **Based on:** commit `3b6faf2` of `danieloxer14/flows` (PR #210, not merged).
 **Question:** Is **Flows** a more effective way to review a PR than **Layers / Files**?
 
@@ -45,9 +46,11 @@ Three rules are true for all events:
 ### 1.1 Table `pr_events`
 
 **`pr_opened`** (asked: PR opened)
-- Fields: `pr_name` text, `changed_lines` int, `changed_files` int, `test_lines` int, `ignored_files` int, `ignored_lines` int, `is_own` bool.
+- Fields: `pr_name` text, `changed_lines` int, `changed_files` int, `test_lines` int, `ignored_files` int, `ignored_lines` int, `is_own` bool, `is_approved` bool or empty.
 - Fires: at the first `GET /api/state` of a run of `mole-tools review` (`routes.ts`, `reviewRoutes`).
+- Fires also: when you turn the flag on during a review.
 - Not: on a reload, on a second tab, or for a start with `--no-open` where nobody opens the page.
+- `is_approved` is what the host said at that moment. Without it, an approval from before the first event looks like a new one.
 - Needed by: the PR filter, G1, and all size buckets.
 
 **`pr_synced`** (asked)
@@ -68,7 +71,7 @@ Three rules are true for all events:
   - Coverage: `important_lines`, `important_lines_opened`, `important_lines_done` int. See [3.6](#36-importance).
   - Comments: `comments_sent`, `comments_in_remote` int.
   - `was_out_of_date` bool, `is_own` bool.
-- Fires: when the host accepted the approval (`routes.ts`, `approval`, action `approve`). With `source = remote`, it fires when a later read of the approval finds it (`refreshApproval`), and the database already has events of this PR from before.
+- Fires: when the host accepted the approval (`routes.ts`, `approval`, action `approve`). With `source = remote`, it fires when a later read of the approval finds it (`refreshApproval`), and the last state that the database knows is "not approved".
 - Not: for a failed approval, or when the read finds an approval that is already stored.
 - Needed by: G1, C1, C9.
 
@@ -111,6 +114,7 @@ They fire one time for each run of the agent. They do not fire for a saved resul
 **`flows_generated`** (asked)
 - Fields: `flow_count` int, `stop_count` int, `step_count` int, `steps_in_no_flow` int, `left_out_flows` int.
 - Fires: when the build is saved (`flows/route.ts`, `saver`), or when it failed or you stopped it (`flows/job.ts`, `FlowsJob.end`).
+- `steps_in_no_flow` counts all steps that no flow has. Tests are in it, because a flow never has a test as a stop.
 - Needed by: G11, C9.
 
 **`one_pager_generated`** (asked)
@@ -134,7 +138,7 @@ They fire one time for each run of the agent. They do not fire for a saved resul
 - Not in these cases:
   - Code is hidden. `DiffView` is always there, also behind Overview, and it opens the first file by itself.
   - The diff is closed: it has more than 800 lines, or `diff.ignore` hides it (`useCollapsedDiff`). It fires after **Expand diff**.
-  - The file is the same as the last one of this tab. This covers a reload, a new `/api/state`, and a return from Overview.
+  - The file and its revision are the same as the last ones of this tab. This covers a reload, a new `/api/state`, and a return from Overview. After a sync it is new code, so it is a new view.
 - Needed by: C1, C9, and "opened" beside G2 and G3.
 
 **`section_viewed`** (asked: Section viewed)
@@ -156,7 +160,7 @@ One action never fires both `diff_viewed` and `section_viewed`. `diff_viewed` is
 All three have `is_done` bool. It is false when you take a mark away. The last row decides.
 
 **`file_marked_done`** (asked: File viewed)
-- Fields: `file` text, `changed_lines` int, `importance` int or empty, `ranges` JSON, `was_opened` bool.
+- Fields: `file` text, `changed_lines` int, `importance` int or empty, `ranges` JSON, `was_opened` bool. It is true only when all changed lines of the file were shown before.
 - Fires in Layers and Files: when the checkbox changed the saved mark (`routes.ts`, `progress`).
 - Fires in Flows: when the last step of a file is done (`flows/route.ts`, `changeViewed`).
 - Not in these cases:
@@ -166,7 +170,7 @@ All three have `is_done` bool. It is false when you take a mark away. The last r
 - Needed by: G1 to G4, C2 to C4, C7, C9.
 
 **`section_marked_done`** (decided)
-- Fields: `build_id`, `step_id`, `file` text, `files` JSON, `is_test` bool, `changed_lines` int, `importance` int or empty, `ranges` JSON, `was_opened` bool.
+- Fields: `build_id`, `step_id`, `file` text, `files` JSON, `is_test` bool, `changed_lines` int, `importance` int or empty, `ranges` JSON, `was_opened` bool, with the same rule as for a file.
 - Fires: when the server saved the mark (`flows/route.ts`, `changeViewed`). One row for each step, also for **Mark all as viewed**.
 - Not: when the step has the mark already, or when a rebuild keeps it (`keptMarks`).
 - Needed by: G2, G4, C2 to C4, C9.
@@ -346,10 +350,12 @@ So each important line of the layer is in exactly one of three groups when you m
 | `important_lines_done` int | In files that you marked yourself |
 | `important_lines_opened` int | In files that you opened but did not mark |
 | `important_lines_swept` int | In files that you never opened. The layer mark swept them in. |
-| `swept_files` JSON | The names of these files, with their lines and importance |
+| `layer_files` JSON | Each file of the layer: its name, `done`, `opened` or `swept`, its lines and its importance |
 | `changed_lines` int | The size of the layer |
 
 The last three numbers together are `important_lines`. An example: a layer has 120 important lines. You marked files with 80 of them. You only opened files with 30. So 10 were swept in, and the dashboard can name the file.
+
+`layer_files` has all files, and not only the swept ones. So the app can fill the important lines when the scores come later.
 
 ### 3.4 Diff size and PR size
 
@@ -386,11 +392,11 @@ A line is one of: PR, file, side, and line number.
 
 ### 3.6 Importance
 
-- **A file and a step have the highest score of their lines**, as the app shows today (`fileImportanceMap`, `buildStatus`).
+- **A file and a step have the highest score of their changed lines.** The app itself also counts a score on an unchanged line (`fileImportanceMap`), so its label can be higher. Here an unchanged line has no size, and thus no importance.
 - **Charts must not compare this highest score between the modes.** A large file almost always has one critical line. So Layers would look more important only because its diffs are larger. The charts count **lines for each score**.
 - **Important** means High or Critical, as in the tab "Other important changes".
 - **When you change a score**, later events have the new score. Old events keep the score that you saw then.
-- **When the scores are not ready**, the field is empty. When they come, the app fills the empty fields of this PR and revision. This matters for a fair test: you can start Layers at once, but Flows needs minutes to build. Without this rule, mostly Layers would have empty scores.
+- **When the scores are not ready**, the field is empty. When they come, the app fills the empty fields of this PR and revision, for views, marks and sent comments. An approval keeps what was true at that moment. Flows that are out of date get no scores, because the scores are for other lines. This matters for a fair test: you can start Layers at once, but Flows needs minutes to build. Without this rule, mostly Layers would have empty scores.
 
 ## 4. Time
 
@@ -398,7 +404,7 @@ A line is one of: PR, file, side, and line number.
 
 1. The tab is visible (`document.visibilityState`).
 2. The window has the focus (`document.hasFocus()`).
-3. You moved the pointer, scrolled or pressed a key in the last 2 minutes.
+3. You moved the pointer, turned the wheel, touched, or pressed a key or a button in the last 2 minutes. The event `scroll` does not count, because an answer that comes in scrolls the chat by itself.
 
 | Case | What happens |
 | --- | --- |
@@ -410,12 +416,12 @@ A line is one of: PR, file, side, and line number.
 | App or browser closed in the middle | At most the last 15 seconds are lost. |
 | Dashboard or Settings open | The time stops. |
 
-**Chat and review never overlap.** Each second has one place. It is `chat` when your last press, key or scroll was in the agent panel. Else it is what is on the screen. An open panel alone is not chat time. So chat, diff, graph, overview and one pager together are the time in reviews.
+**Chat and review never overlap.** Each second has one place. It is `chat` when your last press, key or wheel was in the agent panel. Else it is what is on the screen. Chat also ends when the panel closes, or when a link in the chat opens code. A pointer that only moves changes nothing. An open panel alone is not chat time. So chat, diff, graph, overview and one pager together are the time in reviews.
 
 **Waiting** is its own place. It counts when the screen has nothing to review:
 
-- Flows before the first flow is there.
-- The one pager while the agent writes it.
+- Flows before the first flow is there, also before you press Create. A build that is ready and has no step is waiting too.
+- The one pager before it is ready.
 
 Layers has no waiting, because the diff is there while the layers are made.
 
@@ -537,7 +543,7 @@ I tested a small program outside the repo, with Bun 1.3.14 on macOS 15.6. The so
 
 - An action never waits for analytics. The server answers first. Events go in a list in memory, and one write each second saves them.
 - The function that records an event never throws.
-- SQLite waits at most 250 ms for another process. The server of this review stands still during that wait, so it must be short. If the file is still busy, the events stay in the list for the next write. The list has at most 1,000 events. Then the oldest are dropped and counted.
+- SQLite waits at most 50 ms for another process. The server of this review stands still during that wait, so it must be short. If the file is still busy, the events stay in the list, and the next try comes later each time, up to 30 seconds. The list has at most 1,000 events. Then the oldest are dropped and counted.
 - If the file cannot be opened, analytics is off for this run. There is one line in the log, and the dashboard says so.
 - The browser sends events in groups, and without waiting. When the page closes, it uses `sendBeacon`. After 3 errors it stops.
 - At the end of the CLI, the server saves the rest.
@@ -741,6 +747,24 @@ git rebase --onto origin/main 3b6faf2 danieloxer14/analytics
 - Files that `diff.ignore` hides do not count.
 - There is no data from before the first release with analytics. I do not make events from old review folders, because they have no time.
 - The dashboard is in English, as the rest of the app, and only for this computer.
+
+## 11. What the build changed
+
+The code proved some points of this report wrong, or too rough. Each one is corrected in its own section.
+
+| Point | Before | Now |
+| --- | --- | --- |
+| `pr_opened` | No approval | `is_approved`, to know if an approval in the remote is new |
+| `layer_marked_done` | `swept_files` | `layer_files`, so that later scores can fill the numbers |
+| `was_opened` | Not defined | All changed lines of the item were shown |
+| Same file again | Same file | Same file and same revision |
+| Highest score | Also unchanged lines | Only changed lines |
+| Signs of activity | Scroll | Wheel and touch, because a chat scrolls by itself |
+| Waiting | Only while the agent works | Also before you press Create |
+| Time of one file in Layers and in Files | Not defined | Two visits, because they are two modes |
+| Wait for a busy file | 250 ms | 50 ms, and then a later try |
+
+Two limits stay. A press with the middle mouse button on the link to the remote gives no event. The time of a hover starts when the preview opens, and not when the pointer arrives.
 
 ## Appendix: References
 
