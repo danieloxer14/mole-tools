@@ -184,13 +184,5 @@ export const worktreePrune: Feature<
 	name: "worktree-prune",
 	description: "Scan a base directory for extra Git worktrees and remove them",
 	args: worktreePruneArgs,
-	help: {
-		usage: "mole-tools worktree-prune [--baseDir <path>]",
-		examples: ["mole-tools worktree-prune --baseDir ~/repos"],
-		notes: [
-			"Scans the base directory for Git repositories and lists extra worktrees.",
-			"Base-directory resolution order: --baseDir flag → config.worktreePrune.baseDir → prompt.",
-		],
-	},
 	run: runWorktreePrune,
 };

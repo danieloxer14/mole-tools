@@ -34,13 +34,6 @@ describe("merge-request args schema", () => {
 			);
 		}
 	});
-
-	test("documents the mode flag and default", () => {
-		expect(mergeRequest.help?.usage).toContain("--mode <code|plan>");
-		expect(mergeRequest.help?.notes).toContain(
-			"Use --mode code (default) for code changes or --mode plan for implementation plans.",
-		);
-	});
 });
 
 describe("merge-request flow", () => {

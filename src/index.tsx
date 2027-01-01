@@ -6,11 +6,6 @@ import { buildContext } from "./core/context";
 import { handleError } from "./core/errors";
 import { closeLogger, initializeLogger } from "./core/logger";
 import { features } from "./core/registry";
-import {
-	formatCommandHelp,
-	formatGeneralHelp,
-	formatUnknownCommand,
-} from "./features/help/format";
 import { ANALYTICS_COMMAND } from "./features/review/analytics/dashboard/process";
 import { CODE_COMMAND } from "./features/review/flows/code/process";
 import { PAGE_COMMAND, ReviewServer } from "./features/review/server";
@@ -42,27 +37,6 @@ if (process.argv[2] === PAGE_COMMAND) {
 const cli = cac("mole-tools");
 cli.version(APP_VERSION);
 
-// Help command — registered before features so it takes priority.
-// This path intentionally bypasses loadConfig, buildContext, and runInInk.
-cli
-	.command("help [command]", "Show help for available tools")
-	.action((command?: string) => {
-		if (!command) {
-			console.log(formatGeneralHelp(features));
-			process.exitCode = 0;
-			return;
-		}
-
-		const result = formatCommandHelp(features, command);
-		if (result.ok) {
-			console.log(result.text);
-			process.exitCode = 0;
-		} else {
-			process.stdout.write(formatUnknownCommand(result.command, result.known));
-			process.exitCode = 1;
-		}
-	});
-
 for (const feature of features) {
 	const command = `${feature.name}${(feature.positionals ?? [])
 		.map((positional) => ` <${positional}>`)
@@ -70,7 +44,6 @@ for (const feature of features) {
 	const cmd = cli.command(command, feature.description);
 	applyZodOptions(cmd, feature.args);
 	cmd.action(async (...actionArgs: unknown[]) => {
-		// Help is handled above and intentionally never enters this lifecycle.
 		await initializeLogger();
 		try {
 			const lastArg = actionArgs.at(-1);

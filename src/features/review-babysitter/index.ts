@@ -602,19 +602,6 @@ export const reviewBabysitter: Feature<typeof reviewBabysitterArgs, void> = {
 	description:
 		"Periodically assess and safely approve configured GitLab merge requests",
 	args: reviewBabysitterArgs,
-	help: {
-		usage: "mole-tools review-babysitter",
-		examples: ["mole-tools review-babysitter"],
-		notes: [
-			"Requires reviewBabysitter config, authenticated glab, OMP, and its Slack webhook environment variable.",
-			"Configuration: intervalSeconds defaults to 900 seconds and must be at least 60; configure assignees, aiReviewerUsername, promptFile, model, webhookUrlEnv, maxChangedLines (default 250), maxChangedFiles (default 10), and denyPathsByProject.",
-			"Lifecycle: starts one scan immediately, processes merge requests serially, waits after each completed scan, and stops cleanly on SIGINT or SIGTERM without starting another scan.",
-			'Scheduling: when reviewBabysitter.scheduleTimes lists 24-hour "HH:MM" local times, scans run only at those times instead of every intervalSeconds; the first scan waits for the next configured time, and intervalSeconds is ignored while scheduleTimes is set.',
-			"Limits and deny-list: change and file limits are strict upper bounds where equality is allowed; every project needs an exact denyPathsByProject entry, [] explicitly denies no paths, and matching changed paths block approval.",
-			"Existing auto-approval or satisfied approval requirements skip diff, deny-list, and AI gates; merge blockers and remaining required approvals are still reported.",
-			"Non-goals: does not post review comments, add a requires-review label, remove labels, change assignees, rerun CI, merge requests, retry prompts or approvals, or replace interactive review.",
-		],
-	},
 	run: async (ctx) => runReviewBabysitter(ctx),
 };
 

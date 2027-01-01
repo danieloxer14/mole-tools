@@ -93,20 +93,6 @@ export const reviewFeature: Feature<typeof reviewArgs, ReviewState> = {
 		"Interactive review of a GitLab merge request or GitHub pull request in a local web UI",
 	positionals: ["url"],
 	args: reviewArgs,
-	help: {
-		usage:
-			"mole-tools review <mr-url> [--mode code|plan] [--no-open] [--refresh]",
-		examples: [
-			"https://gitlab.com/acme/api/-/merge_requests/42",
-			"https://gitlab.com/acme/api/-/merge_requests/42 --mode plan",
-			"https://github.com/acme/api/pull/42",
-		],
-		notes: [
-			"Requires an authenticated `glab` (GitLab) or `gh` (GitHub) for the URL's host, and the configured review agent binary on PATH.",
-			"Review state persists under ~/.config/mole-tools/reviews.",
-			"Prompts and the review agent/model are managed from the review UI's Settings panel.",
-		],
-	},
 	async run(ctx, args) {
 		const versionStatus = checkForUpdate();
 		const result = await runReviewFlow(ctx, {

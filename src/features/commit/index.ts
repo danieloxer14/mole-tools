@@ -148,19 +148,6 @@ export const commit: Feature<typeof args, CommitResult> = {
 	name: "commit",
 	description: "Generate a commit message for staged changes",
 	args,
-	help: {
-		usage: "mole-tools commit [--context <text>] [--auto]",
-		examples: [
-			'mole-tools commit --context "Emphasize the migration risk and rollout plan."',
-		],
-		notes: [
-			"Works on currently staged git changes only.",
-			"If your branch name contains a Jira ticket key (e.g. PROJ-123), it will fetch issue details and include them in the generation prompt.",
-			"You can accept, edit, or reject the generated message. After accepting you are asked whether to push.",
-			"Use --context to supply invocation-scoped guidance for the LLM without changing configured prompts.",
-			"Use --auto to commit the generated message locally without prompts or pushing.",
-		],
-	},
 	async run(ctx, args) {
 		return runCommitFlow(ctx, {
 			askToPush: true,

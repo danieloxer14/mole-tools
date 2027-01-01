@@ -187,19 +187,6 @@ export const mergeRequest: Feature<typeof args, MergeRequestResult> = {
 	description:
 		"Generate and review a GitLab merge request or GitHub pull request",
 	args,
-	help: {
-		usage: "mole-tools merge-request [--mode <code|plan>] [--context <text>]",
-		examples: [
-			'--context "Emphasize the migration risk and rollout plan."',
-			'--mode plan --context "Explain the rollout decision."',
-		],
-		notes: [
-			"Prepares an MR candidate from the current branch and commits.",
-			"If staged changes exist, a commit is generated first using the same --context guidance.",
-			"Use --context to supply invocation-scoped guidance for the LLM without changing configured prompts.",
-			"Use --mode code (default) for code changes or --mode plan for implementation plans.",
-		],
-	},
 	async run(ctx, args) {
 		return runMergeRequestFlow(ctx, {
 			context: args.context,
