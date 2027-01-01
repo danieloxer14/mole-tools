@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { LeftOutFlow } from "../../flows/schema";
 import { ProgressBar } from "../components/ProgressBar";
 import { Button } from "../components/ui/button";
@@ -18,14 +18,10 @@ import {
 	TabsTrigger,
 } from "../components/ui/tabs";
 import { useFlowsContext } from "./context";
-import {
-	type FlowView,
-	type StepView,
-	type StopView,
-	viewedCount,
-} from "./model";
-import { ImportanceEdge, StepName, ViewedMark, WithHint } from "./parts";
-import { isSideTrip, type TabId } from "./place";
+import { type FlowView, type StopView, viewedCount } from "./model";
+import { ViewedMark, WithHint } from "./parts";
+import type { TabId } from "./place";
+import { RowStep, useCurrentInSight } from "./RowStep";
 import { useHiddenTabs } from "./use-hidden-tabs";
 import type { ImportantView } from "./use-place";
 
@@ -36,7 +32,7 @@ const NOTE =
 const ROW =
 	"flex items-stretch gap-0.5 overflow-x-auto px-3 py-1.5 text-xs [scrollbar-width:none]";
 const IMPORTANT_TAB = "important";
-const IMPORTANT_NAME = "Other important changes";
+export const IMPORTANT_NAME = "Other important changes";
 
 /** If the scores are there. Flows that are out of date have none. */
 export type ScoreState = "waiting" | "failed" | "ready" | "none";
@@ -213,7 +209,7 @@ export function FlowTabs({
 const tabOf = (id: string): TabId =>
 	id === IMPORTANT_TAB ? { tab: "important" } : { tab: "flow", flowId: id };
 
-const importantHint = ({ first, reachable }: ImportantView) =>
+export const importantHint = ({ first, reachable }: ImportantView) =>
 	[
 		first.length > 0
 			? `${first.length} important ${first.length === 1 ? "change" : "changes"} that nothing in a flow leads to.`
@@ -225,7 +221,7 @@ const importantHint = ({ first, reachable }: ImportantView) =>
 		.filter(Boolean)
 		.join(" ");
 
-function onlyInCode(count: number, scores: ScoreState): string {
+export function onlyInCode(count: number, scores: ScoreState): string {
 	const [changes, are] = count === 1 ? ["change", "is"] : ["changes", "are"];
 	return scores === "ready"
 		? `${count} smaller ${changes} ${are} only in Code`
@@ -291,7 +287,7 @@ function MoreFlows({ ids }: { ids: readonly string[] }) {
 }
 
 /** Says why the last tab is not there yet, or not complete. */
-function ScoreNote({
+export function ScoreNote({
 	scores,
 	hasTab,
 }: {
@@ -330,73 +326,17 @@ function ScoreNote({
 	);
 }
 
-/** Brings the current step into sight in its row. */
-function useCurrentInSight(
-	current: number | string,
-): RefObject<HTMLButtonElement | null> {
-	const button = useRef<HTMLButtonElement>(null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: A new step must come into view.
-	useEffect(() => {
-		const list = button.current?.closest("ol");
-		if (!button.current || !list) return;
-		// Not `scrollIntoView`: it also scrolls the app around this list.
-		const box = button.current.getBoundingClientRect();
-		const listBox = list.getBoundingClientRect();
-		list.scrollLeft +=
-			box.left - listBox.left - (listBox.width - box.width) / 2;
-	}, [current]);
-	return button;
-}
-
-/** One step in the row of a tab. */
-function RowStep({
-	step,
-	buttonRef,
-	children,
-	onOpen,
+export function StopList({
+	flow,
+	current,
 }: {
-	step: StepView;
-	/** Only the current step has it. */
-	buttonRef: RefObject<HTMLButtonElement | null> | null;
-	children: ReactNode;
-	onOpen: () => void;
+	flow: FlowView;
+	current: number;
 }) {
-	const { status, place, placeContent } = useFlowsContext();
-	const { importance, viewed } = status.get(step.id) ?? {};
-	const isCurrent = buttonRef !== null;
-	const isAway = isSideTrip(place, placeContent);
-	return (
-		<WithHint hint={<StepName step={step} />}>
-			<button
-				ref={buttonRef}
-				type="button"
-				aria-current={isCurrent ? "step" : undefined}
-				className={cn(
-					"relative flex h-full min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-md border py-1 pr-2 pl-3 text-left leading-tight outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40",
-					isCurrent && "border-primary ring-1 ring-primary",
-					isCurrent && !isAway && "bg-accent font-medium",
-					isCurrent && isAway && "border-dashed ring-0",
-				)}
-				onClick={onOpen}
-			>
-				{importance ? <ImportanceEdge score={importance.score} /> : null}
-				<span className="line-clamp-2 flex-1">
-					<span className="font-normal text-muted-foreground tabular-nums">
-						{step.label}
-					</span>{" "}
-					{children}
-				</span>
-				{viewed ? <ViewedMark /> : null}
-			</button>
-		</WithHint>
-	);
-}
-
-function StopList({ flow, current }: { flow: FlowView; current: number }) {
 	const { model, move } = useFlowsContext();
 	const currentStop = useCurrentInSight(current);
 	return (
-		<ol aria-label={`Stops of ${flow.name}`} className={ROW}>
+		<ol data-step-row aria-label={`Stops of ${flow.name}`} className={ROW}>
 			{flow.stops.map(({ stepId, note, arrival, way }, stop) => {
 				const step = model.byId.get(stepId);
 				return step ? (
@@ -426,7 +366,7 @@ function StopList({ flow, current }: { flow: FlowView; current: number }) {
 }
 
 /** The steps that nothing leads to, and then the others behind a fold. */
-function ImportantSteps({
+export function ImportantSteps({
 	important: { first, reachable, isUnfolded, setUnfolded },
 	current,
 }: {
@@ -456,7 +396,11 @@ function ImportantSteps({
 	const left = viewed === total ? "all viewed" : `${total - viewed} left`;
 	const foldText = `${total} ${first.length > 0 ? "more " : ""}that a card leads to, ${left}`;
 	return (
-		<ol aria-label={IMPORTANT_NAME} className={cn(ROW, "gap-1.5")}>
+		<ol
+			data-step-row
+			aria-label={IMPORTANT_NAME}
+			className={cn(ROW, "gap-1.5")}
+		>
 			{rows(first)}
 			{total > 0 ? (
 				<li className="flex shrink-0 items-center">

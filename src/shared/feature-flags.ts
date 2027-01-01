@@ -15,6 +15,13 @@ export const FEATURE_FLAGS = [
 			"Follow what a user does through the changed code, one small step at a time, in a third main view beside Overview and Code. A button starts the agent that makes the flows.",
 		defaultEnabled: false,
 	},
+	{
+		id: "grouped-flows",
+		label: "Grouped flows (experiment)",
+		description:
+			"In Flows, put flows that share steps in one tab, as one path with branches, so you review each shared step once. It needs no new flows.",
+		defaultEnabled: false,
+	},
 ] as const;
 
 export type FeatureFlagId = (typeof FEATURE_FLAGS)[number]["id"];

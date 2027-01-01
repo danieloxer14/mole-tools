@@ -1,10 +1,10 @@
 import { cn } from "cn";
+import type { ComponentProps } from "react";
 
-interface ProgressBarProps {
+interface ProgressBarProps extends ComponentProps<"div"> {
 	value: number;
 	max: number;
 	label: string;
-	className?: string;
 }
 
 export function ProgressBar({
@@ -12,6 +12,7 @@ export function ProgressBar({
 	max,
 	label,
 	className,
+	...props
 }: ProgressBarProps) {
 	const normalizedMax = Number.isFinite(max) && max > 0 ? max : 0;
 	const normalizedValue =
@@ -22,6 +23,7 @@ export function ProgressBar({
 		normalizedMax === 0 ? "0%" : `${(normalizedValue / normalizedMax) * 100}%`;
 	return (
 		<div
+			{...props}
 			className={cn(
 				"ml-auto h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-muted",
 				className,
