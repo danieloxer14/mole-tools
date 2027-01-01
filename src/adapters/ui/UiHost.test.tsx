@@ -28,7 +28,7 @@ async function flushInput(): Promise<void> {
 }
 
 describe("UiHost", () => {
-	test("clears multiSelect checks when the next request replaces the first", async () => {
+	test("shows the log and resumes a pause when the user presses Enter", async () => {
 		const controller = new UiController();
 		const stdin = terminalStream();
 		const stdout = terminalStream();
@@ -41,36 +41,16 @@ describe("UiHost", () => {
 			debug: true,
 		});
 
-		const first = controller.request<string[]>((resolve) => ({
-			kind: "multiSelect",
-			q: "first repo",
-			opts: [{ label: "first", value: "first" }],
-			resolve,
-		}));
+		controller.pushLog("info", "Review URL: http://localhost:1");
+		const paused = controller.pause("Press Enter to stop.");
 		await app.waitUntilRenderFlush();
 		await flushInput();
-		stdin.write(" ");
-		stdin.emit("readable");
-		await flushInput();
+		expect(chunks.join("")).toContain("Review URL: http://localhost:1");
+		expect(chunks.join("")).toContain("Press Enter to stop.");
 		stdin.write("\r");
 		stdin.emit("readable");
-		expect(await first).toEqual(["first"]);
 
-		const second = controller.request<string[]>((resolve) => ({
-			kind: "multiSelect",
-			q: "second repo",
-			opts: [{ label: "second", value: "second" }],
-			resolve,
-		}));
-		await app.waitUntilRenderFlush();
-		await flushInput();
-		const transcript = chunks.join("");
-		expect(transcript).toContain("second repo");
-		expect(transcript).toContain("[ ] second");
-		expect(transcript).not.toContain("[x] second");
-		stdin.write("\r");
-		stdin.emit("readable");
-		expect(await second).toEqual([]);
+		await paused;
 		app.unmount();
 	});
 });

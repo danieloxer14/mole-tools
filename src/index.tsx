@@ -1,20 +1,17 @@
 import cac from "cac";
 import { loadConfig } from "./adapters/config/loader";
 import { runInInk } from "./app";
-import { applyZodOptions, stripEmptyDoubleDash } from "./cli/options";
 import { buildContext } from "./core/context";
 import { handleError } from "./core/errors";
 import { closeLogger, initializeLogger } from "./core/logger";
-import { features } from "./core/registry";
+import { type ReviewArgs, reviewArgs, runReview } from "./features/review";
 import { ANALYTICS_COMMAND } from "./features/review/analytics/dashboard/process";
 import { CODE_COMMAND } from "./features/review/flows/code/process";
 import { PAGE_COMMAND, ReviewServer } from "./features/review/server";
 import { APP_VERSION } from "./shared/app-version";
 
-export { applyZodOptions } from "./cli/options";
-
 // The second processes of a review. They read no config and start no Ink. What they need is
-// loaded here, so that no other command loads it.
+// loaded here, so that the other starts do not load it.
 if (process.argv[2] === CODE_COMMAND) {
 	const { runCodeAnalysis } = await import(
 		"./features/review/flows/code/main.js"
@@ -34,50 +31,35 @@ if (process.argv[2] === PAGE_COMMAND) {
 	console.log(new ReviewServer().start().url);
 	await new Promise(() => {});
 }
+
 const cli = cac("mole-tools");
 cli.version(APP_VERSION);
 
-for (const feature of features) {
-	const command = `${feature.name}${(feature.positionals ?? [])
-		.map((positional) => ` <${positional}>`)
-		.join("")}`;
-	const cmd = cli.command(command, feature.description);
-	applyZodOptions(cmd, feature.args);
-	cmd.action(async (...actionArgs: unknown[]) => {
+cli
+	.command(
+		"review <url>",
+		"Interactive review of a GitLab merge request or GitHub pull request in a local web UI",
+	)
+	// The URL after `review` wins over `--url`.
+	.option("--url <value>", "Set url")
+	.option("--mode <value>", "Set mode")
+	.option("--no-open", "Set noOpen")
+	.option("--refresh", "Set refresh")
+	.action(async (url: string, { open, ...options }) => {
 		await initializeLogger();
 		try {
-			const lastArg = actionArgs.at(-1);
-			const options: Record<string, unknown> =
-				lastArg && typeof lastArg === "object"
-					? { ...(lastArg as Record<string, unknown>) }
-					: {};
-			const positionalValues = actionArgs.slice(
-				0,
-				feature.positionals ? -1 : actionArgs.length - 1,
-			);
-			for (const [index, name] of (feature.positionals ?? []).entries()) {
-				const value = positionalValues[index];
-				if (value !== undefined) options[name] = value;
-			}
-			if (feature.name === "review" && "open" in options) {
-				options.noOpen = options.open === false;
-				delete options.open;
-			}
-
-			let args: unknown;
+			let args: ReviewArgs;
 			try {
-				args = feature.args.parse(stripEmptyDoubleDash(options));
+				args = reviewArgs.parse({ ...options, url, noOpen: open === false });
 			} catch (e) {
 				console.error(e instanceof Error ? e.message : String(e));
 				process.exitCode = 1;
 				return;
 			}
-
 			const config = await loadConfig();
 			process.exitCode = await runInInk(async (ui) => {
 				try {
-					const ctx = buildContext({ config, ui });
-					await feature.run(ctx, args);
+					await runReview(buildContext({ config, ui }), args);
 					return 0;
 				} catch (e) {
 					return handleError(e, ui);
@@ -87,7 +69,19 @@ for (const feature of features) {
 			await closeLogger();
 		}
 	});
-}
 
 cli.help();
+// cac does nothing for a command that it does not know, and for no command.
+let isReview = false;
+cli.addEventListener("command:review", () => {
+	isReview = true;
+});
 cli.parse();
+if (!isReview) {
+	const [command] = cli.args;
+	if (command !== undefined) {
+		console.error(`Unknown command: ${command}`);
+		process.exitCode = 1;
+	}
+	if (!cli.options.help && !cli.options.version) cli.outputHelp();
+}

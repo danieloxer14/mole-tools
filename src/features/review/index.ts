@@ -8,7 +8,6 @@ import {
 import { promptsDir } from "../../adapters/prompts/loader";
 import { SkillStore, skillsDir } from "../../adapters/skills/store";
 import type { Context } from "../../core/context";
-import type { Feature } from "../../core/feature";
 import type { GitHost, HostDiscussion } from "../../ports/git-host";
 import { parseFileDiffs } from "../../shared/diff-parse";
 import { gitHostTargetForReview } from "../../shared/git-host-target";
@@ -23,7 +22,6 @@ import {
 	type ReviewSetupResult,
 	setupReview,
 } from "./setup";
-import type { ReviewState } from "./state";
 import { ReviewStore } from "./store";
 import { checkForUpdate } from "./version-check";
 
@@ -87,91 +85,80 @@ export async function runReviewFlow(
 
 const END_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-export const reviewFeature: Feature<typeof reviewArgs, ReviewState> = {
-	name: "review",
-	description:
-		"Interactive review of a GitLab merge request or GitHub pull request in a local web UI",
-	positionals: ["url"],
-	args: reviewArgs,
-	async run(ctx, args) {
-		const versionStatus = checkForUpdate();
-		const result = await runReviewFlow(ctx, {
-			...args,
-			noOpen: args.noOpen ?? false,
-			refresh: args.refresh ?? false,
-		});
-		const host = result.host;
-		const getFileContents = ctx.vcs.readFileAtRevision
-			? async ({ path, revision }: ReviewFileRequest): Promise<string | null> =>
-					(await ctx.vcs.readFileAtRevision?.(
-						result.state.repoRoot,
-						revision,
-						path,
-					)) ?? null
-			: undefined;
-		const featureFlagStore = new FeatureFlagStore(featureFlagsPath());
-		const server = createReviewServer({
-			analytics: new Recorder({
-				path: analyticsPath(),
-				isEnabled: async () => (await featureFlagStore.read()).analytics,
-			}),
-			syncedFrom: result.syncedFrom,
-			state: result.state,
-			store: new ReviewStore(result.paths),
-			diff: parseFileDiffs(result.diff),
-			layerDiff: result.diff,
-			expandedDiff: parseFileDiffs(result.fullDiff),
-			discussions: result.discussions,
-			gitHost: {
-				fetchMr: host.fetchMr.bind(host),
-				createDiscussion: host.createDiscussion.bind(host),
-				listDiscussions: host.listDiscussions.bind(host),
-				fetchApprovalState: host.fetchApprovalState.bind(host),
-				approveMr: host.approveMr.bind(host),
-				unapproveMr: host.unapproveMr.bind(host),
-				...(host.getGitLabAuthToken
-					? { getGitLabAuthToken: host.getGitLabAuthToken.bind(host) }
-					: {}),
-			},
-			ref: result.ref,
-			getFileContents,
-			worktreePath: result.state.worktreePath,
-			reviewAgent: ctx.createReviewAgent(),
-			promptSourceDir: promptsDir(),
-			skillStore: new SkillStore(skillsDir()),
-			featureFlagStore,
-			createReviewAgent: ctx.createReviewAgent,
-			persistConfig: (partial) => updateConfig(partial),
-			vcs: ctx.vcs,
-			issues: ctx.issues,
-			config: ctx.config,
-			mr: result.mr,
-			paths: result.paths,
-			versionStatus,
-			importanceDir: join(result.paths.reviewDir, "importance"),
-			onePagerDir: join(result.paths.reviewDir, "one-pager"),
-			flowsDir: result.paths.flowsDir,
-		});
-		const address = server.start();
-		// The agents of a build are other processes. They must not outlive the server.
-		const endOnSignal = () => void server.stop().then(() => process.exit(1));
-		for (const signal of END_SIGNALS) process.once(signal, endOnSignal);
-		try {
-			await ctx.ui.info(`Review URL: ${address.url}`);
-			if (!args.noOpen) {
-				try {
-					await openBrowser(address.url);
-				} catch (error) {
-					await ctx.ui.warn(
-						`Unable to open browser: ${error instanceof Error ? error.message : String(error)}`,
-					);
-				}
+/** Serves the review until the user presses Enter, or a signal ends it. */
+export async function runReview(ctx: Context, args: ReviewArgs): Promise<void> {
+	const versionStatus = checkForUpdate();
+	const result = await runReviewFlow(ctx, args);
+	const host = result.host;
+	const getFileContents = ctx.vcs.readFileAtRevision
+		? async ({ path, revision }: ReviewFileRequest): Promise<string | null> =>
+				(await ctx.vcs.readFileAtRevision?.(
+					result.state.repoRoot,
+					revision,
+					path,
+				)) ?? null
+		: undefined;
+	const featureFlagStore = new FeatureFlagStore(featureFlagsPath());
+	const server = createReviewServer({
+		analytics: new Recorder({
+			path: analyticsPath(),
+			isEnabled: async () => (await featureFlagStore.read()).analytics,
+		}),
+		syncedFrom: result.syncedFrom,
+		state: result.state,
+		store: new ReviewStore(result.paths),
+		diff: parseFileDiffs(result.diff),
+		layerDiff: result.diff,
+		expandedDiff: parseFileDiffs(result.fullDiff),
+		discussions: result.discussions,
+		gitHost: {
+			fetchMr: host.fetchMr.bind(host),
+			createDiscussion: host.createDiscussion.bind(host),
+			listDiscussions: host.listDiscussions.bind(host),
+			fetchApprovalState: host.fetchApprovalState.bind(host),
+			approveMr: host.approveMr.bind(host),
+			unapproveMr: host.unapproveMr.bind(host),
+			...(host.getGitLabAuthToken
+				? { getGitLabAuthToken: host.getGitLabAuthToken.bind(host) }
+				: {}),
+		},
+		ref: result.ref,
+		getFileContents,
+		worktreePath: result.state.worktreePath,
+		reviewAgent: ctx.createReviewAgent(),
+		promptSourceDir: promptsDir(),
+		skillStore: new SkillStore(skillsDir()),
+		featureFlagStore,
+		createReviewAgent: ctx.createReviewAgent,
+		persistConfig: (partial) => updateConfig(partial),
+		vcs: ctx.vcs,
+		issues: ctx.issues,
+		config: ctx.config,
+		mr: result.mr,
+		paths: result.paths,
+		versionStatus,
+		importanceDir: join(result.paths.reviewDir, "importance"),
+		onePagerDir: join(result.paths.reviewDir, "one-pager"),
+		flowsDir: result.paths.flowsDir,
+	});
+	const address = server.start();
+	// The agents of a build are other processes. They must not outlive the server.
+	const endOnSignal = () => void server.stop().then(() => process.exit(1));
+	for (const signal of END_SIGNALS) process.once(signal, endOnSignal);
+	try {
+		await ctx.ui.info(`Review URL: ${address.url}`);
+		if (!args.noOpen) {
+			try {
+				await openBrowser(address.url);
+			} catch (error) {
+				await ctx.ui.warn(
+					`Unable to open browser: ${error instanceof Error ? error.message : String(error)}`,
+				);
 			}
-			await ctx.ui.pause("Review server running. Press Enter to stop.");
-		} finally {
-			for (const signal of END_SIGNALS) process.off(signal, endOnSignal);
-			await server.stop();
 		}
-		return result.state;
-	},
-};
+		await ctx.ui.pause("Review server running. Press Enter to stop.");
+	} finally {
+		for (const signal of END_SIGNALS) process.off(signal, endOnSignal);
+		await server.stop();
+	}
+}
