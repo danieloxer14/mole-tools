@@ -16,24 +16,13 @@ function fail(stderr: string, exitCode = 1): GitExecResult {
 }
 
 describe("parseWorktreePorcelain", () => {
-	test("labels detached worktrees without undefined values", () => {
+	test("lists a detached worktree and not the main one", () => {
 		const worktrees = parseWorktreePorcelain(
 			"worktree /repo\nHEAD abc\n\nworktree /repo/detached\nHEAD def\n\n",
 			"/repo",
 		);
 
-		expect(worktrees).toEqual([{ path: "/repo/detached", ref: "detached" }]);
-		expect(JSON.stringify(worktrees)).not.toContain("undefined");
-	});
-
-	test("falls back to the worktree line when git omits its path", () => {
-		const worktrees = parseWorktreePorcelain(
-			"worktree /repo\nHEAD abc\n\nworktree \nHEAD def\n\n",
-			"/repo",
-		);
-
-		expect(worktrees).toEqual([{ path: "worktree ", ref: "detached" }]);
-		expect(JSON.stringify(worktrees)).not.toContain("undefined");
+		expect(worktrees).toEqual([{ path: "/repo/detached" }]);
 	});
 });
 
@@ -370,7 +359,6 @@ describe("GitAdapter", () => {
 		expect(calls[0]).toEqual(["worktree", "list", "--porcelain"]);
 		expect(worktrees.length).toBe(1); // main tree filtered out by path match
 		expect(worktrees[0]?.path).toBe("/path/to/features/dev-wt");
-		expect(worktrees[0]?.ref).toBe("feature/x");
 	});
 
 	test("worktrees filters main tree by path even without joint marker", async () => {
@@ -411,7 +399,6 @@ describe("GitAdapter", () => {
 
 		expect(worktrees.length).toBe(1);
 		expect(worktrees[0]?.path).toBe("/path/to/features/dev-wt");
-		expect(worktrees[0]?.ref).toBe("feature/x");
 	});
 
 	test("worktrees returns empty array when git command fails", async () => {
@@ -423,36 +410,6 @@ describe("GitAdapter", () => {
 		);
 		const worktrees = await git.worktrees("/nonexistent");
 		expect(worktrees).toEqual([]);
-	});
-
-	test("removeWorktree succeeds on clean removal", async () => {
-		const calls: string[][] = [];
-		const exec: GitExec = async (args) => {
-			calls.push(args);
-			if (args[0] === "worktree") return ok("");
-			throw new Error(`unscripted: ${args.join(" ")}`);
-		};
-		const git = new GitAdapter(exec);
-		await git.removeWorktree("/path/to/wt", "/path/to/repo");
-
-		expect(calls).toEqual([["worktree", "remove", "/path/to/wt"]]);
-	});
-
-	test("removeWorktree throws PortError when removal fails", async () => {
-		const git = new GitAdapter(
-			scriptedExec(
-				{
-					"worktree remove /path/to/wt": fail(
-						"fatal: worktree has staged changes",
-						1,
-					),
-				},
-				[],
-			),
-		);
-		await expect(
-			git.removeWorktree("/path/to/wt", "/path/to/repo"),
-		).rejects.toThrow(PortError);
 	});
 
 	test("forceRemoveWorktree runs worktree remove --force", async () => {
@@ -498,19 +455,5 @@ describe("GitAdapter", () => {
 			{ author: "Alice Smith", count: 2 },
 			{ author: "Bob Jones", count: 1 },
 		]);
-	});
-
-	test("showWorktreeStatus returns combined status + diff stat output", async () => {
-		const exec: GitExec = async (args) => {
-			if (args[0] === "status") return ok(" M src/changed.ts\n");
-			if (args[0] === "diff")
-				return ok(" src/changed.ts | 5 +++\n 1 file changed, 5 insertions(+)");
-			throw new Error(`unscripted: ${args.join(" ")}`);
-		};
-		const git = new GitAdapter(exec);
-		const output = await git.showWorktreeStatus("/repo", "/worktree/path");
-
-		expect(output).toContain(" M src/changed.ts");
-		expect(output).toContain("src/changed.ts | 5 +++");
 	});
 });

@@ -2933,7 +2933,7 @@ describe("review routes", () => {
 			await store.write(previous);
 			const vcs = new FakeVcs({
 				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 			});
 			const latest = {
 				...discussion,
@@ -3040,7 +3040,7 @@ describe("review routes", () => {
 			await store.write(previous);
 			const vcs = new FakeVcs({
 				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 			});
 			let fetchDiscussions = true;
 			let discussionFetches = 0;
@@ -3144,7 +3144,7 @@ describe("review routes", () => {
 			});
 			const vcs = new FakeVcs({
 				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: [
 					{
@@ -3264,7 +3264,7 @@ describe("review routes", () => {
 			];
 			const vcs = new FakeVcs({
 				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: nextDiff,
 			});
@@ -3332,7 +3332,7 @@ describe("review routes", () => {
 			await store.write(previous);
 			const vcs = new FakeVcs({
 				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: [
 					{

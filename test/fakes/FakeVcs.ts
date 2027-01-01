@@ -34,16 +34,12 @@ export interface FakeVcsOptions {
 	mergeBaseDiff?: FileDiff[];
 	mergeBase?: string;
 	worktrees?: WorktreeInfo[];
-	removeWorktreeError?: Error;
-	showWorktreeStatusOutput?: string;
 }
 
 export class FakeVcs implements Vcs {
 	committedMessages: string[] = [];
 	pushCalls: { setUpstream: boolean; branch: string }[] = [];
-	worktreeCalls: { path: string; repoRoot: string }[] = [];
 	forceWorktreeCalls: { path: string; repoRoot: string }[] = [];
-	removeWorktreeCalls: { path: string; repoRoot: string }[] = [];
 	cloneCalls: { remoteUrl: string; destination: string }[] = [];
 	fetchRefCalls: { repoRoot: string; remote: string; ref: string }[] = [];
 	mergeBaseCalls: { repoRoot: string; a: string; b: string }[] = [];
@@ -191,20 +187,7 @@ export class FakeVcs implements Vcs {
 		return this.opts.worktrees ?? [];
 	}
 
-	async removeWorktree(path: string, repoRoot: string): Promise<void> {
-		this.removeWorktreeCalls.push({ path, repoRoot });
-		this.worktreeCalls.push({ path, repoRoot });
-		if (this.opts.removeWorktreeError) throw this.opts.removeWorktreeError;
-	}
-
 	async forceRemoveWorktree(path: string, repoRoot: string): Promise<void> {
 		this.forceWorktreeCalls.push({ path, repoRoot });
-	}
-
-	async showWorktreeStatus(
-		_repoRoot: string,
-		_worktreePath: string,
-	): Promise<string> {
-		return this.opts.showWorktreeStatusOutput ?? "/fake/repo/wt: clean";
 	}
 }

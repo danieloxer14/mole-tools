@@ -223,26 +223,6 @@ describe("loadConfig", () => {
 		expect(config.providers).toEqual(valid.providers);
 		expect(config.models).toEqual(valid.models);
 	});
-	test("loads previously supported worktree prune settings", async () => {
-		const path = await configPath();
-		const valid = {
-			providers: {
-				ollama: { provider: "ollama", baseUrl: "http://localhost:11434" },
-			},
-			models: {
-				commit: { provider: "ollama", name: "llama3.1" },
-				mergeRequest: { provider: "ollama", name: "llama3.1" },
-			},
-			jira: { enabled: false, branchPattern: "[A-Z]+-[0-9]+" },
-			diff: { ignore: [] },
-			worktreePrune: { baseDir: "/tmp/repos" },
-		} as const;
-		await Bun.write(path, JSON.stringify(valid));
-
-		const config = await loadConfig(path);
-
-		expect(config.worktreePrune).toEqual(valid.worktreePrune);
-	});
 	test("loads optional review agent settings with defaults", async () => {
 		const path = await configPath();
 		const valid = {

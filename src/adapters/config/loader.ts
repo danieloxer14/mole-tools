@@ -36,9 +36,6 @@ export const CONFIG_TEMPLATE_TEXT = `{
   // "dynamicEnvRepos": ["org/repo"]                  // repos offered the "create dynamic env" option
   // "dynamicEnvScript": "hack/local/dynamic-env.sh"  // handoff script for configured repositories
   // "autoReviewer": { "username": "your-handle" },   // presence enables the "add auto-reviewer?" question
-  // "worktreePrune": {                               // persisted base directory for worktree-prune
-  //   "baseDir": "~/repos"                          // scanned for Git repos and extra worktrees
-  // }
   // "review": {
   //   "agent": "claude",                         // "omp", "claude", or "codex"; default "claude"
   //   // "binary": "claude",                      // optional executable override
@@ -135,7 +132,6 @@ function normalizeConfig(raw: unknown): unknown {
 	const common = {
 		jira: input.jira ?? { enabled: false },
 		diff: input.diff ?? { ignore: [] },
-		worktreePrune: input.worktreePrune,
 		review: input.review,
 		prompts: input.prompts,
 		appearance: input.appearance,

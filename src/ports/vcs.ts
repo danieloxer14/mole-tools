@@ -1,6 +1,5 @@
 export interface WorktreeInfo {
 	path: string;
-	ref: string;
 }
 
 export interface FileDiff {
@@ -81,7 +80,5 @@ export interface Vcs {
 		path: string,
 	): Promise<string | null>;
 	worktrees(repoRoot: string): Promise<WorktreeInfo[]>;
-	removeWorktree(path: string, repoRoot: string): Promise<void>;
 	forceRemoveWorktree(path: string, repoRoot: string): Promise<void>;
-	showWorktreeStatus(repoRoot: string, worktreePath: string): Promise<string>;
 }

@@ -128,55 +128,16 @@ function toFileDiffs(numstat: string, patch: string): FileDiff[] {
 	}));
 }
 
+/** The worktrees of the repository, without the main one. */
 export function parseWorktreePorcelain(
 	text: string,
 	repoRoot: string,
 ): WorktreeInfo[] {
-	interface RawWt {
-		path: string;
-		ref: string;
-		isMain: boolean;
-	}
-	const raw: RawWt[] = [];
-	let current: RawWt | null = null;
-
-	for (const line of text.split("\n")) {
-		if (!line.trim()) {
-			if (current) raw.push(current);
-			current = null;
-			continue;
-		}
-
-		if (line.startsWith("worktree ")) {
-			if (current) raw.push(current);
-			const parsedPath = line.slice("worktree ".length).trim();
-			const path = parsedPath || line;
-			current = { path, ref: "detached", isMain: false };
-			// Path-based heuristic: the main worktree lives at the repo root,
-			// linked worktrees live under .git/worktrees/<name>/
-			if (path === repoRoot) current.isMain = true;
-		} else if (
-			line === "bare" ||
-			line.startsWith("HEAD ") ||
-			line.startsWith("head ")
-		) {
-			// Modern git uses "branch refs/heads/name"; older may use "symbolic ..."
-		} else if (
-			(line.startsWith("symbolic ") || line.startsWith("branch ")) &&
-			current
-		) {
-			const refPath = line.slice(line.indexOf(" ") + 1).trim();
-			current.ref = refPath.replace(/^refs\/heads\//, "");
-		} else if (line.startsWith("joint ") && current) {
-			current.isMain = true;
-		}
-	}
-
-	if (current) raw.push(current);
-
-	return raw
-		.filter((w) => !w.isMain)
-		.map((w) => ({ path: w.path, ref: w.ref }));
+	return text
+		.split("\n")
+		.filter((line) => line.startsWith("worktree "))
+		.map((line) => ({ path: line.slice("worktree ".length).trim() }))
+		.filter(({ path }) => path !== repoRoot);
 }
 
 export class GitAdapter implements Vcs {
@@ -368,17 +329,6 @@ export class GitAdapter implements Vcs {
 		return parseWorktreePorcelain(result.stdout, repoRoot);
 	}
 
-	async removeWorktree(path: string, repoRoot: string): Promise<void> {
-		const result = await this.execIn(["worktree", "remove", path], repoRoot);
-		if (result.exitCode !== 0) {
-			throw new PortError(
-				result.stderr.trim() || `git worktree remove ${path} failed`,
-				result.stderr,
-				result.exitCode,
-			);
-		}
-	}
-
 	async forceRemoveWorktree(path: string, repoRoot: string): Promise<void> {
 		const result = await this.execIn(
 			["worktree", "remove", "--force", path],
@@ -391,32 +341,6 @@ export class GitAdapter implements Vcs {
 				result.exitCode,
 			);
 		}
-	}
-
-	async showWorktreeStatus(
-		_repoRoot: string,
-		worktreePath: string,
-	): Promise<string> {
-		const [statusResult, diffStatResult] = await Promise.all([
-			this.execIn(["status", "--short"], worktreePath),
-			this.execIn(["diff", "--stat"], worktreePath),
-		]);
-
-		let output = `Worktree status for ${worktreePath}:\n\nStatus (short):\n`;
-		if (statusResult.stdout.trim()) {
-			output += statusResult.stdout;
-		} else {
-			output += "(clean working tree)\n";
-		}
-
-		output += "\nDiff stat:\n";
-		if (diffStatResult.stdout.trim()) {
-			output += diffStatResult.stdout;
-		} else {
-			output += "(no differences)\n";
-		}
-
-		return output;
 	}
 
 	async mergeBaseDiff(base: string): Promise<FileDiff[]> {
