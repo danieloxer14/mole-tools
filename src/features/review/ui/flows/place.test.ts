@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { Flow } from "../../flows/schema";
+import { groupFlows } from "./groups";
 import { buildModel } from "./model";
 import {
 	isSideTrip,
+	leaveGroups,
 	movePlace,
 	nextTarget,
 	type PlaceAction,
@@ -371,6 +373,33 @@ describe("the saved place", () => {
 		const storage = memory();
 		storage.setItem("flows-place", '{"buildId":"build 1","place":{}}');
 		expect(readPlace(storage, "build 1", withList)).toBeNull();
+	});
+
+	test("of a group is the first flow that has the step, when the groups are gone", () => {
+		const own = contentOf([
+			flow("g1", "a", "b", "c"),
+			flow("g2", "e", "b", "c", "b"),
+		]);
+		const grouped = { ...own, flows: groupFlows(own) };
+		const inGroup = go(
+			grouped,
+			started(grouped),
+			open("b"),
+			{ type: "goToStop", at: at("group g1", 1) },
+			tab("g2"),
+			tab("group g1"),
+		);
+		expect(inGroup.now).toMatchObject({ stepId: "e", at: at("group g1", 1) });
+		expect(readPlace(saved(inGroup), "build 1", own)).toMatchObject({
+			now: { stepId: "e", at: at("g2", 0) },
+			trail: [
+				{ stepId: "a", at: at("g1", 0) },
+				{ stepId: "b", at: at("g1", 0) },
+				{ stepId: "e", at: at("g2", 0) },
+				{ stepId: "e", at: at("g2", 0) },
+			],
+		});
+		expect(leaveGroups(inGroup, grouped)).toBe(inGroup);
 	});
 
 	test("is not used when a step, a flow or a stop in it is gone", () => {

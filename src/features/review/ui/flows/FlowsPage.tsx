@@ -1,5 +1,11 @@
 import { cn } from "cn";
-import { useEffect, useMemo, useRef } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+} from "react";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { FlowsContent } from "../../flows/schema";
 import { stepFiles } from "../../flows/step-lines";
@@ -97,6 +103,7 @@ export function FlowsPage({
 		[outOfDate, discussions, model, diff],
 	);
 	const pane = useRef<HTMLElement>(null);
+	useSteadyCode(pane, isGrouped);
 	const { place, placeContent, important, move } = usePlace({
 		buildId,
 		model,
@@ -185,7 +192,12 @@ export function FlowsPage({
 				host={host}
 			/>
 		);
-	const Row = host.groupsFlows ? FlowsRow : FlowTabs;
+	const row = {
+		leftOutFlows: content.leftOutFlows,
+		important,
+		scores: scoreState,
+		isBuilding,
+	};
 	return (
 		<FlowsContext.Provider
 			value={{
@@ -210,12 +222,11 @@ export function FlowsPage({
 			<div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
 				{/* The floating agent panel starts below these rows. */}
 				<div ref={publishToPage} className="shrink-0">
-					<Row
-						leftOutFlows={content.leftOutFlows}
-						important={important}
-						scores={scoreState}
-						isBuilding={isBuilding}
-					/>
+					{host.groupsFlows ? (
+						<FlowsRow buildId={buildId} {...row} />
+					) : (
+						<FlowTabs {...row} />
+					)}
 					<PlaceBar onViewedNext={viewedNext} />
 				</div>
 				<div className="relative flex min-h-0 flex-1 flex-col">
@@ -266,6 +277,39 @@ export function FlowsPage({
 			</div>
 		</FlowsContext.Provider>
 	);
+}
+
+/**
+ * The groups can come or go while the user reads, at the end of a build or from the
+ * settings. The path and the texts above the code then have another height, so without
+ * this the code would jump.
+ */
+function useSteadyCode(
+	pane: RefObject<HTMLElement | null>,
+	isGrouped: boolean,
+): void {
+	const wasGrouped = useRef(isGrouped);
+	// During the render, the page is still as before.
+	const before =
+		wasGrouped.current === isGrouped ? null : firstLineInSight(pane.current);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Only this change moves the code.
+	useLayoutEffect(() => {
+		wasGrouped.current = isGrouped;
+		if (before && pane.current)
+			pane.current.scrollTop +=
+				before.line.getBoundingClientRect().top - before.top;
+	}, [isGrouped]);
+}
+
+/** Null at the top of the pane. The title of the step is there, and must stay in sight. */
+function firstLineInSight(pane: HTMLElement | null) {
+	if (!pane?.scrollTop) return null;
+	const paneTop = pane.getBoundingClientRect().top;
+	for (const line of pane.querySelectorAll("tr")) {
+		const { top } = line.getBoundingClientRect();
+		if (top >= paneTop) return { line, top };
+	}
+	return null;
 }
 
 /** Each key is in the tooltip of the button that does the same. */

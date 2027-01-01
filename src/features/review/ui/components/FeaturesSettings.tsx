@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../api-json";
 import {
@@ -31,48 +32,65 @@ export function FeaturesSettings({ token }: FeaturesSettingsProps) {
 
 	return (
 		<div className="space-y-4">
-			{flags.map(({ id, label, description, enabled }) => (
-				<div key={id} className="space-y-2">
-					<label
-						htmlFor={`feature-flag-${id}`}
-						className="flex items-center gap-3 font-medium"
-					>
-						<Checkbox
-							id={`feature-flag-${id}`}
-							aria-label={label}
-							checked={enabled}
-							disabled={pending.has(id)}
-							onCheckedChange={(checked) => {
-								setPending((current) => new Set(current).add(id));
-								setToggleErrors((current) => {
-									const next = { ...current };
-									delete next[id];
-									return next;
-								});
-								void setFeatureFlag(token, id, checked === true)
-									.catch((reason: unknown) => {
-										setToggleErrors((current) => ({
-											...current,
-											[id]: errorMessage(reason),
-										}));
-									})
-									.finally(() => {
-										setPending((current) => {
-											const next = new Set(current);
-											next.delete(id);
-											return next;
-										});
+			{flags.map(({ id, label, description, enabled, requires }) => {
+				const missing = flags.find(
+					(flag) => flag.id === requires && !flag.enabled,
+				);
+				return (
+					<div key={id} className={cn("space-y-2", requires && "pl-7")}>
+						<label
+							htmlFor={`feature-flag-${id}`}
+							className={cn(
+								"flex items-center gap-3 font-medium",
+								missing && "opacity-50",
+							)}
+						>
+							<Checkbox
+								id={`feature-flag-${id}`}
+								aria-label={label}
+								checked={enabled}
+								aria-describedby={missing && `feature-flag-${id}-requires`}
+								disabled={pending.has(id) || missing !== undefined}
+								onCheckedChange={(checked) => {
+									setPending((current) => new Set(current).add(id));
+									setToggleErrors((current) => {
+										const next = { ...current };
+										delete next[id];
+										return next;
 									});
-							}}
-						/>
-						{label}
-					</label>
-					<p className="pl-7 text-sm text-muted-foreground">{description}</p>
-					{toggleErrors[id] ? (
-						<Alert variant="destructive">{toggleErrors[id]}</Alert>
-					) : null}
-				</div>
-			))}
+									void setFeatureFlag(token, id, checked === true)
+										.catch((reason: unknown) => {
+											setToggleErrors((current) => ({
+												...current,
+												[id]: errorMessage(reason),
+											}));
+										})
+										.finally(() => {
+											setPending((current) => {
+												const next = new Set(current);
+												next.delete(id);
+												return next;
+											});
+										});
+								}}
+							/>
+							{label}
+						</label>
+						<p className="pl-7 text-sm text-muted-foreground">{description}</p>
+						{missing ? (
+							<p
+								id={`feature-flag-${id}-requires`}
+								className="pl-7 text-sm font-medium"
+							>
+								Turn on {missing.label} first. Your choice here is kept.
+							</p>
+						) : null}
+						{toggleErrors[id] ? (
+							<Alert variant="destructive">{toggleErrors[id]}</Alert>
+						) : null}
+					</div>
+				);
+			})}
 		</div>
 	);
 }

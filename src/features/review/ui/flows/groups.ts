@@ -155,7 +155,7 @@ export interface PathStep {
 }
 
 /** The way from one step to the next, for the flows that take it. */
-export interface PathLink {
+interface PathLink {
 	from: string;
 	to: string;
 	flows: readonly FlowView[];

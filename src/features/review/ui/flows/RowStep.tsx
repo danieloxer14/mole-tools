@@ -41,7 +41,7 @@ export function RowStep({
 	buttonRef: RefObject<HTMLButtonElement | null> | null;
 	/** More text for the tooltip. */
 	hint?: ReactNode;
-	/** A small line below the text. The viewed mark is then in it. */
+	/** A small line below the text. It has no room for the viewed mark. */
 	footer?: ReactNode;
 	/** More about the step, between the text and the footer. */
 	details?: ReactNode;
@@ -55,7 +55,6 @@ export function RowStep({
 	const { importance, viewed } = status.get(step.id) ?? {};
 	const isCurrent = buttonRef !== null;
 	const isAway = isSideTrip(place, placeContent);
-	const mark = viewed ? <ViewedMark /> : null;
 	return (
 		<WithHint
 			hint={
@@ -88,17 +87,19 @@ export function RowStep({
 					<span className="font-normal text-muted-foreground tabular-nums">
 						{step.label}
 					</span>{" "}
+					{viewed && footer ? (
+						<ViewedMark className="mr-0.5 inline size-2.5 align-[-1px]" />
+					) : null}
 					{children}
 				</span>
 				{details}
 				{footer ? (
-					<span className="flex w-full items-center gap-1 font-normal text-muted-foreground">
+					<span className="flex w-full items-center font-normal text-muted-foreground">
 						{footer}
-						{mark}
 					</span>
-				) : (
-					mark
-				)}
+				) : viewed ? (
+					<ViewedMark />
+				) : null}
 			</button>
 		</WithHint>
 	);

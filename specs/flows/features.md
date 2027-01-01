@@ -847,3 +847,51 @@ None. He answered them on 12-31:
 | The numbers of steps | One number, such as `12` (S4) | Default, seen |
 | On or off after the release | The flag is off | Default, seen |
 | Older versions | The fix is in the same release, with a note (M2.2) | Default, seen |
+
+## 19. Grouped flows
+
+Flows often pass through the same steps, so the reviewer meets the same code in each flow.
+With Grouped flows, a shared step needs one review, with what each flow does there. It has
+its own flag, `grouped-flows`, and it changes sections 2 and 8. All other sections stay.
+
+### R1. The flag
+
+- **R1.1** The flag is off at first. With the flag off, Flows is as in sections 1 to 13.
+- **R1.2** It needs `flows`. While `flows` is off, its switch in Settings is disabled and says why. Its value is kept.
+- **R1.3** A change of the flag during a review keeps the open step, Back, a side trip, the viewed marks, drafts and comments. When it is turned off, the open flow is the first one of the group that has the step.
+- **R1.4** It uses the saved flows. No agent runs, and nothing new is in the saved file.
+
+### R2. Groups
+
+- **R2.1** Two flows belong together when they share at least half of the steps of the shorter one, and at least two steps. Flows also join through a third one.
+- **R2.2** A group has the name of its flow that shares the most steps with the others.
+- **R2.3** A flow that shares little stays alone, with its row of stops (F2).
+- **R2.4** During a build, each flow is alone. The groups come when the build ends. The open step stays, and its code does not move when the user has scrolled. The same is true for a change of the flag.
+
+### R3. The path
+
+- **R3.1** The path has each step of the group one time, in columns from left to right. Lines part and meet where the flows do.
+- **R3.2** A step comes after the steps that most flows have before it. With equal votes, the first flow decides. The same flows always give the same path.
+- **R3.3** Each flow has a letter, with the same place on every card. So each flow is visible without a press, and not only by a colour.
+- **R3.4** A card says how many descriptions its step has. One sign says that a flow comes back to the step, and another one that a flow has another order.
+- **R3.5** The Graph button shows the same path large, with the file and every description. It takes the place of the graph of section 8.
+
+### R4. What the flows do at a step
+
+- **R4.1** The open step says what the flows do there. Flows with the same step before and after their last visit are one entry, and it says how many other notes they have.
+- **R4.2** One press shows every visit, with the stop number, where the flow comes from, the line that leads here, and where it goes.
+
+### R5. Follow one flow
+
+- **R5.1** A press on the name of a flow, or on the flow in the menu, follows it. Its line is thick and the other steps are quiet. Previous, Next, the notes and the counter are then of this flow.
+- **R5.2** After its last stop, Next goes on with the whole group.
+
+### R6. The top row
+
+- **R6.1** One row has the menu, the path and the progress. There are no flow tabs.
+- **R6.2** The menu has each group with its flows, what is left in each one, and "Other important changes" as the last choice.
+- **R6.3** The bottom of the menu has what F4 and F8 say. It is text and not a choice. **Open Code** is below it.
+- **R6.4** When a behaviour has no flow, the menu button has a sign until the user opens the menu. It is there again for the flows of another build, and in another browser session.
+- **R6.5** The progress is a bar. Its tooltip and its name have the numbers, and the keyboard can reach it.
+
+Source: groups, branches, all descriptions at a step, each flow visible, the path in place of the graph, one row with a menu, a flag on top of Flows: **Daniel, 2027-01-01**. The limits in R2.1, the name, the order and the letters: Default, new.

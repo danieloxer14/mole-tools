@@ -127,6 +127,9 @@ src/features/review/ui/flows/       the view
   place.ts            the open step and the history
   use-place.ts        the place, together with the last tab
   use-hidden-tabs.ts  which flow tabs do not fit
+  groups.ts           Grouped flows: which flows are a group, the order of its steps, its branches
+  path-layout.ts      the columns of a path, in two sizes
+  step-contexts.ts    what each flow of a group does at a step
   graph-view.ts       if the user wants the graph, and its open folds
   pointing.ts         what the pointer or the keyboard is on
   preview-spot.ts     where a preview goes
@@ -134,6 +137,8 @@ src/features/review/ui/flows/       the view
   FlowsView.tsx  FlowsPage.tsx  FlowTabs.tsx  PlaceBar.tsx  StepPage.tsx
   StepDiff.tsx  LinkedSteps.tsx  LinkedLine.tsx  LinkList.tsx  Preview.tsx
   FlowGraph.tsx  StepTests.tsx  MemberCode.tsx  CodeLines.tsx  NoFlows.tsx  parts.tsx
+  RowStep.tsx         one step in the top row
+  FlowsRow.tsx  FlowPath.tsx  StepContexts.tsx    only with Grouped flows
   step-code.ts        the lines that a card shows
   side-columns.ts     the widths of the two sides
   use-arrival.ts      scrolls to the link, the test or the old place, one time for each visit
@@ -449,6 +454,21 @@ flow has no place until the scores give a step.
 **Tabs that do not fit.** Only the flow tabs scroll. The last tab is outside of their box, so
 it is always in sight. The box has a faded edge, and a button says how many flows are hidden
 and lists them. `use-hidden-tabs.ts` measures this, and keeps the open tab in sight.
+
+**Grouped flows** ([features.md, section 19](features.md#19-grouped-flows)) changes only what
+the screen shows. `groupFlows` takes the flows of the model and gives tabs. A group is a
+`FlowView` like each flow, with its flows in `members`, and its stops are its steps, each one
+time. So `place.ts`, the counters and the marks need no second way to work.
+
+- `flowId` in a place is the ID of a group or of a flow. `findFlow` gives the flow and the tab
+  that has it. A flow inside a group is the flow that the user follows.
+- **The flag can change while a step is open.** Without groups, each flow is still there, but a
+  group is not. `leaveGroups` then moves a place in a group to the first flow of the group that
+  has the step. The other way needs nothing: the flow is then followed in its group.
+- **During a build there are no groups**, because a new flow can change them. At the end, the
+  path takes the place of the row of stops. It is higher, so `FlowsPage.tsx` keeps the first
+  line of code in its place. It does the same when the flag changes.
+- The small path and the large one are one layout with two sizes. Both use `graph-layout.ts`.
 
 ## 8. What the pointer is on
 

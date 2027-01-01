@@ -210,6 +210,32 @@ test("a flow that comes later opens nothing and moves no tab", async () => {
 	expect(step()).toContain("Send");
 });
 
+test("with Grouped flows, the flows join at the end of the build, and the stop stays", async () => {
+	const { untilText, press, hold, step, key, all, text, until } = await open(
+		{ answers: TWO_FLOWS },
+		{ groupsFlows: true },
+	);
+	const cards = () => all("[data-graph-node]").length;
+	const progress = () =>
+		all("[aria-label='Flows and steps'] [role=progressbar]")[0]?.ariaLabel;
+	const release = hold("flow-2");
+	await untilText("Create flows");
+	press("Create flows");
+	await until(() => all("[aria-label='Stops of Remove'] li").length === 2);
+	key("v");
+	key("j");
+	release();
+	await until(() => all("[aria-label='Making flows']").length === 0);
+	// Both flows have the same two steps.
+	await until(() => cards() === 2);
+	expect(all("[aria-label='Follow one flow'] button")).toHaveLength(2);
+	expect(step()).toContain("Send it");
+	expect(progress()).toBe("Stop 2 of 2. 1 of 2 steps left in this flow.");
+	expect(text()).toContain("Whole group");
+	key("b");
+	expect(step()).toContain("Remove an item");
+});
+
 test("moves with the keys, but not while the user types", async () => {
 	const { untilText, press, key, step, all, text, until } = await open({
 		answers: TWO_FLOWS,
