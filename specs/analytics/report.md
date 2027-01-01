@@ -2,7 +2,7 @@
 
 **Status:** Approved by Daniel on 2027-01-01. His answers are in [What you decided](#what-you-decided).
 All slices are built. What the code proved wrong is corrected here, and listed in [What the build changed](#11-what-the-build-changed).
-**Date:** 2027-01-01. **Based on:** commit `3b6faf2` of `danieloxer14/flows` (PR #210, not merged).
+**Date:** 2027-01-01. **Based on:** commit `3b6faf2` of `danieloxer14/flows` (PR #210), and later `9f6c7f5` of `main`.
 **Question:** Is **Flows** a more effective way to review a PR than **Layers / Files**?
 
 Paths without a start are in `src/features/review/`. All examples are invented.
@@ -771,14 +771,7 @@ Each slice works alone, and is behind the flag `analytics`. Slices 1 to 4 collec
 **Start to collect after slice 3.** Data without time cannot answer your question.
 Documents in the same PR: an ADR for the storage, the new words in `CONTEXT.md`, and a part in the README that says what is stored and where.
 
-**The branch.** This branch has the commits of `danieloxer14/flows-merged`, which is on top of PR #210. Each of these will probably be one squashed commit on `main`. Then Git does not know that `main` has this work already. So do not merge or do a normal rebase. When both are on `main`, move only the commits of this branch:
-
-```sh
-git fetch origin
-git rebase --onto origin/main danieloxer14/flows-merged danieloxer14/analytics
-```
-
-The second name must be the newest commit of Flows that this branch has. The rebase leaves out the merges, so the small conflicts in the flag list and the README come one more time.
+**The branch.** Flows (PR #210) and Grouped flows (PR #211) are on `main`, and this branch has `main` at `9f6c7f5`. So a pull request shows only the analytics. New commits of `main` come in with a normal merge. Do not rebase: the branch also has the single commits of Flows, which `main` has as two squashed ones.
 
 ## 10. Assumptions that I settled
 
