@@ -12,17 +12,11 @@ import { GlabAdapter } from "../adapters/git-host/glab";
 import { JiraAdapter } from "../adapters/issue-tracker/jira";
 import { OllamaAdapter } from "../adapters/llm/ollama";
 import { PiAdapter } from "../adapters/llm/pi";
-import { SlackWebhookNotifier } from "../adapters/notifier/slack-webhook";
 import type { PromptAgentName } from "../adapters/prompts/frontmatter";
 import { GitAdapter } from "../adapters/vcs/git";
-import type {
-	GitHost,
-	GitHostTarget,
-	GitLabAutomationHost,
-} from "../ports/git-host";
+import type { GitHost, GitHostTarget } from "../ports/git-host";
 import type { IssueTracker } from "../ports/issue-tracker";
 import type { GenerateRequest, Llm } from "../ports/llm";
-import type { Notifier } from "../ports/notifier";
 import type { ReviewAgent } from "../ports/review-agent";
 import type { UiPort } from "../ports/ui";
 import type { Vcs } from "../ports/vcs";
@@ -40,11 +34,8 @@ export interface Context {
 	llm: Llm; // convenience proxy — routes to the commit provider by default
 	getLlmFor(purpose: RoutingPurpose, providerKey?: string): Llm;
 	createReviewAgent(override?: ReviewAgentOverride): ReviewAgent;
-	createReviewBabysitterAgent(model: string): ReviewAgent;
-	createNotifier(webhookUrlEnv: string): Notifier;
 	issues: IssueTracker | null;
 	gitHostFor(target: GitHostTarget): GitHost;
-	gitLabAutomation: GitLabAutomationHost;
 }
 
 /**
@@ -190,16 +181,8 @@ export function buildContext(input: {
 	config: Config;
 	ui: UiPort;
 	reviewAgent?: ReviewAgent;
-	createReviewBabysitterAgent?: (model: string) => ReviewAgent;
-	createNotifier?: (webhookUrlEnv: string) => Notifier;
 }): Context {
-	const {
-		config,
-		ui,
-		reviewAgent,
-		createReviewBabysitterAgent,
-		createNotifier,
-	} = input;
+	const { config, ui, reviewAgent } = input;
 	validateModelProviders(config);
 	const adapterMap = buildAdapterMap(config);
 
@@ -214,12 +197,6 @@ export function buildContext(input: {
 		llm: llmProxy, // default routes to commit provider
 		createReviewAgent: (override?: ReviewAgentOverride) =>
 			reviewAgent ?? buildReviewAgent(config, override),
-		createReviewBabysitterAgent:
-			createReviewBabysitterAgent ??
-			((model: string) => new OmpAgentAdapter({ model })),
-		createNotifier:
-			createNotifier ??
-			((webhookUrlEnv: string) => new SlackWebhookNotifier({ webhookUrlEnv })),
 		getLlmFor: (purpose: RoutingPurpose, providerKey?: string) =>
 			llmProxy.getLlmFor(purpose, providerKey),
 		issues:
@@ -240,6 +217,5 @@ export function buildContext(input: {
 			}
 			return adapter;
 		},
-		gitLabAutomation: glab,
 	};
 }

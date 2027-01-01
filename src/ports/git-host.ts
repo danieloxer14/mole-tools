@@ -50,20 +50,6 @@ export interface MrDetail {
 	state: string;
 }
 
-export interface WatchedMrRef {
-	ref: MrRef;
-	assignees: string[];
-}
-
-export interface MrAutoApprovalState {
-	mr: MrDetail;
-	draft: boolean;
-	labels: string[];
-	detailedMergeStatus: string | null;
-	hasConflicts: boolean;
-	headPipelineStatus: string | null;
-}
-
 export interface HostApprovalRule {
 	name: string;
 	approvalsRequired: number;
@@ -137,13 +123,4 @@ export interface GitHost {
 	fetchApprovalState(ref: MrRef): Promise<MrApprovalState>;
 	approveMr(ref: MrRef): Promise<MrApprovalState>;
 	unapproveMr(ref: MrRef): Promise<MrApprovalState>;
-}
-
-/** GitLab-only operations used by review-babysitter. */
-export interface GitLabAutomationHost extends GitHost {
-	listOpenedMrsForAssignees(
-		assignees: readonly string[],
-	): Promise<WatchedMrRef[]>;
-	fetchAutoApprovalState(ref: MrRef): Promise<MrAutoApprovalState>;
-	addMrLabel(ref: MrRef, label: string): Promise<void>;
 }

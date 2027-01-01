@@ -47,20 +47,6 @@ export const CONFIG_TEMPLATE_TEXT = `{
   //   "largeFileLineThreshold": 800,
   //   "maxLayerPromptBytes": 100000                 // UTF-8 input budget for one layer run
   // }
-  // "reviewBabysitter": {
-  //   "intervalSeconds": 900,
-  //   // "scheduleTimes": ["09:00", "12:00", "15:00"], // exact 24-hour local times instead of intervalSeconds
-  //   "assignees": ["review-owner"],
-  //   "aiReviewerUsername": "ai-reviewer",
-  //   "promptFile": "~/.config/mole-tools/prompts/review-babysitter.md",
-  //   "model": "model-name",
-  //   "webhookUrlEnv": "SLACK_WEBHOOK_URL",
-  //   "maxChangedLines": 250,
-  //   "maxChangedFiles": 10,
-  //   "denyPathsByProject": {
-  //     "group/repo": ["src/auth/**", "infra/**"]
-  //   }
-  // }
 }
 `;
 
@@ -154,7 +140,6 @@ function normalizeConfig(raw: unknown): unknown {
 		prompts: input.prompts,
 		appearance: input.appearance,
 		agentPanel: input.agentPanel,
-		reviewBabysitter: input.reviewBabysitter,
 		updates: input.updates,
 	};
 	if (input.ollama) {

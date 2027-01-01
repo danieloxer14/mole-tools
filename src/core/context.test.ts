@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { FakeNotifier } from "../../test/fakes/FakeNotifier";
 import { FakeReviewAgent } from "../../test/fakes/FakeReviewAgent";
 import { FakeUiPort } from "../../test/fakes/FakeUiPort";
 import { ClaudeAgentAdapter } from "../adapters/agent/claude";
@@ -8,7 +7,6 @@ import { OmpAgentAdapter } from "../adapters/agent/omp";
 import { ConfigSchema } from "../adapters/config/schema";
 import { GhAdapter } from "../adapters/git-host/gh";
 import { GlabAdapter } from "../adapters/git-host/glab";
-import { SlackWebhookNotifier } from "../adapters/notifier/slack-webhook";
 import type { GenerateRequest, Llm } from "../ports/llm";
 import {
 	buildContext,
@@ -230,54 +228,8 @@ test("override decides the model without inheriting configured model", () => {
 		model: undefined,
 	});
 });
-test("creates babysitter services without resolving Slack environment", () => {
-	const envName = "MOLE_TOOLS_CONTEXT_SLACK_WEBHOOK_URL";
-	const original = process.env[envName];
-	delete process.env[envName];
 
-	try {
-		const context = buildContext({
-			config,
-			ui: new FakeUiPort(),
-		});
-
-		expect(
-			context.createReviewBabysitterAgent("babysitter-model"),
-		).toBeInstanceOf(OmpAgentAdapter);
-		expect(context.createNotifier(envName)).toBeInstanceOf(
-			SlackWebhookNotifier,
-		);
-	} finally {
-		if (original === undefined) delete process.env[envName];
-		else process.env[envName] = original;
-	}
-});
-
-test("allows babysitter service factories to be overridden", () => {
-	const agent = new FakeReviewAgent();
-	const notifier = new FakeNotifier();
-	let requestedModel = "";
-	let requestedEnvironment = "";
-	const context = buildContext({
-		config,
-		ui: new FakeUiPort(),
-		createReviewBabysitterAgent: (model) => {
-			requestedModel = model;
-			return agent;
-		},
-		createNotifier: (webhookUrlEnv) => {
-			requestedEnvironment = webhookUrlEnv;
-			return notifier;
-		},
-	});
-
-	expect(context.createReviewBabysitterAgent("model-from-test")).toBe(agent);
-	expect(context.createNotifier("ENV_FROM_TEST")).toBe(notifier);
-	expect(requestedModel).toBe("model-from-test");
-	expect(requestedEnvironment).toBe("ENV_FROM_TEST");
-});
-
-test("composes shared GitLab automation and cached GitHub hosts", () => {
+test("composes a GitLab host and cached GitHub hosts", () => {
 	const context = buildContext({
 		config,
 		ui: new FakeUiPort(),
@@ -289,7 +241,6 @@ test("composes shared GitLab automation and cached GitHub hosts", () => {
 	});
 
 	expect(gitLabHost).toBeInstanceOf(GlabAdapter);
-	expect(context.gitLabAutomation === gitLabHost).toBe(true);
 	expect(githubHost).toBeInstanceOf(GhAdapter);
 	expect((githubHost as GhAdapter).host).toBe("github.com");
 	expect(context.gitHostFor({ provider: "github", host: "github.com" })).toBe(

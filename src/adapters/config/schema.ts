@@ -33,38 +33,6 @@ export const ModelsConfigSchema = z.object({
 	commit: ModelRouteSchema,
 	mergeRequest: ModelRouteSchema,
 });
-export const ReviewBabysitterConfigSchema = z
-	.object({
-		intervalSeconds: z.number().int().min(60).default(900),
-		scheduleTimes: z
-			.array(
-				z
-					.string()
-					.regex(
-						/^([01]\d|2[0-3]):[0-5]\d$/,
-						'scheduleTimes entries must be 24-hour "HH:MM" local times',
-					),
-			)
-			.min(1)
-			.refine(
-				(times) => new Set(times).size === times.length,
-				"scheduleTimes must not repeat a time",
-			)
-			.optional(),
-		assignees: z.array(z.string().min(1)).min(1),
-		aiReviewerUsername: z.string().min(1),
-		promptFile: z.string().min(1),
-		model: z.string().min(1),
-		webhookUrlEnv: z.string().min(1),
-		maxChangedLines: z.number().int().nonnegative().default(250),
-		maxChangedFiles: z.number().int().nonnegative().default(10),
-		denyPathsByProject: z.record(z.string().min(1), z.array(z.string().min(1))),
-	})
-	.strict();
-export type ReviewBabysitterConfig = z.infer<
-	typeof ReviewBabysitterConfigSchema
->;
-
 export const ReviewConfigSchema = z
 	.object({
 		agent: z.enum(PROMPT_AGENT_NAMES).default("claude"),
@@ -136,7 +104,6 @@ export const ConfigSchema = z.object({
 	prompts: PromptPresetsSchema.default({}),
 	appearance: AppearanceConfigSchema.optional(),
 	agentPanel: AgentPanelLayoutSchema.optional(),
-	reviewBabysitter: ReviewBabysitterConfigSchema.optional(),
 	updates: z
 		.object({
 			lastShownVersion: z
