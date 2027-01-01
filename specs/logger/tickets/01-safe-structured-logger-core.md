@@ -14,7 +14,7 @@ implemented in source; focused logger test coverage remains open
 
 ## Acceptance criteria
 
-- [ ] `src/core/logger.ts` exports the singleton logger with `debug`, `info`, `warn`, and `error` methods accepting an event name and optional structured data.
+- [ ] `src/core/logger.ts` exports the singleton logger with `debug`, `info`, and `warn` methods accepting an event name and optional structured data.
 - [ ] Events contain an ISO UTC timestamp, level, event name, run ID, PID, and optional sanitized data.
 - [ ] Test setup can initialize/reset the singleton with an in-memory sink without using the real user configuration directory.
 - [ ] Nested secret-bearing keys, including `apiKey`, `token`, `authorization`, `cookie`, `password`, and `secret`, are redacted case-insensitively.

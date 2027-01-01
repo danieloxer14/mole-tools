@@ -17,7 +17,6 @@
   - `logger.debug(event, data?)`
   - `logger.info(event, data?)`
   - `logger.warn(event, data?)`
-  - `logger.error(event, data?)`
 - Make local-state and external-response snapshots possible through structured `data`, without spans, decorators, proxies, or automatic function tracing.
 - Centralize recursive secret redaction, circular-value handling, and output-size limits.
 - Never let logging failures affect a feature's result, error handling, UI output, or exit code.
@@ -53,7 +52,7 @@ Each line is one JSON object. Every event includes:
 ```ts
 {
   timestamp: string; // ISO-8601 UTC
-  level: "debug" | "info" | "warn" | "error";
+  level: "debug" | "info" | "warn";
   event: string;
   runId: string;
   pid: number;
@@ -61,7 +60,7 @@ Each line is one JSON object. Every event includes:
 }
 ```
 
-`event` is a stable dotted identifier such as `review.layers.jira-failed` or `glab.resolve-handle.response`; it is not a rendered sentence. `data` contains structured diagnostic state.
+`event` is a stable dotted identifier such as `review.layers.jira-failed` or `gh.lookup.failed`; it is not a rendered sentence. `data` contains structured diagnostic state.
 
 Example:
 
@@ -97,22 +96,22 @@ import { logger } from "../../core/logger";
 logger.warn("review.layers.jira-failed", { key, error });
 ```
 
-Initialization is owned by `src/index.tsx`, around the normal feature-command execution path. The initialization/reset seam accepts an in-memory sink; tests must not depend on the developer's home directory.
+Initialization is owned by `src/index.tsx`, around the `review` command. The initialization/reset seam accepts an in-memory sink; tests must not depend on the developer's home directory.
 
 The current `Context` interface has no logger property. Existing instrumentation imports the new singleton directly rather than coupling logging to context.
 
 ### 5.1 Current implementation status
 
-`src/core/logger.ts` implements the structured singleton, recursive sanitization, injectable sink, per-run ID, JSONL writer, flush/close lifecycle, and no-op failure fallback. `src/index.tsx` initializes logging before normal-command config loading and closes it in `finally`; the help route bypasses config, Ink, and logger initialization.
+`src/core/logger.ts` implements the structured singleton, recursive sanitization, injectable sink, per-run ID, JSONL writer, flush/close lifecycle, and no-op failure fallback. `src/index.tsx` initializes logging before a review loads the config and closes it in `finally`; `--help`, `--version` and an unknown command bypass config, Ink, and logger initialization.
 
-Focused logger test coverage remains open: no `src/core/logger.test.ts` exists yet, so event-shape, sanitization, sink-failure, and lifecycle criteria requiring focused assertions remain unverified. Existing logger calls already cross the instrumentation boundary in `src/adapters/git-host/glab.ts`, `src/features/review/layers.ts`, and `src/features/review/store.ts`; this ticket does not change them.
+Focused logger test coverage remains open: no `src/core/logger.test.ts` exists yet, so event-shape, sanitization, sink-failure, and lifecycle criteria requiring focused assertions remain unverified. Existing logger calls already cross the instrumentation boundary in `src/adapters/git-host/gh.ts`, `src/features/review/layers.ts`, and `src/features/review/store.ts`; this ticket does not change them.
 
 ## 6. Acceptance criteria
 
 - [ ] A review creates exactly one JSONL file in `~/.config/mole-tools/logs`.
 - [ ] `--help`, `--version` and an unknown command create no log file.
 - [ ] A logger event is a single valid JSON line containing timestamp, level, event, run ID, PID, and optional safe data.
-- [ ] `debug`, `info`, `warn`, and `error` preserve their supplied level and event name.
+- [ ] `debug`, `info`, and `warn` preserve their supplied level and event name.
 - [ ] Objects, arrays, `Error` values, circular data, and unsupported values can be logged without a thrown serialization error.
 - [ ] Configured secret-bearing keys are redacted at every nesting level.
 - [ ] Oversized/deep data is bounded and visibly marked as truncated.

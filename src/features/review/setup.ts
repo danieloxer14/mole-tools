@@ -117,7 +117,7 @@ export interface ReviewSyncInput {
 	previousDiff?: FileDiff[];
 }
 
-export interface ResolveRepoInput {
+interface ResolveRepoInput {
 	vcs: Vcs;
 	ref: MrRef;
 	cwd?: string;
@@ -183,7 +183,7 @@ function remoteMatches(ref: MrRef, remote: string | null): boolean {
 	return normalizeRemote(remote) === normalizeRemote(reviewRemoteUrl(ref));
 }
 
-export async function resolveReviewRepo(
+async function resolveReviewRepo(
 	input: ResolveRepoInput,
 ): Promise<string> {
 	const cwd = input.cwd ?? process.cwd();

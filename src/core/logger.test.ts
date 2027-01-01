@@ -82,14 +82,12 @@ describe("logger lifecycle", () => {
 		logger.debug("d");
 		logger.info("i", { token: "x", n: 1 });
 		logger.warn("w");
-		logger.error("e");
 		await flushLogger();
 
 		expect(sink.events.map((e) => [e.level, e.event])).toEqual([
 			["debug", "d"],
 			["info", "i"],
 			["warn", "w"],
-			["error", "e"],
 		]);
 		expect(sink.events[1]?.data).toEqual({ token: "[Redacted]", n: 1 });
 		for (const event of sink.events) {

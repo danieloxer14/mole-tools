@@ -35,7 +35,7 @@ function parseHttpUrl(input: string): URL {
 }
 
 /** Parse a GitLab merge-request URL into its host, project path, and IID. */
-export function parseMrUrl(input: string): MrRef {
+function parseMrUrl(input: string): MrRef {
 	const parsed = parseHttpUrl(input);
 
 	const marker = "/-/merge_requests/";
