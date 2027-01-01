@@ -4,6 +4,7 @@ import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { FlowsContent } from "../../flows/schema";
 import { stepFiles } from "../../flows/step-lines";
 import type { ImportanceFile, ImportanceStatus } from "../../importance";
+import { useFlowsScreen } from "../analytics/use-observer";
 import { Button } from "../components/ui/button";
 import { publishToPage } from "../diff/DiffHeader";
 import { FlowsContext, type FlowsHost } from "./context";
@@ -132,6 +133,12 @@ export function FlowsPage({
 	const stepId = place?.now.stepId ?? "";
 	const step = model.byId.get(stepId);
 	const isViewed = status.get(stepId)?.viewed ?? false;
+	useFlowsScreen({
+		buildId,
+		stepId: step?.id ?? null,
+		flowId: flow ? flow.id : null,
+		showsGraph,
+	});
 	const viewedNext = () => {
 		if (!isViewed) setViewed([stepId], true);
 		move({ type: "next" });

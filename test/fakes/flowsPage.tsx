@@ -11,6 +11,8 @@ import type {
 	ImportanceFile,
 	ImportanceSpan,
 } from "../../src/features/review/importance";
+import type { Observer } from "../../src/features/review/ui/analytics/observer";
+import { ObserverContext } from "../../src/features/review/ui/analytics/use-observer";
 import type { FlowsHost } from "../../src/features/review/ui/flows/context";
 import { FlowsPage } from "../../src/features/review/ui/flows/FlowsPage";
 import { parseFileDiff } from "../../src/shared/diff-parse";
@@ -173,6 +175,7 @@ export const scored = (
 export function openFlowsPage(
 	change: Partial<FlowsContent> = {},
 	hostChange: Partial<FlowsHost> = {},
+	observer: Observer | null = null,
 ) {
 	const content = { ...CONTENT, ...change };
 	const realFetch = globalThis.fetch;
@@ -227,7 +230,13 @@ export function openFlowsPage(
 			/>
 		);
 	};
-	act(() => root.render(<Page />));
+	act(() =>
+		root.render(
+			<ObserverContext.Provider value={observer}>
+				<Page />
+			</ObserverContext.Provider>,
+		),
+	);
 	const find = (selector: string, text = ""): HTMLElement => {
 		const found = [...document.querySelectorAll<HTMLElement>(selector)].find(
 			(each) =>

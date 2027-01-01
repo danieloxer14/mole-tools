@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { AgentPanelLayout } from "../../../adapters/config/schema";
+import type { PanelAction } from "./analytics/observer";
 import { errorMessage, postJson, requestJson } from "./api-json";
 import { createProgressWriteQueue } from "./progress-write-queue";
 
@@ -29,6 +30,8 @@ export function useAgentPanel(
 	token: string,
 	initial: AgentPanelLayout,
 	onSaveError: (message: string) => void,
+	/** Not for the saved layout at the start. */
+	onAction?: (action: PanelAction) => void,
 ) {
 	const [layout, setLayout] = useState(initial);
 	const latest = useRef(initial);
@@ -36,6 +39,9 @@ export function useAgentPanel(
 	const openButtonRef = useRef<HTMLButtonElement | null>(null);
 	const composerRef = useRef<HTMLTextAreaElement | null>(null);
 	const focusNext = useRef<"openButton" | "composer" | null>(null);
+
+	const tell = useRef(onAction);
+	tell.current = onAction;
 
 	const change = useCallback(
 		(patch: Partial<AgentPanelLayout>) => {
@@ -63,19 +69,26 @@ export function useAgentPanel(
 	const show = useCallback(() => {
 		focusNext.current = "composer";
 		change({ open: true });
+		tell.current?.({ is_open: true, cause: "button" });
 	}, [change]);
 	const collapse = useCallback(() => {
 		focusNext.current = "openButton";
 		change({ open: false });
+		tell.current?.({ is_open: false, cause: "button" });
 	}, [change]);
 	/** Opens the panel for an action elsewhere and leaves the focus there. */
-	const reveal = useCallback(() => {
-		if (!latest.current.open) change({ open: true });
-	}, [change]);
-	const toggleFloating = useCallback(
-		() => change({ floating: !latest.current.floating }),
+	const reveal = useCallback(
+		(cause: "tag" | "explain") => {
+			if (latest.current.open) return;
+			change({ open: true });
+			tell.current?.({ is_open: true, cause });
+		},
 		[change],
 	);
+	const toggleFloating = useCallback(() => {
+		change({ floating: !latest.current.floating });
+		tell.current?.({ is_docked: !latest.current.floating });
+	}, [change]);
 
 	return {
 		...layout,

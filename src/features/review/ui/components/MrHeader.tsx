@@ -49,6 +49,7 @@ export interface MrHeaderProps {
 	} | null;
 	onUpdateAutoOpened: (version: string) => void;
 	onOpenSettings: () => void;
+	onOpenRemote?: () => void;
 	/** Shown while the agent panel is collapsed. */
 	agentButton?: ReactNode;
 }
@@ -146,6 +147,7 @@ export function MrHeader({
 	update,
 	onUpdateAutoOpened,
 	onOpenSettings,
+	onOpenRemote,
 	agentButton,
 }: MrHeaderProps) {
 	const [copied, setCopied] = useState(false);
@@ -340,6 +342,7 @@ export function MrHeader({
 				<IconButton
 					href={mr.webUrl}
 					label={PROVIDER_PRESENTATION[mr.provider].externalLinkLabel}
+					onClick={onOpenRemote}
 				>
 					<ExternalLink aria-hidden />
 				</IconButton>

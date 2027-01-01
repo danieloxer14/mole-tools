@@ -7,6 +7,7 @@ import type { ParsedFileDiff } from "../../../../shared/diff-parse";
 import type { ReviewState } from "../../state";
 import { ChangedFiles } from "./ChangedFiles";
 import {
+	type CodeTab,
 	collapseLayerOnDoneTransition,
 	completedLayerCount,
 	LayerPane,
@@ -107,6 +108,8 @@ function renderLayerPane(
 			state={reviewState()}
 			files={["src/routes/route.ts", "web/route.ts"]}
 			filesContent={null}
+			tab="layers"
+			onTabChange={() => undefined}
 			selectedPath={null}
 			onSelectFile={() => {}}
 			onSelectLayer={() => {}}
@@ -159,6 +162,8 @@ test("explains importance progress with a changing target in an accessible toolt
 			state={reviewState()}
 			files={[]}
 			filesContent={null}
+			tab="layers"
+			onTabChange={() => undefined}
 			selectedPath={null}
 			onSelectFile={() => {}}
 			onSelectLayer={() => {}}
@@ -381,6 +386,7 @@ test("keeps file and layer state across accessible sidebar tab switches", () => 
 			? [...new Set([...viewedFiles, ...paths])]
 			: viewedFiles.filter((path) => !paths.includes(path));
 	};
+	let tab: CodeTab = "layers";
 	const render = () =>
 		root.render(
 			<LayerPane
@@ -395,6 +401,11 @@ test("keeps file and layer state across accessible sidebar tab switches", () => 
 						onViewedChange={onViewedChange}
 					/>
 				}
+				tab={tab}
+				onTabChange={(next) => {
+					tab = next;
+					render();
+				}}
 				selectedPath={selectedPath}
 				onSelectFile={onSelectFile}
 				onSelectLayer={() => {}}
@@ -826,6 +837,8 @@ test("regenerate and retry actions invoke their layer callbacks", () => {
 	const props = {
 		files: ["src/routes/route.ts", "web/route.ts"],
 		filesContent: null,
+		tab: "layers" as const,
+		onTabChange: () => {},
 		selectedPath: null,
 		onSelectFile: () => {},
 		onSelectLayer: () => {},
@@ -890,6 +903,8 @@ test("shows full paths in tooltips for shortened layer file chips", async () => 
 				})}
 				files={paths}
 				filesContent={null}
+				tab="layers"
+				onTabChange={() => undefined}
 				selectedPath={null}
 				onSelectFile={() => {}}
 				onSelectLayer={() => {}}
@@ -1162,6 +1177,8 @@ test("completion button toggles callback once and collapses only after saved sta
 				state={state}
 				files={["src/routes/route.ts", "web/route.ts"]}
 				filesContent={null}
+				tab="layers"
+				onTabChange={() => undefined}
 				selectedPath={null}
 				onSelectFile={() => {}}
 				onSelectLayer={() => {}}

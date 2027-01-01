@@ -2,11 +2,11 @@ import { cn } from "cn";
 import { Check, ChevronDown, Loader2, RefreshCw, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { renderMarkdownHtml } from "../../../../shared/markdown";
+import type { ImportanceReviewProgress } from "../../importance-progress";
 import type { ReviewState } from "../../state";
 import {
 	IMPORTANCE_BG_CLASS,
 	type ImportanceRating,
-	type ImportanceReviewProgress,
 	importanceTitle,
 } from "../importance";
 import { changedFileCount, viewedFileCount } from "./ChangedFilesHeader";
@@ -25,11 +25,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 type LayerAction = "regenerate" | "retry";
+/** The two lists of Code. */
+export type CodeTab = "layers" | "files";
 
 interface LayerPaneProps {
 	state: ReviewState;
 	files: string[];
 	filesContent: ReactNode;
+	tab: CodeTab;
+	onTabChange: (tab: CodeTab) => void;
 	selectedPath: string | null;
 	onSelectFile: (path: string) => void;
 	onSelectLayer: (id: string) => void;
@@ -169,6 +173,8 @@ export function LayerPane({
 	state,
 	files,
 	filesContent,
+	tab,
+	onTabChange,
 	selectedPath,
 	onSelectFile,
 	onSelectLayer,
@@ -271,7 +277,8 @@ export function LayerPane({
 	return (
 		<aside className="review-sidebar-container flex h-full min-h-0 flex-col border-r bg-sidebar">
 			<Tabs
-				defaultValue="layers"
+				value={tab}
+				onValueChange={(value: CodeTab) => onTabChange(value)}
 				className="flex h-full min-h-0 flex-col gap-0"
 			>
 				<div className="shrink-0 border-b bg-card px-4 py-3">

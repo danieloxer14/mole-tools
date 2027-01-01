@@ -68,6 +68,33 @@ test("renders href actions as external links instead of buttons", () => {
 	expect(container.querySelector("button")).toBeNull();
 });
 
+test("a link tells about a press, and is still opened", () => {
+	const container = document.createElement("div");
+	const root = createRoot(container);
+	document.body.append(container);
+	let presses = 0;
+	act(() =>
+		root.render(
+			<IconButton
+				label="Open"
+				href="https://gitlab.example.test/mr/1"
+				onClick={() => presses++}
+			>
+				{icon}
+			</IconButton>,
+		),
+	);
+	const click = new window.MouseEvent("click", {
+		bubbles: true,
+		cancelable: true,
+	});
+	act(() => void container.querySelector("a")?.dispatchEvent(click));
+	expect(presses).toBe(1);
+	expect(click.defaultPrevented).toBe(false);
+	act(() => root.unmount());
+	container.remove();
+});
+
 test("shows one custom tooltip on keyboard focus without a native title", async () => {
 	const container = document.createElement("div");
 	const root = createRoot(container);

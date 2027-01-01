@@ -48,6 +48,7 @@ export function IconButton({
 					className: "relative",
 				})}
 				href={href}
+				onClick={onClick}
 				target="_blank"
 				rel="noreferrer"
 				aria-label={label}
