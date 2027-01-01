@@ -485,7 +485,7 @@ with the preview. So the layer cannot be there without a preview.
 
 **One preview.** `Preview.tsx` is there one time in the page, not in each card and each file.
 Cards, names, labels and options only send `enter`, `leave` and `press`. One table has the
-times: 400 ms for a card, 500 ms for a name, a label and an option, 150 ms for the next
+times: 400 ms for a card, 300 ms for a name, a label and an option, 150 ms for the next
 option, and 250 ms to close. With an open list it is 500 ms to close, because the way from an
 option into the preview is longer.
 

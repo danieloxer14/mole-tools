@@ -39,8 +39,8 @@ const after = (events: PointingEvent[], state: Pointing = NOTHING) =>
 describe("opening a preview", () => {
 	test.each([
 		["card", card, 400],
-		["name", name, 500],
-		["label", label, 500],
+		["name", name, 300],
+		["label", label, 300],
 	] as const)("a %s opens it when the pointer stays", (_, source, ms) => {
 		const waiting = after([enter(source)]);
 		expect(waiting.preview).toBeNull();

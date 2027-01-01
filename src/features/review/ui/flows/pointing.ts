@@ -58,7 +58,7 @@ export type PointingEvent =
 	| { type: "opened" | "closed" };
 
 const CARD_MS = 400;
-const LINE_MS = 500;
+const LINE_MS = 300;
 /** From one option to the next. The pointer can go over an option on its way to the view. */
 const NEXT_OPTION_MS = 150;
 /** Enough to go over the space to the preview. From a list, the way is longer. */

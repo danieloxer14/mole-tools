@@ -449,12 +449,12 @@ Source: P1.1 and P1.2: **Daniel, 12-31**. P1.3: Default, seen.
 
 ### P2. Preview of a name, a label or an option
 
-- **P2.1** After 500 ms on a name or a label with one link, the preview of that step opens.
-- **P2.2** With more links, it opens after 500 ms on an option of the list. The list stays, and another option changes the preview.
+- **P2.1** After 300 ms on a name or a label with one link, the preview of that step opens.
+- **P2.2** With more links, it opens after 300 ms on an option of the list. The list stays, and another option changes the preview.
 - **P2.3** Moving over the code, selecting text and pressing a button open nothing.
-- **P2.4** A press before the 500 ms opens the step at once, and no preview comes later.
+- **P2.4** A press before the 300 ms opens the step at once, and no preview comes later.
 
-Source: **Daniel, 12-31**. P2.3 and P2.4: Default, seen.
+Source: **Daniel, 12-31**. 300 ms and not 500: **Daniel, 2027-01-01**. P2.3 and P2.4: Default, seen.
 
 ### P3. Place and height
 

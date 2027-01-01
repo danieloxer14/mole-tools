@@ -173,7 +173,7 @@ and `app.css`.
 **Checks:** The table of architecture section 13: each source times each way to move. Tests of
 the place, also with a list: under it, above the line, and beside it. A browser check of the
 two last fixes of the draft, with the invented version of his case: one name with two callers.
-Daniel must judge the feeling of the 500 ms.
+Daniel judged the wait: 300 ms, and not 500 ms.
 
 ## Slice 8. Tests and implementations
 
