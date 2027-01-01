@@ -79,9 +79,11 @@ cli.addEventListener("command:review", () => {
 cli.parse();
 if (!isReview) {
 	const [command] = cli.args;
-	if (command !== undefined) {
-		console.error(`Unknown command: ${command}`);
+	const asked = cli.options.help || cli.options.version;
+	if (command !== undefined) console.error(`Unknown command: ${command}`);
+	if (!asked) cli.outputHelp();
+	// Without a command, only `mole-tools`, `--help` and `--version` succeed. cac reads the
+	// command of `--auto commit` as the value of the option.
+	if (command !== undefined || (!asked && process.argv.length > 2))
 		process.exitCode = 1;
-	}
-	if (!cli.options.help && !cli.options.version) cli.outputHelp();
 }

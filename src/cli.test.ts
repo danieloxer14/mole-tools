@@ -45,6 +45,13 @@ describe("mole-tools command line", () => {
 		expect(exitCode).toBe(1);
 	});
 
+	test("does not succeed when an unknown option takes the command", async () => {
+		const { stdout, exitCode } = await moleTools("--auto", "commit");
+
+		expect(stdout).toContain("$ mole-tools <command> [options]");
+		expect(exitCode).toBe(1);
+	});
+
 	test.each([[[]], [["--help"]]])("shows the usage for %j", async (args) => {
 		const { stdout, stderr, exitCode } = await moleTools(...args);
 
