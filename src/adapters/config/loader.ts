@@ -3,25 +3,13 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PortError } from "../../core/errors";
 import { stripJsonComments } from "../../shared/jsonc";
-import { type Config, ConfigSchema, validateModelProviders } from "./schema";
+import { type Config, ConfigSchema } from "./schema";
 
 export function defaultConfigPath(): string {
 	return join(homedir(), ".config", "mole-tools", "config.json");
 }
 
 export const CONFIG_TEMPLATE_TEXT = `{
-  "providers": {
-    "ollama": {
-      "baseUrl": "http://localhost:11434"
-    },
-    "pi": {
-      "binary": "pi"
-    }
-  },
-  "models": {
-    "commit": { "provider": "ollama", "name": "gemma4:12b" },
-    "mergeRequest": { "provider": "ollama", "name": "gemma4:12b" }
-  },
   "jira": {
     "enabled": false,
     "branchPattern": "[A-Z]+-[0-9]+"
@@ -32,7 +20,7 @@ export const CONFIG_TEMPLATE_TEXT = `{
   "diff": {
     "ignore": ["*.lock", "pnpm-lock.yaml", "bun.lockb", "package-lock.json", "*.snap"]
   }
-  // "prompts": { "commit-system": "default" }  // active prompt preset per slot (managed from the review UI)
+  // "prompts": { "review-chat": "default" }  // active prompt preset per slot (managed from the review UI)
   // "review": {
   //   "agent": "claude",                         // "omp", "claude", or "codex"; default "claude"
   //   // "binary": "claude",                      // optional executable override
@@ -61,123 +49,49 @@ function formatZodIssues(
 		.join("; ");
 }
 
+/** The file as it is, also with the settings that this version does not know. */
+async function readSettings(path: string): Promise<unknown> {
+	return JSON.parse(stripJsonComments(await Bun.file(path).text()));
+}
+
 export async function loadConfig(
 	path: string = defaultConfigPath(),
 ): Promise<Config> {
-	const file = Bun.file(path);
-	if (!(await file.exists())) {
+	if (!(await Bun.file(path).exists())) {
 		await writeTemplate(path);
 		console.log(`No config found. Wrote default template to ${path}`);
 		return CONFIG_TEMPLATE;
 	}
 
-	const raw: unknown = JSON.parse(stripJsonComments(await file.text()));
-	if (
-		raw &&
-		typeof raw === "object" &&
-		"ollama" in raw &&
-		(raw as { ollama?: { commitModel?: unknown } }).ollama?.commitModel !==
-			undefined &&
-		typeof (raw as { ollama: { commitModel?: unknown } }).ollama.commitModel !==
-			"string"
-	) {
-		throw new PortError(
-			`Invalid config at ${path}: ollama.commitModel: Invalid input`,
-		);
-	}
-	const normalized = normalizeConfig(raw);
-
-	// Try parsing as-is first (new format)
-	const directResult = ConfigSchema.safeParse(normalized);
-	if (directResult.success) {
-		try {
-			if (
-				!(
-					raw &&
-					typeof raw === "object" &&
-					((raw as Record<string, unknown>).ollama ||
-						(raw as Record<string, unknown>).llm)
-				)
-			) {
-				validateModelProviders(directResult.data);
-			}
-		} catch (error) {
-			throw new PortError(
-				`Invalid config at ${path}: ${error instanceof Error ? error.message : String(error)}`,
-			);
-		}
-		const rawObject =
-			raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-		const compatibility = rawObject.ollama
-			? {
-					ollama: rawObject.ollama,
-					llm: { commit: "ollama", mergeRequest: "ollama" },
-				}
-			: rawObject.llm
-				? { llm: rawObject.llm }
-				: {};
-		return { ...directResult.data, ...compatibility } as Config;
-	}
+	const result = ConfigSchema.safeParse(await readSettings(path));
+	if (result.success) return result.data;
 	throw new PortError(
-		`Invalid config at ${path}: ${formatZodIssues(directResult.error.issues)}`,
+		`Invalid config at ${path}: ${formatZodIssues(result.error.issues)}`,
 	);
 }
 
-function normalizeConfig(raw: unknown): unknown {
-	if (!raw || typeof raw !== "object") return raw;
-	const input = raw as Record<string, unknown>;
-	const common = {
-		jira: input.jira ?? { enabled: false },
-		diff: input.diff ?? { ignore: [] },
-		review: input.review,
-		prompts: input.prompts,
-		appearance: input.appearance,
-		agentPanel: input.agentPanel,
-		updates: input.updates,
-	};
-	if (input.ollama) {
-		const ollama = input.ollama as Record<string, unknown>;
-		return {
-			...common,
-			providers: { ollama: { provider: "ollama", baseUrl: ollama.baseUrl } },
-			models: {
-				commit: { provider: "ollama", name: ollama.commitModel },
-				mergeRequest: { provider: "ollama", name: ollama.commitModel },
-			},
-		};
-	}
-	if (
-		input.providers &&
-		input.llm &&
-		(input.models as Record<string, unknown>)?.default
-	) {
-		const llm = input.llm as Record<string, unknown>;
-		const models = input.models as Record<string, unknown>;
-		const route = (purpose: string) => ({
-			provider: llm[purpose],
-			name: models.default,
-		});
-		return {
-			...common,
-			providers: input.providers,
-			models: {
-				commit: route("commit"),
-				mergeRequest: route("mergeRequest"),
-			},
-		};
-	}
-	return raw;
-}
-
-/** Write a partial merge back to the user's config file. */
+/**
+ * Write a change of some sections back to the user's config file. All other settings
+ * stay as they are, also those that this version does not know.
+ */
 export async function updateConfig(
 	partial: Partial<Config>,
 	path: string = defaultConfigPath(),
 ): Promise<void> {
-	const existing = await loadConfig(path);
-	const merged = { ...existing, ...partial };
-	// Re-validate the merged shape
-	const validated = ConfigSchema.parse(merged);
-	validateModelProviders(validated);
-	await Bun.write(path, `${JSON.stringify(validated, null, 2)}\n`);
+	// Writes the template when there is no file, and rejects a bad one.
+	await loadConfig(path);
+	const stored = (await readSettings(path)) as Record<
+		string,
+		Record<string, unknown> | undefined
+	>;
+	// A review change names each of these that stays set.
+	if (partial.review && stored.review) {
+		const { binary, model, effort, ...kept } = stored.review;
+		stored.review = kept;
+	}
+	for (const [section, change] of Object.entries(partial)) {
+		stored[section] = { ...stored[section], ...change };
+	}
+	ConfigSchema.parse(stored);
+	await Bun.write(path, `${JSON.stringify(stored, null, 2)}\n`);
 }

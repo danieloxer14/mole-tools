@@ -11,18 +11,6 @@ import {
 } from "./effort";
 import { OmpAgentAdapter } from "./omp";
 
-const baseConfig = {
-	providers: {
-		ollama: { provider: "ollama" as const, baseUrl: "http://localhost:11434" },
-	},
-	models: {
-		commit: { provider: "ollama", name: "qwen3.6" },
-		mergeRequest: { provider: "ollama", name: "qwen3.6" },
-	},
-	jira: { enabled: false },
-	diff: { ignore: [] },
-};
-
 describe("agent effort levels", () => {
 	test("defines the complete OMP and Claude effort sets", () => {
 		expect(OMP_EFFORTS).toEqual([
@@ -81,7 +69,6 @@ describe("agent effort levels", () => {
 		expect(isAgentEffort("codex", "low")).toBe(false);
 		expect(
 			ConfigSchema.safeParse({
-				...baseConfig,
 				review: { agent: "codex", model: "gpt-6-astra", effort: "ultra" },
 			}).success,
 		).toBe(true);
@@ -91,9 +78,7 @@ describe("agent effort levels", () => {
 			{ agent: "codex", model: "gpt-5.5", effort: "max" },
 			{ agent: "codex", model: "unknown-model", effort: "high" },
 		]) {
-			expect(ConfigSchema.safeParse({ ...baseConfig, review }).success).toBe(
-				false,
-			);
+			expect(ConfigSchema.safeParse({ review }).success).toBe(false);
 		}
 	});
 	test("validates only each agent's supported efforts", () => {
@@ -102,7 +87,6 @@ describe("agent effort levels", () => {
 			expect(new OmpAgentAdapter({ effort })).toBeInstanceOf(OmpAgentAdapter);
 			expect(
 				ConfigSchema.safeParse({
-					...baseConfig,
 					review: { agent: "omp", effort },
 				}).success,
 			).toBe(true);
@@ -115,7 +99,6 @@ describe("agent effort levels", () => {
 			);
 			expect(
 				ConfigSchema.safeParse({
-					...baseConfig,
 					review: { agent: "claude", effort },
 				}).success,
 			).toBe(true);
@@ -133,7 +116,6 @@ describe("agent effort levels", () => {
 			expect(isAgentEffort("claude", effort)).toBe(false);
 			expect(
 				ConfigSchema.safeParse({
-					...baseConfig,
 					review: { agent: "claude", effort },
 				}).success,
 			).toBe(false);
@@ -149,7 +131,6 @@ describe("agent effort levels", () => {
 		for (const effort of ["auto"] as const) {
 			expect(
 				ConfigSchema.safeParse({
-					...baseConfig,
 					review: { agent: "omp", effort: "ultra" },
 				}).success,
 			).toBe(false);
@@ -158,7 +139,7 @@ describe("agent effort levels", () => {
 	});
 
 	test("missing effort remains optional and config preserves existing defaults", () => {
-		expect(ConfigSchema.parse(baseConfig).review).toEqual({
+		expect(ConfigSchema.parse({}).review).toEqual({
 			agent: "claude",
 			layerTimeoutSeconds: 600,
 			largeFileLineThreshold: 800,
