@@ -344,10 +344,14 @@ export const doneShare = ({ doneLines, lines }: Review): number | null =>
 	// New commits move lines, and then one line can have two numbers.
 	lines ? Math.min(doneLines / lines, 1) : null;
 
+export interface ComparableSize {
+	size: Size;
+	/** The groups that have a median in it. */
+	labels: string[];
+}
+
 /** The sizes in which two or more groups have a median. Only those can be compared. */
-export const comparableSizes = (
-	rows: readonly SizeRow[],
-): { size: Size; labels: string[] }[] =>
+export const comparableSizes = (rows: readonly SizeRow[]): ComparableSize[] =>
 	rows
 		.map(({ size, groups }) => ({
 			size,

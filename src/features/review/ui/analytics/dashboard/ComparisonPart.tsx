@@ -8,6 +8,7 @@ import {
 	BOTH_FLOWS_LABEL,
 	bySize,
 	CODE_LABEL,
+	type ComparableSize,
 	cautionFor,
 	codeTime,
 	comparableSizes,
@@ -156,7 +157,7 @@ export function ComparisonPart({ reviews }: { reviews: readonly Review[] }) {
 					<MeasuresCard
 						title="Code that you opened again"
 						info="Its code was on the screen for a second, then other code, and then it again in the same PR. The first code of a new run, open tests and new commits are no repeat."
-						note={`The first two numbers say how often you came to code that you knew. In Code, a look and a normal opening are the same to the app, so the first number there has both. ${caution}`}
+						note={`The first two numbers say how often you came to code that you knew${hasBothFlows ? ", so they show if Grouped flows changes that" : ""}. In Code, a look and a normal opening are the same to the app, so the first number there has both. ${caution}`}
 						measures={REPEATS}
 						groups={groups}
 					/>
@@ -499,7 +500,7 @@ function SizeRows({
 			<div className="flex flex-col gap-1 text-xs text-pretty">
 				<p>
 					{comparable.length > 0
-						? `Compare only in one size: ${comparable.map(({ size, labels }) => `${size} (${labels.join(", ")})`).join(", ")}.`
+						? `Compare only in one size. ${comparableText(comparable)}`
 						: `No size has ${FEW} PRs in two groups yet, so the medians cannot be compared.`}
 				</p>
 				<p className="text-muted-foreground">
@@ -593,7 +594,7 @@ function SizeRows({
 										{groups
 											.filter((group) => group.points.length === 0)
 											.map(({ group }) => group.label)
-											.join(" and ")}
+											.join(", ")}
 									</p>
 								) : null}
 							</div>
@@ -626,6 +627,15 @@ function SizeRows({
 		</>
 	);
 }
+
+/** Most sizes have the same groups, so those are said one time. */
+const comparableText = (sizes: readonly ComparableSize[]): string =>
+	[...Map.groupBy(sizes, ({ labels }) => labels.join(", "))]
+		.map(
+			([labels, same]) =>
+				`In ${same.map(({ size }) => size).join(", ")}, these have a median: ${labels}.`,
+		)
+		.join(" ");
 
 /** How many pull requests of each group have a value. Empty when all have one. */
 function groupCounts(rows: readonly SizeRow[]): string {
@@ -870,11 +880,10 @@ function MeasuresCard({
 							</th>
 							{groups.map(({ id, label, reviews }) => (
 								<th key={id} scope="col" className="py-2 pr-3 font-medium">
-									<GroupName
-										id={id}
-										label={label}
-										note={count(reviews.length, "PR")}
-									/>
+									<GroupName id={id} label={label} />
+									<span className="block text-xs font-normal text-muted-foreground">
+										{count(reviews.length, "PR")}
+									</span>
 								</th>
 							))}
 						</tr>

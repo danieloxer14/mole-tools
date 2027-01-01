@@ -21,7 +21,9 @@ A review must never break or wait because of analytics.
 5. An event gets its ID and time when it happens, and its row when it is saved. So the row can ask about earlier events, and a second try never makes a second row.
 6. The server writes events about results. The browser only tells what was on the screen, and the server adds size and importance.
 7. A second process of the app reads the file for the dashboard, and copies or deletes events. It is a hidden command, as in ADR 0009. It answers with the facts of each pull request, and the page groups and compares them.
-8. Nothing is sent to another computer. The file has no code, no text of messages or comments, and no names of people.
+8. `mode` says which main view was open. A view inside of it, such as the two views of Flows, is a field of its own. So a new experiment adds a field and breaks no older question.
+9. One action is one row, also for a step that several flows share. The row has the flow that the user read, or the group, and never a list of flows.
+10. Nothing is sent to another computer. The file has no code, no text of messages or comments, and no names of people.
 
 ## Alternatives considered
 

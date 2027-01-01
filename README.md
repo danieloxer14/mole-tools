@@ -612,8 +612,9 @@ flows, so no agent runs.
 
 #### Analytics
 
-The `analytics` flag records what you do in a review, to compare **Flows** with
-**Layers** and **Files**. The chart button in the header, left of the link to GitHub
+The `analytics` flag records what you do in a review, to compare **Flows** and
+**Grouped flows** with **Layers** and **Files**. It also shows how often you opened
+code again that you had seen. The chart button in the header, left of the link to GitHub
 or GitLab, opens a dashboard over all reviews of this computer. It has filters for
 time and pull request.
 

@@ -142,7 +142,8 @@ They fire one time for each run of the agent. They do not fire for a saved resul
 - Needed by: C1, C9, and "opened" beside G2 and G3.
 
 **`section_viewed`** (asked: Section viewed)
-- Fields: `view_action` text (`full`, `inlineHover`, `cardHover`), `file` text, `files` JSON, `build_id` text, `step_id` text, `flow_id` text or empty, `is_test` bool, `changed_lines` int, `importance` int or empty, `ranges` JSON, `hover_count` int, `hover_ms` int.
+- Fields: `view_action` text (`full`, `inlineHover`, `cardHover`), `file` text, `files` JSON, `build_id` text, `step_id` text, `group_id` and `flow_id` text or empty (see [3.7](#37-flows-and-grouped-flows)), `opened_by` text, `is_test` bool, `changed_lines` int, `importance` int or empty, `ranges` JSON, `hover_count` int, `hover_ms` int.
+- `opened_by` says what you did: `start` (the app opened it), `next`, `previous`, `stop` (the row of steps or the graph), `tab` (another flow), `link` (a look from a card, a name or a link, while the flow waits), `back` (Back, and each other way to end such a look), or `test` (a test below its step). It is empty for a hover.
 - Fires with `full`: when a step is open and its code is on the screen for 1 second of active time (`ui/flows/FlowsPage.tsx`, `place.now.stepId`). Also when you open a test below a step (`StepTests.tsx`).
 - Fires with `cardHover` or `inlineHover`: when a preview closes (`ui/flows/Preview.tsx`, `PreviewOf`). The source `card` is a `cardHover`. The sources `name`, `label` and `option` are an `inlineHover`. The keyboard focus opens the same preview, so it counts in the same way.
 - Not in these cases:
@@ -151,7 +152,7 @@ They fire one time for each run of the agent. They do not fire for a saved resul
   - You hover again on the same step while the same step is open. This adds to `hover_count` and `hover_ms` of the first row.
   - The pointer only passes. A preview opens after 300 ms on a name, and after 400 ms on a card.
   - A card only shows its four lines of code.
-- Needed by: C1, C9, and "opened" beside G2 and G3.
+- Needed by: C1, C9, C11, and "opened" beside G2 and G3.
 
 One action never fires both `diff_viewed` and `section_viewed`. `diff_viewed` is for Layers and Files. `section_viewed` is for Flows.
 
@@ -184,7 +185,7 @@ All three have `is_done` bool. It is false when you take a mark away. The last r
 ### 1.5 Table `time_events`
 
 **`time_spent`** (proposed)
-- Fields: `place` text (`diff`, `overview`, `one-pager`, `graph`, `chat`, `waiting`), `active_ms` int, `file` text, `build_id` text, `step_id` text, `shown_lines` int, `scroll_share` real from 0 to 1.
+- Fields: `place` text (`diff`, `overview`, `one-pager`, `graph`, `chat`, `waiting`), `active_ms` int, `file` text, `build_id` text, `step_id` text, `group_id` and `flow_id` text or empty, `shown_lines` int, `scroll_share` real from 0 to 1.
 - One row is one visit to one place. It starts when the place comes on the screen. Every 15 seconds the browser sends the new total, and the server updates the same row. It ends when you go to another place.
 - Not: for a hidden or idle page, or while the dashboard or Settings is open. See [section 4](#4-time).
 - `shown_lines` is the size of the open step, with its open tests. All of them are on the screen at the same time.
@@ -280,6 +281,7 @@ All have `draft_id` text, `file` text, `side` text, `start_line` int and `end_li
 | `at` | text | UTC, with milliseconds. The dashboard shows your local time. |
 | `pr_id` | text | See below. |
 | `mode` | text | `overview`, `layers`, `files` or `flows`. Empty for a result that comes in the background, such as `layers_generated`. |
+| `flows_view` | text | `single` or `grouped`: the view that Flows has. Empty when `mode` is not `flows`. |
 | `visit_id` | text | One run of `mole-tools review`. It stops a second `pr_opened`, and says how often you came back to a PR. |
 | `head_sha` | text | The first 12 characters. Line 40 is other code after new commits. |
 | `app_version` | text | A new version can change Flows. Then old and new data must be kept apart. |
@@ -292,7 +294,7 @@ A project that moves gets a new PR id. That is rare, so I accept it.
 
 **Visit** is a new word. `CONTEXT.md` already uses "review session" for the conversation with an agent.
 
-**How the server knows the mode.** The browser tells the server each change of mode at once. The tab with the focus decides. An answer of an agent gets the mode of its question.
+**How the server knows the mode.** The browser tells the server each change of mode at once. It tells the view of Flows in the same way. The tab with the focus decides. An answer of an agent gets the mode of its question.
 
 **The filters have all that they need.** Each event has `at` and `pr_id`. The name of a PR comes from its newest `pr_opened`. Without one, the filter shows the PR id.
 
@@ -398,6 +400,38 @@ A line is one of: PR, file, side, and line number.
 - **When you change a score**, later events have the new score. Old events keep the score that you saw then.
 - **When the scores are not ready**, the field is empty. When they come, the app fills the empty fields of this PR and revision, for views, marks and sent comments. An approval keeps what was true at that moment. Flows that are out of date get no scores, because the scores are for other lines. This matters for a fair test: you can start Layers at once, but Flows needs minutes to build. Without this rule, mostly Layers would have empty scores.
 
+### 3.7 Flows and Grouped flows
+
+The flag `grouped-flows` gives Flows a second view. Flows that share steps are then one path, and each step is there once.
+
+- **`mode` stays `flows`.** `flows_view` keeps the two apart, on each event with this mode: views, time, marks, chats, comments and the approval.
+- **The flag changed during a review** is no `mode_changed`. Later events have the new value. The time before the change keeps the old one.
+- **`flows_view` is what the flag says.** While a build runs, the app does not group yet. Then the value is `grouped`, and `group_id` is empty.
+- **The large path behind the Graph button** has `place = graph`, as the old graph. `flows_view` keeps them apart.
+
+Two fields of `section_viewed` and `time_spent` say where in Flows you were:
+
+| You look at | `group_id` | `flow_id` |
+| --- | --- | --- |
+| The path of a group | The group | Empty |
+| One flow that you follow in a group | The group | This flow |
+| A flow on its own, in both views | Empty | This flow |
+| Other important changes | Empty | Empty |
+
+**A step that several flows share:**
+
+- One action is always one row, and never one for each flow. `flow_id` is the flow that you read, and not each flow that has the step. The path of a group is no single flow, so the field is empty there.
+- A mark belongs to the step. So `section_marked_done` has no flow. One mark counts in every flow that has the step.
+- A flow is done when each of its steps is done. So one mark can finish several flows at once. `flows_done` of `pr_approved` counts all of them.
+- A group is never counted as a flow.
+
+**Opened again.** A file or a step is opened again when its code was on the screen for a second, then other code, and then it again, in the same PR. The same file in Layers and in Files is one file, and the same step in both views of Flows is one step.
+
+- **Again:** you came to known code with Next, Previous, a list, or another flow.
+- **Look:** you went there from a card, a name or a link, or you came back from such a look. Back is always here. The app knows this only in Flows. In Code, each repeat is in the first number.
+- **Not counted:** the code that the app opens at the start of a run, an open test, a file with new commits, and a new build of the flows. Code that you saw in Code and then in Flows is also no repeat.
+- The time of a repeat is the active time on the code until you leave it. A chat in the middle is not in it.
+
 ## 4. Time
 
 **Active time** counts only when all three are true:
@@ -435,14 +469,15 @@ Layers has no waiting, because the diff is there while the layers are made.
 
 ## 5. Fair comparison of Layers and Flows
 
-### 5.1 Layers, Flows or mixed
+### 5.1 Layers, Flows, Grouped flows or mixed
 
 The group comes from your active time on code (`place` is `diff` or `graph`), from the first view to the first approval. Without an approval, it is until the last activity.
 
 | Group | Rule |
 | --- | --- |
 | **Layers** | At least 80% of this time in Layers or Files |
-| **Flows** | At least 80% of this time in Flows |
+| **Flows** | At least 80% of this time in Flows, with each flow on its own |
+| **Grouped flows** | At least 80% of this time in Flows, with the view of grouped flows |
 | **Mixed** | All other PRs |
 | **No group** | You approved it, but you opened no code. It is in a list of its own. |
 
@@ -450,7 +485,9 @@ The group comes from your active time on code (`place` is `diff` or `graph`), fr
 - Chat time does not count for the group.
 - **A very short review keeps its group.** It stays in the charts of its size bucket. Without the fastest small reviews, the result would be wrong. A PR with less than 1 minute on code has a hollow dot, so that you can recognise it. The number of these PRs is beside the number of the group.
 - The filters never change the group. It always uses the full history of the PR.
-- Mixed has its own column. It is never in Layers or in Flows. It shows which mode came first.
+- Mixed has its own column. It is never in another group. It shows which mode came first, and the part of each mode. A PR with both views of Flows and less than 80% in one of them is Mixed.
+- **Flows together** is a switch. It puts both views in one group, "Flows (both)", before the 80% rule. So a PR with 50% in each view is then in this group. It is there only when the range has both views.
+- A group with no PR in the range is not on the page.
 
 ### 5.2 What can make the comparison wrong
 
@@ -483,6 +520,8 @@ The group comes from your active time on code (`place` is `diff` or `graph`), fr
 - With fewer than 5 PRs in a group, it says: "There are too few PRs to say how the groups differ." Then each cell has the value of each PR, and the quality table has counts and no percentages.
 - Each card with numbers that look like a score has one sentence, such as "The groups have different PRs, so a higher number is no win for a mode."
 - **No text on the dashboard says that a mode is better**, faster or safer. It gives the numbers and the number of PRs.
+
+**Three groups beside each other.** Each two groups with at least 5 PRs are compared in the sentence about the PRs. The best two groups decide which advice the page gives, and the text names a group that has too few PRs.
 
 ### 5.3 Quality measures
 
@@ -641,9 +680,9 @@ A review ends at its first approval, or else at its last activity. Half a review
 
 **When you select one PR**, a comparison of groups makes no sense. Then the second part changes:
 
-- It says: "This PR is Mixed: 62% Flows, 38% Layers. A comparison needs more PRs."
+- It says: "This PR is in Mixed. Your time on code: Flows 62%, Layers 38%. A comparison of the modes needs more PRs."
 - C4 stays, because one PR can have files and sections.
-- C7 and C9 show the values of this PR, beside the median of all PRs of its size.
+- C7, C9 and C11 show the values of this PR, beside the median of all PRs of its size.
 - The charts by PR size are hidden.
 
 With 2 or more PRs, the normal rules for few data apply.
@@ -688,6 +727,7 @@ An empty bucket says "no PRs". When only one mode has data, the chart shows it, 
 | C8 | The groups (decided: mixed) | PRs in Layers, Flows and mixed, with the number of very short ones, and the PRs with no group. For each: the table of [5.2](#52-what-can-make-the-comparison-wrong), overview time, changes of mode, and which mode came first. | `time_spent`, `mode_changed`, `pr_opened`, `importance_generated` |
 | C9 | Quality before approval (proposed) | The measures of [5.3](#53-quality-measures) | Almost all |
 | C10 | How well you understood it (decided) | The answers from 1 to 5, as dots | `review_rated` |
+| C11 | Code that you opened again (asked) | For each group: repeats as a part of all openings, and their part of the time on code. Looks and Back have their own two rows. See [3.7](#37-flows-and-grouped-flows). | `section_viewed`, `diff_viewed`, `time_spent` |
 
 **About your hypothesis in C4.** "Smaller diffs are faster" will be true in each mode, and says little. The useful question is: at the *same* size, is a section faster than a file? And is the full PR faster? C4 and C7 together answer this.
 
@@ -726,18 +766,19 @@ Each slice works alone, and is behind the flag `analytics`. Slices 1 to 4 collec
 | 5 | **Dashboard, general part.** The icon, the filters, G1 to G13, export and delete. | Each number as a pure function, with a small invented set and a result by hand. A review that crosses the edge. No data. Browser check at 1280 and 1728 pixels, in both themes. |
 | 6 | **Layers beside Flows.** The groups, C1 to C9, and the rules for few PRs and for one PR. | Groups at 79%, 80% and mixed. A review of 20 seconds keeps its group. Own PRs. The sentence about groups that differ. Approval in the remote. One PR selected. |
 | 7 | **The question after an approval**, and C10. | Answer, close, and approve two times. |
+| 8 | **Grouped flows.** `flows_view`, `group_id`, `opened_by`, the fourth group, **Flows together** and C11. | The flag off, on, and changed during a PR. One flow of a group. A step of several flows. A return to a step. A flow that is alone. Other important changes. Looks and Back. |
 
 **Start to collect after slice 3.** Data without time cannot answer your question.
 Documents in the same PR: an ADR for the storage, the new words in `CONTEXT.md`, and a part in the README that says what is stored and where.
 
-**The branch.** This branch starts at `3b6faf2`, on top of PR #210. That PR will probably be one squashed commit on `main`. Then Git does not know that `main` has the work of Flows already. So do not merge or do a normal rebase. Move only the commits of this branch:
+**The branch.** This branch has the commits of `danieloxer14/flows-merged`, which is on top of PR #210. Each of these will probably be one squashed commit on `main`. Then Git does not know that `main` has this work already. So do not merge or do a normal rebase. When both are on `main`, move only the commits of this branch:
 
 ```sh
 git fetch origin
-git rebase --onto origin/main 3b6faf2 danieloxer14/analytics
+git rebase --onto origin/main danieloxer14/flows-merged danieloxer14/analytics
 ```
 
-`3b6faf2` is the last commit of Flows that this branch has. If you bring newer commits of Flows into this branch first, use the newest one of them in the command. Do it only after PR #210 is on `main`.
+The second name must be the newest commit of Flows that this branch has. The rebase leaves out the merges, so the small conflicts in the flag list and the README come one more time.
 
 ## 10. Assumptions that I settled
 
@@ -776,6 +817,17 @@ The dashboard also changed some points:
 | Files as its own group | Not defined | A PR of Layers / Files is in the tab that has more of its time |
 | Time axes | Not defined | Each step is a factor, because review times differ by a factor |
 | End of a PR with no approval | Its last activity | The same, and its last visit counts in full |
+
+Grouped flows came after the first build. It changed these points:
+
+| Point | Before | Now |
+| --- | --- | --- |
+| Groups | Three | Four, with **Flows together** to make one of two |
+| `flow_id` | Each open step has it, and only `section_viewed` | Empty for the path of a group, and also in `time_spent` |
+| The same step in another flow | One visit | Two visits, because `time_spent` has the flow. It is still one view. |
+| "Both sides have a median" | Code and Flows | Any two groups, without Mixed |
+| Groups with no PR | An empty column | Not on the page |
+| Version of the tables | 1 | 2. No release had version 1. |
 
 The question after an approval is written by the browser, with `POST /api/analytics` as the other events of the page. It is not asked again for the same approval. Another approval after **Unapprove** is a new question, and the last answer counts.
 

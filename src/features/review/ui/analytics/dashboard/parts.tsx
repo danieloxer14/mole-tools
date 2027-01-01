@@ -34,7 +34,7 @@ const SHAPES: Record<MarkId, string> = {
 	layers: "M1 1h8v8H1z",
 	files: "M5 0.5L9.8 9H0.2z",
 	flows: CIRCLE,
-	grouped: "M3.2 0h3.6v3.2H10v3.6H6.8V10H3.2V6.8H0V3.2h3.2z",
+	grouped: "M2.5-0.5h5v3h3v5h-3v3h-5v-3h-3v-5h3z",
 	mixed: "M5 0L10 5L5 10L0 5z",
 };
 

@@ -184,6 +184,9 @@ all definitions are in `specs/analytics/report.md`, and the storage is in
 **Mode**: what the user reviews with: Overview, Layers, Files or Flows. Layers and
 Files are two modes here, although both are in Code.
 
+**View of Flows**: single or grouped. Both are the mode Flows. Each event in Flows has the
+view, and the group or the flow that the user reads.
+
 **Viewed** in an event name means that the code was shown for one second. **Marked
 done** is the **Viewed** checkbox of the app.
 
@@ -195,8 +198,12 @@ the last two minutes. Each second has one place, such as the diff or the chat.
 **Observer**: the one part of the page that knows what is on the screen. Components
 tell it what they draw, and it decides what is an event.
 
-**Group**: Layers / Files, Flows or Mixed. A pull request is in the one that has at least
+**Group** of the dashboard: Layers / Files, Flows, Grouped flows or Mixed. Not to confuse
+with a group of flows. A pull request is in the one that has at least
 80% of its active time on code. All others are Mixed.
+
+**Opened again**: code that was on the screen before in the same pull request, with other
+code between. A **look** from a card, a name or a link, and the way back, count apart.
 
 **Done and opened**: the words of the dashboard for marked done and viewed.
 
