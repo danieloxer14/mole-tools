@@ -1,6 +1,6 @@
 # Review analytics: report
 
-**Status:** Part 1, for approval. Nothing is built.
+**Status:** Approved by Daniel on 2027-01-01. His answers are in [What you decided](#what-you-decided).
 **Date:** 2027-01-01. **Based on:** commit `3b6faf2` of `danieloxer14/flows` (PR #210, not merged).
 **Question:** Is **Flows** a more effective way to review a PR than **Layers / Files**?
 
@@ -13,13 +13,11 @@ Paths without a start are in `src/features/review/`. All examples are invented.
 3. **The most important missing event is time.** Your list has actions, but 6 of your charts need active time. I propose one event for it, `time_spent`.
 4. **"Viewed" and "done" are two events** (decided). `..._viewed` means that the code was shown. `..._marked_done` means that you finished it. A hover is a view, and never done.
 5. **Speed alone will favour Flows.** A section is small, so it is fast by definition. So the dashboard also shows time per changed line, and how much important code you opened before you approved.
-6. **You choose the mode yourself, and that is the largest risk.** If you use Flows for the hard PRs, the charts compare PRs and not modes. I recommend that the app suggests a mode for each PR. You can ignore it.
+6. **You always choose the mode yourself, and that has a cost.** If you use Flows for the hard PRs, the charts compare PRs and not modes. So the dashboard always shows how the PRs of each group differ. It never says that a mode is better.
 7. **It needs patience.** About 20 PRs in each mode can show a time that is half as long. About 80 in each mode are needed to show 30% less time.
 8. **Start with the events.** The first four slices collect data. The dashboard comes after them.
 
-There are 4 decisions for you in [section 10](#10-decisions-for-daniel).
-
-### What you decided already
+### What you decided
 
 | Decision of 2027-01-01 | Where |
 | --- | --- |
@@ -27,6 +25,10 @@ There are 4 decisions for you in [section 10](#10-decisions-for-daniel).
 | Time per changed line is part of the comparison. | [C7](#73-layers-beside-flows) |
 | A PR that you reviewed in both modes is in a "mixed" group. | [5.1](#51-layers-flows-or-mixed) |
 | The dashboard has filters for time and PR. | [7.1](#71-filters) |
+| You always choose the mode freely. The app suggests nothing. | [5.2](#52-what-can-make-the-comparison-wrong) |
+| The chat name and the text of an agent comment are not stored. Only the chat ID, and the length and result of the comment. | [6.6](#66-private-text) |
+| After an approval, the app asks one question: "How well did you understand this PR?", from 1 to 5. You can close it. | C10 |
+| Time to approval is active time. The clock time is in the tooltip. | [4](#4-time) |
 
 ## 1. Event list
 
@@ -43,7 +45,7 @@ Three rules are true for all events:
 ### 1.1 Table `pr_events`
 
 **`pr_opened`** (asked: PR opened)
-- Fields: `pr_name` text, `changed_lines` int, `changed_files` int, `test_lines` int, `ignored_files` int, `ignored_lines` int, `is_own` bool, `suggested_mode` text (only with decision 1).
+- Fields: `pr_name` text, `changed_lines` int, `changed_files` int, `test_lines` int, `ignored_files` int, `ignored_lines` int, `is_own` bool.
 - Fires: at the first `GET /api/state` of a run of `mole-tools review` (`routes.ts`, `reviewRoutes`).
 - Not: on a reload, on a second tab, or for a start with `--no-open` where nobody opens the page.
 - Needed by: the PR filter, G1, and all size buckets.
@@ -83,7 +85,7 @@ Three rules are true for all events:
 - Note: `IconButton` ignores `onClick` when it has an `href`. The build must change that.
 - Needed by: G12.
 
-**`review_rated`** (proposed, only with decision 3)
+**`review_rated`** (proposed, and decided)
 - Fields: `understanding` int from 1 to 5.
 - Fires: when you answer the question after an approval.
 - Not: when you close the question.
@@ -196,13 +198,13 @@ All have `chat_id` text and `chat_kind` text (`review`, `one-pager`).
 - Needed by: G8.
 
 **`chat_message_sent`** (asked)
-- Fields: `user_messages` int, `agent_messages` int, `tagged_files` JSON, `tagged_ranges` int, `chat_name` text (only with decision 2).
+- Fields: `user_messages` int, `agent_messages` int, `tagged_files` JSON, `tagged_ranges` int.
 - Fires: when the server accepted the message, directly before `runChatTurn` (`routes.ts`, `chat`).
 - Not: for a message that it refused, such as one in a busy chat.
 - Needed by: G8, C5.
 
 **`chat_message_received`** (asked)
-- Fields: `user_messages` int, `agent_messages` int, `status` text (`complete`, `stopped`, `failed`), `duration_ms` int, `chat_name` text (only with decision 2).
+- Fields: `user_messages` int, `agent_messages` int, `status` text (`complete`, `stopped`, `failed`), `duration_ms` int.
 - Fires: one time when the turn ends (`routes.ts`, `chat`, the result of `runChatTurn`).
 - Not: for each part of an answer. One answer can be several entries in the saved chat, because each tool call splits it. So `agent_messages` counts turns, and not entries.
 - Needed by: G8.
@@ -245,7 +247,7 @@ All have `draft_id` text, `file` text, `side` text, `start_line` int and `end_li
 - Needed by: G7.
 
 **`comment_from_chat_ended`** (asked)
-- Fields: `chat_id` text, `status` text (`ok`, `failed`, `stopped`), `duration_ms` int, `comment_length` int, `agent_comment` text (only with decision 2).
+- Fields: `chat_id` text, `status` text (`ok`, `failed`, `stopped`), `duration_ms` int, `comment_length` int.
 - Fires: one time for each start, also when you stop it or close the page.
 - Needed by: G7.
 
@@ -436,10 +438,11 @@ The group comes from your active time on code (`place` is `diff` or `graph`), fr
 | **Layers** | At least 80% of this time in Layers or Files |
 | **Flows** | At least 80% of this time in Flows |
 | **Mixed** | All other PRs |
-| **Too short** | Less than 1 minute in total. It is in no comparison. |
+| **No group** | You approved it, but you opened no code. It is in a list of its own. |
 
 - 80% and not 100%, because Flows sends you to Code for changes that no flow has. A short look there is a part of Flows.
 - Chat time does not count for the group.
+- **A very short review keeps its group.** It stays in the charts of its size bucket. Without the fastest small reviews, the result would be wrong. A PR with less than 1 minute on code has a hollow dot, so that you can recognise it. The number of these PRs is beside the number of the group.
 - The filters never change the group. It always uses the full history of the PR.
 - Mixed has its own column. It is never in Layers or in Flows. It shows which mode came first.
 
@@ -447,7 +450,7 @@ The group comes from your active time on code (`place` is `diff` or `graph`), fr
 
 | Problem | What I recommend |
 | --- | --- |
-| **You choose the mode yourself.** You may take Flows for hard PRs. No query can repair this. | The app suggests a mode (decision 1). It changes between the two inside each size bucket. |
+| **You choose the mode yourself.** You may take Flows for hard PRs. No query can repair this, so a chart can show a difference between the PRs and not between the modes. | The comparison always shows who is in each group. See below. |
 | **One PR in both modes.** The second time is faster, because you know the code. | The mixed group. Only the first approval counts. |
 | **PR size.** | Compare only inside a size bucket. |
 | **Difficulty.** Size does not say how hard a PR is. | Show important lines and number of files of each group. If they are different, the page says so. |
@@ -459,6 +462,20 @@ The group comes from your active time on code (`place` is `diff` or `graph`), fr
 | **You read the one pager first.** | C8 shows the overview time of each group. |
 | **Fast approval is not a better review.** | The quality table C9 is beside the speed charts, and not on another page. |
 | **You finish in the remote.** | `source = remote`. The app sees it only when you open the PR again, and does not know when it happened. So it counts in G1 and never in C1. |
+
+**Who is in each group.** This table is always above the charts of the comparison. Nobody can close it.
+
+| For each of Layers, Flows and mixed | Value |
+| --- | --- |
+| PR size | Median of changed lines |
+| Important lines | Median of changed lines with High or Critical, and their part of the PR |
+| Files | Median of changed files |
+| Own PRs | Part of the group |
+
+- Below it is one plain sentence when Layers and Flows differ: "The Flows PRs are larger: 420 changed lines against 150. A difference in the charts can come from this."
+- Two groups differ when one median is more than 1.5 times the other, or when the part of own PRs differs by more than 20 points.
+- With fewer than 5 PRs in a group, it says: "There are too few PRs to compare the groups."
+- **No text on the dashboard says that a mode is better**, faster or safer. It gives the numbers and the number of PRs.
 
 ### 5.3 Quality measures
 
@@ -474,7 +491,7 @@ Speed says something only together with these:
 | Comments sent for each 100 changed lines, and how many are on important lines | Lower in one mode |
 | Comments that you wrote in the remote | High: the mode missed something |
 | Approval taken back | Any |
-| Your own answer about how well you understood it (decision 3) | Low |
+| Your own answer about how well you understood it | Low |
 
 **What nobody can measure here:** a bug that you missed. The app never learns about it. So the result can be "faster, with the same coverage and the same number of comments". It can not be "finds more bugs".
 
@@ -547,13 +564,13 @@ All data stays on this computer. No code sends it anywhere. The routes need the 
 | PR name | Yes | The PR filter needs it. |
 | File names | Yes | Unique files and lines need them. |
 | Layer name | Yes | You asked for it, and "swept in" needs a name to be useful. |
-| Chat name | **No** (decision 2) | It is the first 48 characters of your message. No number uses it. `chat_id` finds the name in the review folder. |
-| Agent comment | **No** (decision 2) | It is the full text of a comment. The length, the result, and if you sent it are enough for the numbers. |
+| Chat name | **No** (decided) | It is the first 48 characters of your message. No number uses it. `chat_id` finds the name in the review folder. |
+| Agent comment | **No** (decided) | It is the full text of a comment. The length, the result, and if you sent it are enough for the numbers. |
 | Text of messages and comments, code, names of people | Never | No number needs them. |
 
 The review folder already has more private text than this. The difference is that this file has all PRs together, and that you may want to export it.
 
-**Who records?** mole-tools is public, so I recommend a feature flag `analytics`, which is off at first, like `one-pager` and `flows`. When it is off, there is no file, no event and no icon.
+**Who records?** mole-tools is public, so there is a feature flag `analytics`, which is off at first, like `one-pager` and `flows`. When it is off, there is no file, no event and no icon.
 
 ## 7. Dashboard
 
@@ -577,6 +594,13 @@ The dashboard shows all PRs, and not only the open one. The charts are small SVG
 +---------------------------------------+----------------------------------------+
 | LAYERS BESIDE FLOWS      Layers 8 PRs  |  Flows 7 PRs  |  Mixed 4 PRs           |
 | Early: 20 PRs in each mode are needed.   [ ] Files apart  [ ] Without my PRs    |
+|                    Layers    Flows    Mixed                                     |
+| Changed lines         150      420      310                                     |
+| Important lines   30 (20%) 130 (31%) 90 (29%)                                   |
+| Files                   6       14       11                                     |
+| My own PRs            25%       0%      25%                                     |
+| The Flows PRs are larger: 420 changed lines against 150.                        |
+| A difference in the charts can come from this.                                  |
 +---------------------------------------+----------------------------------------+
 | Time to approval, by PR size          | Time per changed line, by PR size      |
 |      Layers   Flows                   |      Layers   Flows                    |
@@ -654,9 +678,9 @@ An empty bucket says "no PRs". When only one mode has data, the chart shows it, 
 | C5 | Agent chats by PR size (asked) | Chats with a message, and messages sent, for each PR | `chat_message_sent` |
 | C6 | Comments by PR size (asked) | Comments **sent** for each PR, and for each 100 changed lines | `comment_sent` |
 | C7 | Time per changed line (decided) | For the PR: active time to approval, divided by its changed lines. For an item: the time of C4, divided by its lines, in groups of equal diff size. | `time_spent`, `done_events`, `pr_approved` |
-| C8 | The groups (decided: mixed) | PRs in Layers, Flows, mixed and too short. For each: median size, important lines, overview time, changes of mode, and which mode came first. | `time_spent`, `mode_changed`, `pr_opened` |
+| C8 | The groups (decided: mixed) | PRs in Layers, Flows and mixed, with the number of very short ones, and the PRs with no group. For each: the table of [5.2](#52-what-can-make-the-comparison-wrong), overview time, changes of mode, and which mode came first. | `time_spent`, `mode_changed`, `pr_opened`, `importance_generated` |
 | C9 | Quality before approval (proposed) | The measures of [5.3](#53-quality-measures) | Almost all |
-| C10 | How well you understood it (proposed, decision 3) | The answers from 1 to 5, as dots | `review_rated` |
+| C10 | How well you understood it (decided) | The answers from 1 to 5, as dots | `review_rated` |
 
 **About your hypothesis in C4.** "Smaller diffs are faster" will be true in each mode, and says little. The useful question is: at the *same* size, is a section faster than a file? And is the full PR faster? C4 and C7 together answer this.
 
@@ -680,7 +704,7 @@ An empty bucket says "no PRs". When only one mode has data, the chart shows it, 
 12. **A PR without marks looks not reviewed.** If you never use the checkbox, "done" is zero. "Opened" is beside it for this reason.
 13. **Comments in the remote** are counted only when the app loaded the discussions, and for your own user name.
 
-**Private text:** I recommend against two fields of your list, the chat name and the agent comment. See decision 2.
+**Private text:** two fields of your list are not stored: the chat name and the agent comment. You decided this.
 
 ## 9. Build order
 
@@ -688,13 +712,13 @@ Each slice works alone, and is behind the flag `analytics`. Slices 1 to 4 collec
 
 | # | Slice | Tests |
 | --- | --- | --- |
-| 1 | **Store and server events.** The flag, the 7 tables, the list in memory, and the PR and generation events. Also the suggestion of a mode, if you choose it, because it must be there from the first PR. | Write and read. The same ID two times. A file that cannot be opened: the review works. Two processes write at once. An old schema. One event for a run with two tabs. The compiled app writes a row. |
+| 1 | **Store and server events.** The flag, the 7 tables, the list in memory, and the PR and generation events. The table and the event type of `review_rated` are there from the start. | Write and read. The same ID two times. A file that cannot be opened: the review works. Two processes write at once. An old schema. One event for a run with two tabs. The compiled app writes a row. |
 | 2 | **Viewed and done.** What is on the screen, Files as a mode, and the three marks. | One table of cases: reload, second tab, hidden Code, closed large file, graph, hover again, saved place, same file again. Each must write nothing. Then each case that must write one row. |
 | 3 | **Time.** Active time, waiting, chat, and the scroll share. | A false clock: hidden, no focus, idle, sleep, closed page, two tabs. The sum of all places is the total. |
 | 4 | **Chat and comments.** | Each route with a false agent and a false host: accepted, refused, stopped, failed. |
 | 5 | **Dashboard, general part.** The icon, the filters, G1 to G13, export and delete. | Each number as a pure function, with a small invented set and a result by hand. A review that crosses the edge. No data. Browser check at 1280 and 1728 pixels, in both themes. |
-| 6 | **Layers beside Flows.** The groups, C1 to C9, and the rules for few PRs and for one PR. | Groups at 79%, 80% and mixed. Own PRs. Approval in the remote. One PR selected. |
-| 7 | **The question after an approval**, if you choose it, and C10. | Answer, close, and approve two times. |
+| 6 | **Layers beside Flows.** The groups, C1 to C9, and the rules for few PRs and for one PR. | Groups at 79%, 80% and mixed. A review of 20 seconds keeps its group. Own PRs. The sentence about groups that differ. Approval in the remote. One PR selected. |
+| 7 | **The question after an approval**, and C10. | Answer, close, and approve two times. |
 
 **Start to collect after slice 3.** Data without time cannot answer your question.
 Documents in the same PR: an ADR for the storage, the new words in `CONTEXT.md`, and a part in the README that says what is stored and where.
@@ -708,29 +732,7 @@ git rebase --onto origin/main 3b6faf2 danieloxer14/analytics
 
 `3b6faf2` is the last commit of Flows that this branch has. If you bring newer commits of Flows into this branch first, use the newest one of them in the command. Do it only after PR #210 is on `main`.
 
-## 10. Decisions for Daniel
-
-**1. Who chooses the mode of a PR?**
-- A. You choose freely. It is simple. But the result can be about the PRs and not about the modes.
-- B. The app suggests Layers or Flows when you open a PR, and you can ignore it. The suggestion changes inside each size bucket.
-- **I recommend B.** It is the only way to remove the largest fault. It costs one line of text on the screen.
-
-**2. Store the chat name and the text of the agent comment?**
-- A. Store both, as in your list.
-- B. Store the chat ID, and the length and the result of the comment.
-- **I recommend B.** No number uses the text. We can add it later, but we cannot take it back from an export.
-
-**3. Ask one question after an approval?**
-- A. No question.
-- B. "How well did you understand this PR?", from 1 to 5. You can close it.
-- **I recommend B.** All other measures look only at what you did. This is the only one about the result of the review.
-
-**4. Which time is "time to approval"?**
-- A. Clock time from the first view to the approval.
-- B. Active time between them, with the clock time in the tooltip.
-- **I recommend B.** One lunch break or one night is longer than most reviews.
-
-### Assumptions that I settled
+## 10. Assumptions that I settled
 
 - Files is its own mode in the data, and is with Layers in the comparison.
 - The flag `analytics` is off at first.
