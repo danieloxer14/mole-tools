@@ -267,7 +267,7 @@ test("a mark shows at once, reaches the file, and goes back when it is not saved
 	await untilText("2 of 2 steps left");
 	key("v");
 	expect(text()).toContain("1 of 2 steps left");
-	for (let tries = 0; seen.viewedFiles.length === 0 && tries < 200; tries++)
+	for (let tries = 0; seen.viewedFiles.length < 2 && tries < 200; tries++)
 		await act(() => Bun.sleep(3));
 	expect(seen.viewedFiles).toEqual(["api.ts", "app.ts"]);
 	broken.add("/api/flows/viewed");
