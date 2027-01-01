@@ -109,9 +109,11 @@ src/features/review/flows/          server, and pure code for both sides
     build.ts          the order of the work, and the parts that it gives
     ask.ts            what a question to the agent has
     call.ts           one call: send, check, correct once
-    input.ts          batches and size limits
+    limits.ts         each limit, one time
+    input.ts          which files and steps go in one call
+    message.ts        the code in a message, and less of it when it is too large
     rules.ts          the fixed text of each kind of call
-    steps.ts  plan.ts  trace.ts  tests.ts  texts.ts
+    steps.ts  plan.ts  trace.ts  check.ts  tests.ts  texts.ts
   code/
     process.ts        starts the second process, with its limits
     main.ts           what the second process does
@@ -192,7 +194,7 @@ Create ──► job ──► steps (many calls) ─► coverage ─► IDs ─
                                                                             └─► texts (many calls)
 ```
 
-1. **Input.** The final diff comes from local git, at the revision of the review. `diff.ignore` hides files from the agent. `input.ts` makes the batches and takes out what is too large (X5).
+1. **Input.** The final diff comes from local git, at the revision of the review. `diff.ignore` hides files from the agent. `input.ts` makes the batches, and `message.ts` keeps each message under its limit (X5). A file that is too large gets its step from the app.
 2. **Steps and plan** run at the same time. The plan needs no steps.
 3. **Coverage** gives each changed line to one step, makes the steps without AI, and makes "Other changes". It runs one time.
 4. **Code analysis** (section 5). After it, the first part is ready: steps with links.

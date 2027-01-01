@@ -10,6 +10,7 @@ import {
 	type FlowStep,
 	type FlowStop,
 	type FlowsContent,
+	isTestPath,
 	isTestStep,
 	type LeftOutFlow,
 } from "../schema";
@@ -17,7 +18,8 @@ import { filePath } from "../step-lines";
 import type { Ask, BuildSource, Question } from "./ask";
 import { askMissing } from "./check";
 import { fileBatches, stepBatches } from "./input";
-import { MAX_FLOWS } from "./limits";
+import { MAX_FLOWS, MAX_STEP_CALLS } from "./limits";
+import { isLarge } from "./message";
 import { type Plan, type PlannedFlow, planFlows } from "./plan";
 import { askSteps, plainSteps } from "./steps";
 import { askTestLinks, testWork } from "./tests";
@@ -65,8 +67,14 @@ export async function buildFlows(
 		diff: diff.filter((file) => !isIgnored(filePath(file))),
 	};
 	const batches = fileBatches(source.diff);
+	// Product code goes first when there are too many.
+	const asked = new Set(
+		batches
+			.toSorted((a, b) => Number(hasProduct(b)) - Number(hasProduct(a)))
+			.slice(0, MAX_STEP_CALLS),
+	);
 	const progress: BuildProgress = {
-		steps: { done: 0, total: batches.length },
+		steps: { done: 0, total: asked.size },
 		flows: { done: 0, total: 0 },
 		tests: { done: 0, total: 0 },
 		texts: { done: 0, total: 0 },
@@ -95,15 +103,19 @@ export async function buildFlows(
 	const makeSteps = async () => {
 		const parts = await Promise.all(
 			batches.map(async (files, index) => {
+				if (!asked.has(files)) return plainSteps(files);
 				const steps = await askSteps(ask, source, files, index + 1);
 				progress.steps.done++;
 				change();
 				return steps ?? plainSteps(files);
 			}),
 		);
-		if (batches.length > 0 && failedCalls.steps === batches.length)
+		if (asked.size > 0 && failedCalls.steps === asked.size)
 			throw new BuildError({ kind: "agent", detail: lastError });
-		const steps = toSteps(parts.flat(), diff, isIgnored);
+		const large = plainSteps(
+			source.diff.filter((file) => file.hunks.length > 0 && isLarge(file)),
+		);
+		const steps = toSteps([...parts.flat(), ...large], diff, isIgnored);
 		const bad = badLines(steps, diff);
 		if (bad.length > 0)
 			throw new BuildError({
@@ -250,6 +262,9 @@ export async function buildFlows(
 	const [built] = await Promise.all([makeContent(planning), planning]);
 	return built;
 }
+
+const hasProduct = (files: readonly ParsedFileDiff[]) =>
+	files.some((file) => !isTestPath(filePath(file)));
 
 /** Null when the flow shows. */
 function whyLeftOut(

@@ -1,11 +1,10 @@
 import { z } from "zod";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
-import { renderMergeRequestInput } from "../../importance";
 import { type SummaryParts, SummaryPartsSchema } from "../../summary-texts";
 import { CodePlaceSchema, type FlowStep } from "../schema";
 import { filePath, hasLine, stepFiles } from "../step-lines";
 import { type Ask, type BuildSource, clip, text } from "./ask";
-import { renderStep } from "./input";
+import { renderMessage, stepCode } from "./message";
 import { TEXTS_RULES } from "./rules";
 
 const MAX_TITLE = 80;
@@ -44,9 +43,9 @@ export async function askTexts(
 		name: `texts-${number}`,
 		kind: "texts",
 		rules: TEXTS_RULES,
-		input: renderMergeRequestInput(
+		input: renderMessage(
 			pullRequest,
-			steps.map((step) => renderStep(step, diff)),
+			steps.map((step) => stepCode(step, diff)),
 		),
 		task: "Read the message above, and write the texts of all its steps.",
 		schema: TextsSchema,

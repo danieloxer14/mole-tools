@@ -1,11 +1,10 @@
 import { z } from "zod";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
-import { renderMergeRequestInput } from "../../importance";
 import { CodePlaceSchema, isTestPath } from "../schema";
 import { filePath } from "../step-lines";
 import { type Ask, type BuildSource, text } from "./ask";
-import { renderCode } from "./input";
 import { MAX_FLOW_NAME, MAX_FLOWS, MAX_STOPS } from "./limits";
+import { fileCode, renderMessage } from "./message";
 import { PLAN_RULES } from "./rules";
 
 export const PlannedFlowSchema = z.object({
@@ -56,8 +55,8 @@ export async function planFlows(
 		kind: "plan",
 		isUrgent: true,
 		rules: PLAN_RULES,
-		input: renderMergeRequestInput(pullRequest, [
-			...product.map((file) => renderCode(file)),
+		input: renderMessage(pullRequest, [
+			...product.map((file) => fileCode(file)),
 			[
 				"# What the tests check",
 				...testTitles(withText(diff).filter(isTest)),

@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { ParsedFileDiff } from "../../../../shared/diff-parse";
-import { renderMergeRequestInput } from "../../importance";
 import { type ProposedStep, toRanges, toSteps } from "../coverage";
 import { changedLines, filePath, lineKey, linesOf } from "../step-lines";
 import { type Ask, type BuildSource, clip, text } from "./ask";
-import { renderCode, renderRange } from "./input";
+import { renderRange } from "./input";
+import { fileCode, renderMessage } from "./message";
 import { STEPS_RULES } from "./rules";
 
 const MAX_TITLE = 80;
@@ -44,9 +44,9 @@ export async function askSteps(
 		kind: "steps",
 		isUrgent: true,
 		rules: STEPS_RULES,
-		input: renderMergeRequestInput(
+		input: renderMessage(
 			pullRequest,
-			files.map((file) => renderCode(file)),
+			files.map((file) => fileCode(file)),
 		),
 		task: "Read the message above, and write the steps for all its changed lines.",
 		schema: StepsSchema,

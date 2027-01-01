@@ -1,4 +1,4 @@
-import type { ParsedFileDiff } from "../../../../shared/diff-parse";
+import type { DiffHunk, ParsedFileDiff } from "../../../../shared/diff-parse";
 import {
 	type CodeLink,
 	type FlowStep,
@@ -6,34 +6,38 @@ import {
 	type LineRange,
 } from "../schema";
 import { filePath, stepFiles } from "../step-lines";
-import { MAX_FLOWS, MAX_LINE_LENGTH } from "./limits";
-import { CUT_SIGN } from "./rules";
+import {
+	MAX_BATCH_FILES,
+	MAX_BATCH_LINES,
+	MAX_BATCH_STEPS,
+	MAX_FILE_BYTES,
+	MAX_FLOWS,
+	MAX_STEP_CALLS,
+	MAX_STEP_LINES,
+} from "./limits";
+import { codeSize, isLarge } from "./message";
 
 /** What the agent reads, and how much of it in one message. */
 
-const MAX_FILES = 8;
-/** The time of a call follows its number of steps, and the slowest call decides. */
-const MAX_LINES = 300;
-/** For a call that writes about steps that exist. */
-const MAX_STEPS = 12;
-const MAX_STEP_LINES = 500;
+/** The part of a batch that this code takes. A file with few lines can still be large. */
+const shareOf = (hunks: readonly DiffHunk[], maxLines: number) =>
+	Math.max(
+		hunks.reduce((sum, { lines }) => sum + lines.length, 0) / maxLines,
+		codeSize(hunks) / MAX_FILE_BYTES,
+	);
 
-type DiffCode = Pick<ParsedFileDiff, "hunks">;
-const lineCount = ({ hunks }: DiffCode) =>
-	hunks.reduce((sum, { lines }) => sum + lines.length, 0);
-
-/** Fills a batch until one of its two limits. */
+/** Fills a batch until it has `maxCount` items or the whole size of 1. */
 function batchesOf<Item>(
 	items: readonly Item[],
 	sizeOf: (item: Item) => number,
-	{ count, size: maxSize }: { count: number; size: number },
+	maxCount: number,
 ): Item[][] {
 	const batches: Item[][] = [];
 	let used = 0;
 	for (const item of items) {
 		const size = sizeOf(item);
 		const batch = batches.at(-1);
-		if (batch && batch.length < count && used + size <= maxSize) {
+		if (batch && batch.length < maxCount && used + size <= 1) {
 			batch.push(item);
 			used += size;
 		} else {
@@ -52,16 +56,23 @@ function sortKey(path: string): string {
 	return `${folder}${name}\0${isTestPath(path) ? 1 : 0}\0${path}`;
 }
 
-/** Files of one folder stay together, and a test stays with its code. */
+/**
+ * The files for each call about steps. Files of one folder stay together, and a test stays
+ * with its code. Files that are too large are in none.
+ */
 export function fileBatches(
 	files: readonly ParsedFileDiff[],
 ): ParsedFileDiff[][] {
 	const sorted = files
-		.filter(({ hunks }) => hunks.length > 0)
+		.filter((file) => file.hunks.length > 0 && !isLarge(file))
 		.map((file) => ({ file, key: sortKey(filePath(file)) }))
 		.toSorted((a, b) => (a.key < b.key ? -1 : 1))
 		.map(({ file }) => file);
-	return batchesOf(sorted, lineCount, { count: MAX_FILES, size: MAX_LINES });
+	return batchesOf(
+		sorted,
+		({ hunks }) => shareOf(hunks, MAX_BATCH_LINES),
+		MAX_BATCH_FILES,
+	);
 }
 
 /** Steps in their order, a few for each call. */
@@ -69,12 +80,15 @@ export function stepBatches<Step extends Pick<FlowStep, "ranges">>(
 	steps: readonly Step[],
 	diff: readonly ParsedFileDiff[],
 ): Step[][] {
-	const sizeOf = (step: Step) =>
-		stepFiles(step, diff).reduce(
-			(sum, { parts }) => sum + lineCount({ hunks: parts }),
-			0,
+	const hunksOf = (step: Step) =>
+		stepFiles(step, diff).flatMap(({ file, parts }) =>
+			isLarge(file) ? [] : parts,
 		);
-	return batchesOf(steps, sizeOf, { count: MAX_STEPS, size: MAX_STEP_LINES });
+	return batchesOf(
+		steps,
+		(step) => shareOf(hunksOf(step), MAX_STEP_LINES),
+		MAX_BATCH_STEPS,
+	);
 }
 
 /**
@@ -82,45 +96,12 @@ export function stepBatches<Step extends Pick<FlowStep, "ranges">>(
  * agent answers two times about the tests, and looks one time for what no flow shows.
  */
 export function expectedCalls(diff: readonly ParsedFileDiff[]): number {
-	const batches = fileBatches(diff).length;
+	if (!diff.some(({ hunks }) => hunks.length > 0)) return 0;
+	const batches = Math.min(fileBatches(diff).length, MAX_STEP_CALLS);
 	const tests = fileBatches(
 		diff.filter((file) => isTestPath(filePath(file))),
 	).length;
-	return batches === 0
-		? 0
-		: 2 + 2 * batches + Math.min(MAX_FLOWS, 2 * batches) + 2 * tests;
-}
-
-/** One number for each line: the old one for a deleted line, and else the new one. */
-export function renderCode(
-	file: ParsedFileDiff,
-	hunks: ParsedFileDiff["hunks"] = file.hunks,
-): string {
-	return [
-		`## ${filePath(file)} (${file.status})`,
-		...hunks.flatMap(({ header, lines }) => [
-			header,
-			...lines.map(({ kind, oldLine, newLine, text }) => {
-				const mark = kind === "add" ? "+" : kind === "del" ? "-" : " ";
-				const shown =
-					text.length > MAX_LINE_LENGTH
-						? `${text.slice(0, MAX_LINE_LENGTH)} ${CUT_SIGN}`
-						: text;
-				return `${mark} ${newLine ?? oldLine} ${shown}`;
-			}),
-		]),
-	].join("\n");
-}
-
-/** The code of a step: its own lines, with some around them. */
-export function renderStep(
-	step: Pick<FlowStep, "id" | "title" | "ranges">,
-	diff: readonly ParsedFileDiff[],
-): string {
-	return [
-		`# ${step.id} ${step.title}`,
-		...stepFiles(step, diff).map(({ file, parts }) => renderCode(file, parts)),
-	].join("\n\n");
+	return 2 + 2 * batches + Math.min(MAX_FLOWS, 2 * batches) + 2 * tests;
 }
 
 export function renderStepList(steps: readonly FlowStep[]): string {

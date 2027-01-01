@@ -8,7 +8,8 @@ import {
 	buildFlows,
 	type Call,
 } from "./build";
-import { fileBatches } from "./input";
+import { expectedCalls, fileBatches } from "./input";
+import { MAX_MESSAGE_BYTES } from "./limits";
 
 const added = (path: string, lines: string[]) =>
 	parseFileDiff({
@@ -733,3 +734,183 @@ describe("the code that a test checks", () => {
 		expect({ ...after, links: [] }).toEqual({ ...before, links: [] });
 	});
 });
+
+describe("limits of the input", () => {
+	const lines = (count: number, width = 10) =>
+		Array.from({ length: count }, (_, index) => `${index} `.padEnd(width, "x"));
+	/** Answers every question about steps with one step for each file. */
+	const answerAll = async (diff: BuildInput["diff"]) => {
+		const inputs = new Map<string, string>();
+		const call: Call = async ({ name, kind, input, schema }) => {
+			inputs.set(name, input);
+			if (kind !== "steps") return { ok: false, error: "no answer" };
+			const steps = [...input.matchAll(/^## (\S+) \((\w+)\)$/gm)].map(
+				([, path = ""]) => step(`Change ${path}`, path, 1, 1000),
+			);
+			const answer = schema.safeParse({ steps });
+			if (!answer.success) throw new Error("Expected steps");
+			return { ok: true, output: answer.data };
+		};
+		const content = await buildFlows(
+			{
+				pullRequest: {
+					title: "Large",
+					description: "",
+					headSha: "h",
+					mergeBaseSha: "b",
+				},
+				diff,
+				isIgnored: () => false,
+				readBase: async () => null,
+			},
+			{
+				call,
+				analyse: async () => ({ status: "none", reason: "no-typescript" }),
+				onChange: () => {},
+				signal: new AbortController().signal,
+			},
+		);
+		for (const [name, input] of inputs)
+			expect([name, Buffer.byteLength(input) <= MAX_MESSAGE_BYTES]).toEqual([
+				name,
+				true,
+			]);
+		return { content, inputs };
+	};
+	const linesOfSteps = ({ steps }: BuiltContent) =>
+		steps
+			.flatMap(({ ranges }) => ranges)
+			.reduce(
+				(sum, { startLine, endLine }) => sum + endLine - startLine + 1,
+				0,
+			);
+
+	test("a large file gets one step without AI, and no agent reads its code", async () => {
+		const diff = [
+			added("app.ts", APP),
+			added("data.ts", lines(1001)),
+			added("wide.ts", lines(150, 1900)),
+			added("fits.ts", lines(1000)),
+		];
+		const { content, inputs } = await answerAll(diff);
+		expect(content.steps.map(({ source, title }) => [source, title])).toEqual([
+			["agent", "Change app.ts"],
+			["agent", "Change fits.ts"],
+			["app", "Changes in data.ts"],
+			["app", "Changes in wide.ts"],
+		]);
+		const plan = inputs.get("plan") ?? "";
+		expect(plan).toContain(
+			"## data.ts (modified)\nThe app does not show these 1001 changed lines",
+		);
+		expect(plan).toContain("+ 999 998 ");
+		expect(plan).not.toContain("+ 1001 ");
+		expect(expectedCalls(diff.slice(1, 2))).toBeGreaterThan(0);
+	});
+
+	test("more than 40 calls for steps: product code goes first, and no line is lost", async () => {
+		const diff = Array.from({ length: 45 }, (_, index) => {
+			const isTest = index < 10;
+			return added(
+				`${String(index).padStart(2, "0")}.${isTest ? "test." : ""}ts`,
+				lines(290),
+			);
+		});
+		const { content, inputs } = await answerAll(diff);
+		expect(
+			[...inputs.keys()].filter((name) => name.startsWith("steps-")),
+		).toHaveLength(40);
+		const plain = content.steps.filter(({ source }) => source === "app");
+		expect(plain.map(({ title }) => title)).toEqual(
+			["05", "06", "07", "08", "09"].map(
+				(name) => `Changes in ${name}.test.ts`,
+			),
+		);
+		expect(linesOfSteps(content)).toBe(45 * 290);
+	});
+
+	test("a message over the limit first loses unchanged lines, and then the largest files", async () => {
+		/** One changed line between many unchanged ones. */
+		const withContext = (path: string, changed: number, unchanged: number) => {
+			const all = [
+				...lines(unchanged, 500).map((line) => ` ${line}`),
+				...lines(changed, 500).map((line) => `+${line}`),
+			];
+			return parseFileDiff({
+				path,
+				statOnly: false,
+				patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,${unchanged} +1,${unchanged + changed} @@\n${all.join("\n")}`,
+				insertions: changed,
+				deletions: 0,
+			});
+		};
+		const some = [0, 1, 2].map((index) => withContext(`${index}.ts`, 2, 350));
+		const less = (await answerAll(some)).inputs.get("plan") ?? "";
+		expect(less).toContain("+ 352 ");
+		expect(less).not.toMatch(/^ {2}1 /m);
+		const many = [380, 370, 360, 50].map((count, index) =>
+			withContext(`${index}.ts`, count, 1),
+		);
+		const named = (await answerAll(many)).inputs.get("plan") ?? "";
+		expect(named).toContain(
+			"## 0.ts (modified)\nThe app does not show these 380",
+		);
+		expect(named).toContain("## 3.ts (modified)\n@@");
+	});
+
+	test("thousands of steps do not make a message too large", async () => {
+		const diff = Array.from({ length: 300 }, (_, index) =>
+			added(`${"long-folder-name/".repeat(20)}${index}.ts`, lines(60, 300)),
+		);
+		const { content } = await answerAll(diff);
+		expect(linesOfSteps(content)).toBe(300 * 60);
+	});
+});
+
+test("each kind of call can fail, and the rest of the result is complete", async () => {
+	const answers: Record<string, unknown> = {
+		...GOOD,
+		plan: {
+			...plan("Remove"),
+			behaviours: [{ what: "The item goes away", flow: "Remove" }],
+		},
+		// Nothing leads to the last stop.
+		"flow-1": { stops: [leave, send, back, { ...send, next: null }] },
+		"gap-1-3": { chain: [] },
+		check: {
+			behaviours: [{ number: 1, flow: 1, stop: 3, line: at("app.ts", 4) }],
+			flows: [],
+		},
+	};
+	const diff = [...DIFF, added("z.ts", lines300())];
+	answers["steps-2"] = { steps: [step("Add z", "z.ts", 1, 300)] };
+	const kinds = {
+		"steps-2": "steps",
+		plan: "plan",
+		"flow-1": "flow",
+		"gap-1-3": "gap",
+		check: "check",
+		"tests-1": "tests",
+		"texts-1": "texts",
+	};
+	for (const [name, kind] of Object.entries(kinds)) {
+		const { [name]: _, ...rest } = answers;
+		const { content, inputs } = await build(rest, { diff });
+		expect(name in inputs).toBe(true);
+		expect([name, content.notes.failedCalls[kind as "steps"]]).toEqual([
+			name,
+			1,
+		]);
+		// Every changed line is in a step.
+		const count = content.steps
+			.flatMap(({ ranges }) => ranges)
+			.reduce(
+				(sum, { startLine, endLine }) => sum + endLine - startLine + 1,
+				0,
+			);
+		expect(count).toBe(309);
+		const hasFlow = !["plan", "flow-1"].includes(name);
+		expect([name, content.flows.length]).toEqual([name, hasFlow ? 1 : 0]);
+	}
+});
+const lines300 = () => Array.from({ length: 300 }, (_, index) => `z${index}`);

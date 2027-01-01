@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { renderMergeRequestInput } from "../../importance";
 import {
 	type CodePlace,
 	CodePlaceSchema,
@@ -8,7 +7,8 @@ import {
 	type LeftOutFlow,
 } from "../schema";
 import { type Ask, type BuildSource, text } from "./ask";
-import { renderCode, renderRange } from "./input";
+import { renderRange } from "./input";
+import { fileCode, renderMessage } from "./message";
 import {
 	type Behaviour,
 	flowProblems,
@@ -67,7 +67,7 @@ export async function askMissing(
 		kind: "check",
 		isUrgent: true,
 		rules: CHECK_RULES,
-		input: renderMergeRequestInput(pullRequest, [
+		input: renderMessage(pullRequest, [
 			[
 				"# The behaviours",
 				...behaviours.map(
@@ -77,7 +77,7 @@ export async function askMissing(
 			].join("\n"),
 			...flows.map((flow, index) => renderFlow(flow, index + 1, steps)),
 			"# The changed product code",
-			...product.map((file) => renderCode(file)),
+			...product.map((file) => fileCode(file)),
 		]),
 		task: "Read the message above, and find each behaviour in the flows.",
 		schema: CheckSchema,

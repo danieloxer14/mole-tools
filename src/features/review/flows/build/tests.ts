@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { renderMergeRequestInput } from "../../importance";
 import {
 	type AiLink,
 	type CodeLink,
@@ -10,7 +9,8 @@ import {
 } from "../schema";
 import { hasLine } from "../step-lines";
 import type { Ask, BuildSource } from "./ask";
-import { renderStep, stepBatches } from "./input";
+import { stepBatches } from "./input";
+import { renderMessage, stepCode } from "./message";
 import { TESTS_RULES } from "./rules";
 
 const TestsSchema = z.object({
@@ -106,11 +106,11 @@ async function askOnce(
 		name,
 		kind: "tests",
 		rules: TESTS_RULES,
-		input: renderMergeRequestInput(pullRequest, [
+		input: renderMessage(pullRequest, [
 			"# PRODUCT CODE",
-			...product.map((step) => renderStep(step, diff)),
+			...product.map((step) => stepCode(step, diff)),
 			"# TEST STEPS",
-			...tests.map((step) => renderStep(step, diff)),
+			...tests.map((step) => stepCode(step, diff)),
 		]),
 		task: "Read the message above, and find the tested line of each test step.",
 		schema: TestsSchema,

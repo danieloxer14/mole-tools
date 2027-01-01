@@ -720,13 +720,13 @@ Source: **Daniel, 12-31**, for the first version. It replaces "the AI gives the 
 
 | Limit | Value | Above it |
 | --- | --- | --- |
-| One file | 1,000 changed lines or 200 KB | One step without AI |
+| One file | 1,000 changed lines or 200 KB | One step without AI. The AI gets only its name, and can read it in the worktree |
 | One line in a message | 2,000 characters | Cut in the message only. The AI knows that it is cut, and says nothing about the rest |
 | Name of a flow | 40 characters | One correction. It is never cut |
-| One batch for steps | 8 files or 300 diff lines | A new call |
-| One batch for texts or tests | 12 steps or 500 lines | A new call |
-| One message | 400 KB | First fewer unchanged lines, then the largest files only by name |
-| Calls for steps | 40 | One step for each other file, without AI |
+| One batch for steps | 8 files, 300 diff lines or 200 KB | A new call |
+| One batch for texts or tests | 12 steps, 500 lines or 200 KB | A new call |
+| One message | 400 KB | First no unchanged lines, then the largest files only by name |
+| Calls for steps | 40 | One step for each other file, without AI. Product code goes before tests |
 | Flows, and stops in a flow | 8 and 10 | One correction, then cut |
 | Calls at the same time | 16 | The others wait |
 | Time of one call | `review.layerTimeoutSeconds` | The part fails |

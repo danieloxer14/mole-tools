@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { renderMergeRequestInput } from "../../importance";
 import { areJoined } from "../links";
 import type { RunsBefore } from "../run-order";
 import {
@@ -11,8 +10,9 @@ import {
 } from "../schema";
 import { hasLine } from "../step-lines";
 import { type Ask, type BuildSource, clip, text } from "./ask";
-import { renderLinks, renderStep, renderStepList } from "./input";
+import { renderLinks, renderStepList } from "./input";
 import { MAX_STOPS } from "./limits";
+import { renderMessage, stepCode } from "./message";
 import type { PlannedFlow } from "./plan";
 import { GAP_RULES, TRACE_RULES } from "./rules";
 
@@ -125,10 +125,10 @@ async function followFlow(
 		kind: "flow",
 		isUrgent: true,
 		rules: TRACE_RULES,
-		input: renderMergeRequestInput(source.pullRequest, [
+		input: renderMessage(source.pullRequest, [
 			`# The flow\n\nName: ${name}\nStart: ${start.path}:${start.line} ${first.join("")}\nResult: ${result}\nSteps that are probably in it: ${planned.join(", ")}`,
 			...nearSteps(context, [...first, ...planned]).map((step) =>
-				renderStep(step, source.diff),
+				stepCode(step, source.diff),
 			),
 			renderStepList(steps),
 			renderLinks(links, steps),
@@ -260,9 +260,9 @@ async function askGap(
 		kind: "gap",
 		isUrgent: true,
 		rules: GAP_RULES,
-		input: renderMergeRequestInput(source.pullRequest, [
+		input: renderMessage(source.pullRequest, [
 			`# The missing link\n\nFlow: ${name}\nFrom: ${before.step}, "${before.note}"\nTo: ${stop.step}, "${stop.note}"`,
-			...ends.map((step) => renderStep(step, source.diff)),
+			...ends.map((step) => stepCode(step, source.diff)),
 			renderStepList(steps),
 			renderLinks(links, steps),
 		]),
