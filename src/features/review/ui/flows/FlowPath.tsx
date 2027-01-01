@@ -12,7 +12,7 @@ import { RowStep, useCurrentInSight } from "./RowStep";
 import { type StepNote, stepContexts, stepNotes } from "./step-contexts";
 
 /** The small picture is as wide as the page, between these parts of its own width. */
-const STRETCH = { min: 0.8, max: 2 };
+const STRETCH = { min: 0.75, max: 2 };
 const percent = (part: number, whole: number) => `${(100 * part) / whole}%`;
 
 interface PathProps {
