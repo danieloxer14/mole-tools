@@ -83,6 +83,25 @@ describe("GlabAdapter", () => {
 		});
 	});
 
+	test("a failed command keeps the message and the exit code of glab", async () => {
+		const glab = makeGlab({
+			"api --hostname gitlab.example.com projects/group%2Fapi/merge_requests/42":
+				fail("forbidden", 17),
+		});
+
+		await expect(
+			glab.fetchMr({
+				host: "gitlab.example.com",
+				projectPath: "group/api",
+				iid: 42,
+			}),
+		).rejects.toMatchObject({
+			message: "forbidden",
+			stderr: "forbidden",
+			code: 17,
+		});
+	});
+
 	describe("listDiscussions", () => {
 		test("preserves GitLab individual_note marker", async () => {
 			const ref: MrRef = {

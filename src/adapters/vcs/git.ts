@@ -118,7 +118,7 @@ function toFileDiffs(numstat: string, patch: string): FileDiff[] {
 }
 
 /** The worktrees of the repository, without the main one. */
-export function parseWorktreePorcelain(
+function parseWorktreePorcelain(
 	text: string,
 	repoRoot: string,
 ): WorktreeInfo[] {

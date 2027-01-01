@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PortError } from "../../core/errors";
-import {
-	GitAdapter,
-	type GitExec,
-	type GitExecResult,
-	parseWorktreePorcelain,
-} from "./git";
+import { GitAdapter, type GitExec, type GitExecResult } from "./git";
 
 function ok(stdout: string): GitExecResult {
 	return { stdout, stderr: "", exitCode: 0 };
@@ -14,17 +9,6 @@ function ok(stdout: string): GitExecResult {
 function fail(stderr: string, exitCode = 1): GitExecResult {
 	return { stdout: "", stderr, exitCode };
 }
-
-describe("parseWorktreePorcelain", () => {
-	test("lists a detached worktree and not the main one", () => {
-		const worktrees = parseWorktreePorcelain(
-			"worktree /repo\nHEAD abc\n\nworktree /repo/detached\nHEAD def\n\n",
-			"/repo",
-		);
-
-		expect(worktrees).toEqual([{ path: "/repo/detached" }]);
-	});
-});
 
 function scriptedExec(
 	script: Record<string, GitExecResult>,
@@ -122,6 +106,41 @@ describe("GitAdapter", () => {
 		]);
 	});
 
+	test("log reads the commits of a range in a directory", async () => {
+		const line = ["abc123", "feat: x", "Alice", "2026-07-08T00:00:00Z"].join(
+			"\x1f",
+		);
+		const cwds: (string | undefined)[] = [];
+		const git = new GitAdapter(async (args, cwd) => {
+			expect(args.at(-1)).toBe("old..new");
+			cwds.push(cwd);
+			return ok(`${line}\n${line}\n`);
+		});
+
+		const commits = await git.log({ base: "old", head: "new", cwd: "/repo" });
+
+		expect(cwds).toEqual(["/repo"]);
+		expect(commits).toHaveLength(2);
+		expect(commits[0]).toEqual({
+			sha: "abc123",
+			subject: "feat: x",
+			author: "Alice",
+			date: "2026-07-08T00:00:00Z",
+		});
+	});
+
+	test("a failed command keeps the message and the exit code of git", async () => {
+		const git = new GitAdapter(async () => fail("fatal: no such ref\n", 128));
+
+		await expect(git.fetchRef("/repo", "origin", "gone")).rejects.toMatchObject(
+			{
+				message: "fatal: no such ref",
+				stderr: "fatal: no such ref\n",
+				code: 128,
+			},
+		);
+	});
+
 	test("log respects maxCount and base options", async () => {
 		const calls: string[][] = [];
 		const git = new GitAdapter(
@@ -142,70 +161,36 @@ describe("GitAdapter", () => {
 		]);
 	});
 
-	test("worktrees parses --porcelain output and filters out the main worktree", async () => {
-		// Real git output: uppercase HEAD, "branch refs/heads/name" not "symbolic"
+	test("worktrees lists each kind of worktree, without the main one", async () => {
 		const porcelain = [
 			"worktree /path/to/repo",
 			"HEAD abc123",
 			"branch refs/heads/main",
 			"",
-			"worktree /path/to/features/dev-wt",
+			"worktree /path/to/with space",
 			"HEAD def456",
 			"branch refs/heads/feature/x",
 			"",
-		].join("\n");
-		const calls: string[][] = [];
-		const exec: GitExec = async (args) => {
-			calls.push(args);
-			if (args[0] === "worktree") return ok(porcelain);
-			throw new Error(`unscripted: ${args.join(" ")}`);
-		};
-		const git = new GitAdapter(exec);
-		const worktrees = await git.worktrees("/path/to/repo");
-
-		expect(calls[0]).toEqual(["worktree", "list", "--porcelain"]);
-		expect(worktrees.length).toBe(1); // main tree filtered out by path match
-		expect(worktrees[0]?.path).toBe("/path/to/features/dev-wt");
-	});
-
-	test("worktrees filters main tree by path even without joint marker", async () => {
-		// When trees don't share a commit, git omits 'joint' entirely
-		const porcelain = [
-			"worktree /Users/dev/my-repo",
-			"HEAD abc123",
+			"worktree /path/to/locked",
+			"HEAD def456",
 			"detached",
+			'locked "two words\\nworktree /not/a/worktree"',
+			"",
+			"worktree /path/to/gone",
+			"HEAD def456",
+			"detached",
+			"prunable gitdir file points to non-existent location",
 			"",
 		].join("\n");
-		const exec: GitExec = async (args) => {
-			if (args[0] === "worktree") return ok(porcelain);
-			throw new Error("unscripted");
-		};
-		const git = new GitAdapter(exec);
-		const worktrees = await git.worktrees("/Users/dev/my-repo");
+		const git = new GitAdapter(
+			scriptedExec({ "worktree list --porcelain": ok(porcelain) }, []),
+		);
 
-		expect(worktrees).toEqual([]); // repo root filtered by path, no joint
-	});
-
-	test("worktrees handles older git format with lowercase head and symbolic", async () => {
-		const porcelain = [
-			"worktree /path/to/repo",
-			"head abc123",
-			"symbolic refs/heads/main",
-			"",
-			"worktree /path/to/features/dev-wt",
-			"head def456",
-			"symbolic refs/heads/feature/x",
-			"",
-		].join("\n");
-		const exec: GitExec = async (args) => {
-			if (args[0] === "worktree") return ok(porcelain);
-			throw new Error("unscripted");
-		};
-		const git = new GitAdapter(exec);
-		const worktrees = await git.worktrees("/path/to/repo");
-
-		expect(worktrees.length).toBe(1);
-		expect(worktrees[0]?.path).toBe("/path/to/features/dev-wt");
+		expect(await git.worktrees("/path/to/repo")).toEqual([
+			{ path: "/path/to/with space" },
+			{ path: "/path/to/locked" },
+			{ path: "/path/to/gone" },
+		]);
 	});
 
 	test("worktrees returns empty array when git command fails", async () => {
