@@ -6,7 +6,6 @@ export interface ReviewPaths {
 	root: string;
 	reposRoot: string;
 	repoPath: string;
-	worktreesRoot: string;
 	worktreePath: string;
 	reviewsRoot: string;
 	reviewDir: string;
@@ -34,9 +33,9 @@ export function getReviewPaths(
 	const project = projectSegments(ref.projectPath);
 	const reposRoot = join(root, "repos");
 	const repoPath = join(reposRoot, ref.host, ...project);
-	const worktreesRoot = join(root, "worktrees");
 	const worktreePath = join(
-		worktreesRoot,
+		root,
+		"worktrees",
 		ref.host,
 		...project,
 		`mr-${ref.iid}`,
@@ -51,7 +50,6 @@ export function getReviewPaths(
 		root,
 		reposRoot,
 		repoPath,
-		worktreesRoot,
 		worktreePath,
 		reviewsRoot,
 		reviewDir,

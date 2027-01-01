@@ -55,18 +55,18 @@ export interface ReviewFreshnessInput {
 	state: ReviewState;
 	mr: Pick<ReviewMergeRequest, "headSha">;
 }
-export interface ReviewRevisionInput {
+interface ReviewRevisionInput {
 	vcs: Vcs;
 	repoRoot: string;
 	mr: Pick<ReviewMergeRequest, "headSha" | "targetBranch" | "diffRefs">;
 }
 
-export interface ReviewRevision {
+interface ReviewRevision {
 	mergeBaseSha: string;
 	diffRefs: ReviewDiffRefs;
 }
 
-export async function prepareReviewRevision(
+async function prepareReviewRevision(
 	input: ReviewRevisionInput,
 ): Promise<ReviewRevision> {
 	// GitLab's diff base is authoritative; local target branches may be stale.

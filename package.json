@@ -30,7 +30,6 @@
 		"dagre-d3-es": "7.0.14",
 		"dompurify": "^3.4.13",
 		"ink": "7.1.0",
-		"ink-text-input": "6.0.0",
 		"lucide-react": "1.46.0",
 		"marked": "^16.4.2",
 		"mermaid": "^11.16.1",
