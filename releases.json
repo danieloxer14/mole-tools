@@ -1,5 +1,25 @@
 [
 	{
+		"version": "0.15.0",
+		"description": "Adds GitHub support, makes changes easier to read, and brings three features that you can turn on: Flows, Grouped flows and Analytics.",
+		"features": [
+			"GitHub support: review a pull request with the review command, and create one with the merge-request command. It needs the GitHub CLI (gh), signed in.",
+			"Diffs now show which words changed in a line, also when a line is split into several lines or several lines are joined.",
+			"You can hide the Agent panel, or let it float over the review. While it is hidden, a button in the header shows when an answer is ready.",
+			"A short title above each file in Code says what changed. Open it to read why, what is different now, and what is easy to miss. AI writes these texts, so they can be wrong. A review from an older version has no titles until its importance scores are made again.",
+			"Flows: follow what a user does through the changed code, one small step at a time. Flows is off by default. Turn it on in the Features tab of Settings, open Flows in the header, and press Create flows. AI makes the flows, so they can be wrong.",
+			"Grouped flows (experiment): flows that share steps become one path with branches, and you review each shared step once. It is off by default. Turn on Flows first, and then Grouped flows, in the Features tab of Settings.",
+			"Analytics: see in a dashboard how you review, such as the time that you spend on each file. It is off by default. Turn it on in the Features tab of Settings. The data stays on your computer. It has the names of pull requests and files, but no code and no text of chats or comments."
+		],
+		"improvements": [],
+		"fixes": [
+			"Files that were renamed and edited now show their diff.",
+			"Reviews with Codex 0.174 or newer can run commands again. Codex refused all of them.",
+			"The chat no longer shows an error below a correct answer when the agent sends an event that mole-tools does not know."
+		]
+	},
+
+	{
 		"version": "0.14.0",
 		"description": "Improves one-pager evidence handling and refreshes untouched shipped prompt defaults.",
 		"features": [
