@@ -31,16 +31,7 @@ afterEach(() => {
 const approval: MrApprovalState = {
 	approved: true,
 	currentUser: "reviewer",
-	approvalsLeft: 0,
 	approvedBy: ["reviewer", "maintainer"],
-	rules: [
-		{
-			name: "default",
-			approvalsRequired: 2,
-			approvalsLeft: 0,
-			approvedBy: ["reviewer", "maintainer"],
-		},
-	],
 };
 
 const base: MrHeaderProps = {

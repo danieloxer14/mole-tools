@@ -15,7 +15,7 @@ const ok = (stdout = ""): GitExecResult => ({
 describe("Vcs review worktree contract", () => {
 	test("GitAdapter wires clone, fetch, merge-base, worktree, diff, and remote commands", async () => {
 		const calls: { args: string[]; cwd?: string }[] = [];
-		const exec: GitExec = async (args, _input, cwd) => {
+		const exec: GitExec = async (args, cwd) => {
 			calls.push({ args, cwd });
 			if (args[0] === "merge-base") return ok("base\n");
 			if (args[0] === "remote")

@@ -9,7 +9,6 @@ import {
 	type ReviewMergeRequest,
 	type ReviewSetupInput,
 	type ReviewSetupResult,
-	resolveReviewRepo,
 	reviewRemoteUrl,
 	setupReview,
 	syncReview,
@@ -69,7 +68,6 @@ async function runSetup(
 ): Promise<ReviewSetupResult> {
 	return setupReview({
 		vcs: new FakeVcs({
-			repoRoot: paths.repoPath,
 			worktrees: [],
 			mergeBase: "base",
 			diffRange: [],
@@ -415,7 +413,6 @@ describe("setupReview chat state", () => {
 				};
 				const result = await setupReview({
 					vcs: new FakeVcs({
-						repoRoot: paths.repoPath,
 						worktrees: [],
 						diffRange: [],
 					}),
@@ -463,7 +460,6 @@ describe("setupReview chat state", () => {
 			store.writeCount = 0;
 			const input = {
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					diffRange: [],
 				}),
@@ -654,7 +650,6 @@ describe("syncReview viewed files", () => {
 
 			const result = await syncReview({
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					mergeBase: "base-2",
 					diffRange: nextDiff,
@@ -743,7 +738,6 @@ describe("syncReview viewed files", () => {
 
 			const result = await syncReview({
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					mergeBase: "base-2",
 					diffRange: [],
@@ -792,7 +786,6 @@ describe("syncReview MR description", () => {
 
 			const syncInput = {
 				vcs: new FakeVcs({
-					repoRoot: paths.repoPath,
 					worktrees: [],
 					mergeBase: "base-2",
 					diffRange: [],
@@ -925,7 +918,6 @@ test("defaults new state and preserves an explicit hidden choice through sync", 
 
 		const synced = await syncReview({
 			vcs: new FakeVcs({
-				repoRoot: paths.repoPath,
 				worktrees: [],
 				mergeBase: "base-2",
 				diffRange: [],
@@ -956,50 +948,5 @@ test("defaults new state and preserves an explicit hidden choice through sync", 
 describe("reviewRemoteUrl", () => {
 	test("builds an SSH remote so cloning doesn't require HTTPS git credentials", () => {
 		expect(reviewRemoteUrl(ref)).toBe("git@gitlab.example.com:group/api.git");
-	});
-});
-
-describe("resolveReviewRepo", () => {
-	test("clones via SSH when no cwd or cached remote matches the MR", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "mole-review-resolve-"));
-		try {
-			const paths = pathsFor(dir);
-			const vcs = new FakeVcs({ remoteUrl: null });
-			const repoPath = await resolveReviewRepo({
-				vcs,
-				ref,
-				cwd: dir,
-				paths,
-			});
-			expect(repoPath).toBe(paths.repoPath);
-			expect(vcs.cloneCalls).toEqual([
-				{
-					remoteUrl: "git@gitlab.example.com:group/api.git",
-					destination: paths.repoPath,
-				},
-			]);
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
-	});
-
-	test("reuses cwd when its origin matches the MR over SSH", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "mole-review-resolve-cwd-"));
-		try {
-			const paths = pathsFor(dir);
-			const vcs = new FakeVcs({
-				remoteUrl: "git@gitlab.example.com:group/api.git",
-			});
-			const repoPath = await resolveReviewRepo({
-				vcs,
-				ref,
-				cwd: dir,
-				paths,
-			});
-			expect(repoPath).toBe(dir);
-			expect(vcs.cloneCalls).toEqual([]);
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
 	});
 });

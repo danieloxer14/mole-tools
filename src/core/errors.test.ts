@@ -1,25 +1,6 @@
 import { expect, test } from "bun:test";
 import { FakeUiPort } from "../../test/fakes/FakeUiPort";
-import {
-	AbortError,
-	handleError,
-	PortError,
-	UserRejectedError,
-} from "./errors";
-
-test("user rejection exits 1 without reporting", async () => {
-	const ui = new FakeUiPort();
-
-	expect(await handleError(new UserRejectedError("nope"), ui)).toBe(1);
-	expect(ui.transcript).toEqual([]);
-});
-
-test("abort reports its message and exits 1", async () => {
-	const ui = new FakeUiPort();
-
-	expect(await handleError(new AbortError("stopped"), ui)).toBe(1);
-	expect(ui.transcript).toEqual([{ kind: "error", text: "stopped" }]);
-});
+import { handleError, PortError } from "./errors";
 
 test("port error reports its message and propagates its code", async () => {
 	const ui = new FakeUiPort();

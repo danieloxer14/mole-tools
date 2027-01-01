@@ -22,13 +22,6 @@ export function promptsDir(configPath: string = defaultConfigPath()): string {
 	return join(dirname(configPath), "prompts");
 }
 
-export function activePreset(
-	config: { prompts?: Partial<Record<PromptName, string>> } | undefined,
-	name: PromptName,
-): string {
-	return config?.prompts?.[name] ?? DEFAULT_PRESET;
-}
-
 async function legacyPromptPath(
 	name: PromptName,
 	dir: string,
@@ -36,16 +29,6 @@ async function legacyPromptPath(
 	const flatPath = join(dir, `${name}.md`);
 	if (await Bun.file(flatPath).exists()) {
 		return flatPath;
-	}
-
-	if (
-		name === "mr-code" &&
-		!(await Bun.file(join(dir, "mr-code.md")).exists())
-	) {
-		const legacyPath = join(dir, "mr-system.md");
-		if (await Bun.file(legacyPath).exists()) {
-			return legacyPath;
-		}
 	}
 
 	return null;

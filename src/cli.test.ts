@@ -1,56 +1,92 @@
-import { describe, expect, test } from "bun:test";
-import cac from "cac";
-import { z } from "zod";
-import { applyZodOptions, stripEmptyDoubleDash } from "./cli/options";
-import { commit } from "./features/commit";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-describe("commit CLI option parsing", () => {
-	test("parses bare --auto as true and omission as false", () => {
-		const withAuto = cac("mole-tools");
-		const autoCommand = withAuto.command("commit");
-		applyZodOptions(autoCommand, commit.args);
-		const autoArgs = commit.args.parse(
-			withAuto.parse(["bun", "mole-tools", "commit", "--auto"], { run: false })
-				.options,
-		);
+let home: string;
 
-		const withoutAuto = cac("mole-tools");
-		const defaultCommand = withoutAuto.command("commit");
-		applyZodOptions(defaultCommand, commit.args);
-		const defaultArgs = commit.args.parse(
-			withoutAuto.parse(["bun", "mole-tools", "commit"], { run: false })
-				.options,
-		);
-
-		expect(autoArgs.auto).toBe(true);
-		expect(defaultArgs.auto).toBe(false);
-	});
-
-	test("detects boolean through Optional + Default wrapping", () => {
-		// Real-world schema uses .boolean().optional().default(false)
-		const schema = z.object({
-			auto: z.boolean().optional().default(false),
-			context: z.string().optional(),
-		});
-
-		const cli = cac("mole-tools");
-		const cmd = cli.command("commit");
-		applyZodOptions(cmd, schema);
-
-		// Should work as bare flag (no <value> placeholder)
-		const parsed = cli.parse(["bun", "mole-tools", "commit", "--auto"], {
-			run: false,
-		});
-		const args = schema.parse(parsed.options);
-
-		expect(args.auto).toBe(true);
-	});
+beforeAll(async () => {
+	home = await mkdtemp(join(tmpdir(), "mole-tools-cli-"));
 });
 
-test("strips CAC empty double-dash metadata before strict parsing", () => {
-	const options: Record<string, unknown> = { "--": [] };
-	expect(stripEmptyDoubleDash(options)).toEqual({});
+afterAll(async () => {
+	await rm(home, { recursive: true, force: true });
+});
 
-	const extraArgs: Record<string, unknown> = { "--": ["unexpected"] };
-	expect(stripEmptyDoubleDash(extraArgs)).toBe(extraArgs);
+async function moleTools(...args: string[]) {
+	const proc = Bun.spawn(
+		[process.execPath, join(import.meta.dir, "index.tsx"), ...args],
+		{
+			env: { PATH: process.env.PATH, HOME: home },
+			stdin: "ignore",
+			stdout: "pipe",
+			stderr: "pipe",
+		},
+	);
+	const [stdout, stderr, exitCode] = await Promise.all([
+		new Response(proc.stdout).text(),
+		new Response(proc.stderr).text(),
+		proc.exited,
+	]);
+	return { stdout, stderr, exitCode };
+}
+
+describe("mole-tools command line", () => {
+	test.each([
+		[["commit"]],
+		[["commit", "--auto"]],
+		[["help", "review"]],
+		[["commit", "--help"]],
+	])("rejects the unknown command in %j", async (args) => {
+		const { stdout, stderr, exitCode } = await moleTools(...args);
+
+		expect(stderr).toBe(`Unknown command: ${args[0]}\n`);
+		expect(stdout).toContain("$ mole-tools <command> [options]");
+		expect(exitCode).toBe(1);
+	});
+
+	test("does not succeed when an unknown option takes the command", async () => {
+		const { stdout, exitCode } = await moleTools("--auto", "commit");
+
+		expect(stdout).toContain("$ mole-tools <command> [options]");
+		expect(exitCode).toBe(1);
+	});
+
+	test.each([[[]], [["--help"]]])("shows the usage for %j", async (args) => {
+		const { stdout, stderr, exitCode } = await moleTools(...args);
+
+		expect(stdout).toContain("review <url>");
+		expect(stderr).toBe("");
+		expect(exitCode).toBe(0);
+	});
+
+	test.each([
+		[["review", "--help"]],
+		[["review", "https://gitlab.com/g/p/-/merge_requests/1", "--help"]],
+	])("shows the review options for %j", async (args) => {
+		const { stdout, stderr, exitCode } = await moleTools(...args);
+
+		expect(stdout).toContain("$ mole-tools review <url>");
+		for (const option of ["--mode <value>", "--no-open", "--refresh"])
+			expect(stdout).toContain(option);
+		expect(stderr).toBe("");
+		expect(exitCode).toBe(0);
+	});
+
+	test("rejects an unknown review mode before it reads the config", async () => {
+		const { stderr, exitCode } = await moleTools(
+			"review",
+			"https://gitlab.com/g/p/-/merge_requests/1",
+			"--mode",
+			"other",
+		);
+
+		expect(stderr).toContain("mode");
+		expect(exitCode).toBe(1);
+		expect(
+			await Bun.file(
+				join(home, ".config", "mole-tools", "config.json"),
+			).exists(),
+		).toBe(false);
+	});
 });

@@ -1,9 +1,12 @@
 # Spike — Ink under `bun build --compile`
 
+**Note:** a record from before the first release. The text input and the streamed output
+that it also tested are gone, with the commands that used them.
+
 **Status:** DONE — PASS. Ink confirmed viable. See Outcomes below.
 **Type:** Technical spike / de-risk.
 **Priority:** HIGH — blocks the interaction-layer decision.
-**Parent:** [architecture.md](./architecture.md) §6, risk #1.
+**Parent:** [architecture.md](./architecture.md).
 
 ---
 

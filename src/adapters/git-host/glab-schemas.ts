@@ -19,35 +19,6 @@ export const GitLabDiffRefsSchema = z
 		head_sha: NonEmptyString,
 	})
 	.passthrough();
-export const GitLabAssigneeSchema = z
-	.object({
-		username: NonEmptyString,
-	})
-	.passthrough();
-
-export const GitLabLabelSchema = z.union([
-	NonEmptyString,
-	z.object({ name: NonEmptyString }).passthrough(),
-]);
-
-export const GitLabPipelineSchema = z
-	.object({
-		sha: NonEmptyString.optional(),
-		status: NonEmptyString.optional(),
-	})
-	.passthrough();
-
-export const GitLabOpenedMergeRequestSchema = z
-	.object({
-		iid: z.number().int().positive(),
-		web_url: z.string().url(),
-		state: z.literal("opened"),
-		assignees: z.array(GitLabAssigneeSchema),
-	})
-	.passthrough();
-
-export const GitLabPipelinePageSchema = z.array(GitLabPipelineSchema);
-
 export const GitLabMergeRequestSchema = z
 	.object({
 		iid: z.number().int().positive(),
@@ -60,44 +31,18 @@ export const GitLabMergeRequestSchema = z
 		sha: NonEmptyString.optional(),
 		diff_refs: GitLabDiffRefsSchema,
 		state: NonEmptyString,
-		draft: z.boolean().optional(),
-		labels: z.array(GitLabLabelSchema).optional(),
-		detailed_merge_status: z.string().nullable().optional(),
-		has_conflicts: z.boolean().optional(),
-		head_pipeline: GitLabPipelineSchema.nullable().optional(),
 	})
 	.passthrough();
-export const GitLabAutoApprovalMergeRequestSchema =
-	GitLabMergeRequestSchema.extend({
-		draft: z.boolean(),
-		labels: z.array(GitLabLabelSchema),
-		has_conflicts: z.boolean(),
-	});
-export type GitLabAutoApprovalMergeRequest = z.infer<
-	typeof GitLabAutoApprovalMergeRequestSchema
->;
-
 const GitLabApprovalIdentitySchema = z.union([
 	z.string().min(1),
 	GitLabAuthorSchema,
 	z.object({ user: GitLabAuthorSchema }).passthrough(),
 ]);
 
-export const GitLabApprovalRuleSchema = z
-	.object({
-		name: NonEmptyString,
-		approvals_required: z.number().int().nonnegative(),
-		approvals_left: z.number().int().nonnegative().optional(),
-		approved_by: z.array(GitLabApprovalIdentitySchema),
-	})
-	.passthrough();
-
 export const GitLabApprovalStateSchema = z
 	.object({
 		user_has_approved: z.boolean().optional().default(false),
-		approvals_left: z.number().int().nonnegative().nullable().optional(),
 		approved_by: z.array(GitLabApprovalIdentitySchema),
-		rules: z.array(GitLabApprovalRuleSchema).optional(),
 	})
 	.passthrough();
 
@@ -180,9 +125,4 @@ export const GitLabDiscussionSchema = z
 export const GitLabDiscussionPageSchema = z.array(GitLabDiscussionSchema);
 
 export type GitLabMergeRequest = z.infer<typeof GitLabMergeRequestSchema>;
-export type GitLabOpenedMergeRequest = z.infer<
-	typeof GitLabOpenedMergeRequestSchema
->;
-export type GitLabLabel = z.infer<typeof GitLabLabelSchema>;
-export type GitLabPipeline = z.infer<typeof GitLabPipelineSchema>;
 export type GitLabDiscussion = z.infer<typeof GitLabDiscussionSchema>;

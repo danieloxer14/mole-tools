@@ -1,4 +1,4 @@
-export type LogLevel = "debug" | "info" | "warn" | "error";
+export type LogLevel = "debug" | "info" | "warn";
 
 export interface LogEvent {
 	timestamp: string;
@@ -145,9 +145,6 @@ export const logger = {
 	},
 	warn(event: string, data?: unknown): void {
 		emit("warn", event, data);
-	},
-	error(event: string, data?: unknown): void {
-		emit("error", event, data);
 	},
 };
 

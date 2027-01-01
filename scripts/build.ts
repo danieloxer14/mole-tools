@@ -6,7 +6,7 @@ const outfile = resolve(import.meta.dir, "../mole-tools");
 
 const result = await Bun.build({
 	// Bun reads all of a file before it runs its first line. With the TypeScript compiler
-	// in a file of its own, the other commands start as fast as without it. `splitting`
+	// in a file of its own, the app starts as fast as without it. `splitting`
 	// would do this too, but Bun 1.3.14 then leaves a file of the page out of the app.
 	entrypoints: ["./src/index.tsx", "./src/features/review/flows/code/main.ts"],
 	external: ["*/flows/code/main.js"],

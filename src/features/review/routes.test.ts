@@ -859,7 +859,6 @@ describe("review routes", () => {
 		];
 		const hidden = canonical.slice(1);
 		const vcs = new FakeVcs({
-			repoRoot: state().repoRoot,
 			diffRangeIgnoringWhitespace: hidden,
 		});
 		const routes = createReviewRoutes({
@@ -927,7 +926,6 @@ describe("review routes", () => {
 			rawDiff("src/whitespace.ts", "@@ -1 +1 @@\n-old \n+new\n"),
 		];
 		const vcs = new DeferredHiddenVcs({
-			repoRoot: state().repoRoot,
 			diffRangeIgnoringWhitespace: [],
 		});
 		const routes = createReviewRoutes({
@@ -1021,7 +1019,6 @@ describe("review routes", () => {
 		];
 		const hidden = canonical.slice(0, 1);
 		const vcs = new FakeVcs({
-			repoRoot: state().repoRoot,
 			diffRangeIgnoringWhitespace: hidden,
 		});
 		const routes = createReviewRoutes({
@@ -1073,7 +1070,6 @@ describe("review routes", () => {
 				rawDiff("src/app.ts", "@@ -1 +1 @@\n-old\n+new\n"),
 			];
 			const vcs = new FakeVcs({
-				repoRoot: state().repoRoot,
 				diffRangeIgnoringWhitespace: canonical.slice(1),
 			});
 			const create = () =>
@@ -1202,9 +1198,7 @@ describe("review routes", () => {
 		const approval = {
 			approved: true,
 			currentUser: "alice",
-			approvalsLeft: 0,
 			approvedBy: ["alice"],
-			rules: [],
 		};
 		let receivedRef: unknown;
 		const routes = createReviewRoutes({
@@ -1233,16 +1227,12 @@ describe("review routes", () => {
 		const approved = {
 			approved: true,
 			currentUser: "alice",
-			approvalsLeft: 0,
 			approvedBy: ["alice"],
-			rules: [],
 		};
 		const unapproved = {
 			approved: false,
 			currentUser: "alice",
-			approvalsLeft: 1,
 			approvedBy: [],
-			rules: [],
 		};
 		const routes = createReviewRoutes({
 			token,
@@ -2511,9 +2501,7 @@ describe("review routes", () => {
 					return {
 						approved: false,
 						currentUser: null,
-						approvalsLeft: null,
 						approvedBy: [],
-						rules: [],
 					};
 				},
 			},
@@ -2835,7 +2823,6 @@ describe("review routes", () => {
 			const store = new ReviewStore(paths);
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				log: [
 					{
 						sha: "commit-1",
@@ -2932,8 +2919,7 @@ describe("review routes", () => {
 			});
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 			});
 			const latest = {
 				...discussion,
@@ -3039,8 +3025,7 @@ describe("review routes", () => {
 			});
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 			});
 			let fetchDiscussions = true;
 			let discussionFetches = 0;
@@ -3143,8 +3128,7 @@ describe("review routes", () => {
 				sessionId: previous.chats[0]?.sessionId,
 			});
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: [
 					{
@@ -3263,8 +3247,7 @@ describe("review routes", () => {
 				},
 			];
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: nextDiff,
 			});
@@ -3331,8 +3314,7 @@ describe("review routes", () => {
 			const store = new ReviewStore(paths);
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
-				worktrees: [{ path: previous.worktreePath, ref: "head" }],
+				worktrees: [{ path: previous.worktreePath }],
 				mergeBase: "base-2",
 				diffRange: [
 					{
@@ -4806,11 +4788,8 @@ describe("prompt settings read API", () => {
 			const response = await routes(request(`/api/settings?t=${token}`));
 			expect(response.status).toBe(200);
 			const body = await response.json();
-			expect(body.slots).toHaveLength(13);
+			expect(body.slots).toHaveLength(10);
 			expect(body.slots.map((slot: { slot: string }) => slot.slot)).toEqual([
-				"commit-system",
-				"mr-code",
-				"mr-plan",
 				"review-layers-code",
 				"review-layers-plan",
 				"review-chat",
@@ -4996,7 +4975,7 @@ describe("prompt settings version write API", () => {
 			const changedText = "Edited commit prompt\n";
 
 			const saveResponse = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: changedText,
 					agent: "omp",
@@ -5010,13 +4989,15 @@ describe("prompt settings version write API", () => {
 				saved: true,
 			});
 			expect(
-				await Bun.file(join(dir, "commit-system", "default", "002.md")).text(),
+				await Bun.file(
+					join(dir, "review-explain-comment", "default", "002.md"),
+				).text(),
 			).toBe(
 				`---\nagent: omp\nmodel: sonnet\neffort: high\n---\n${changedText}`,
 			);
 
 			const unsupportedEffort = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: changedText,
 					agent: "omp",
@@ -5027,7 +5008,7 @@ describe("prompt settings version write API", () => {
 			expect(unsupportedEffort.status).toBe(400);
 
 			const duplicateResponse = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: `  ${changedText.trim()}  `,
 					agent: "omp",
@@ -5042,12 +5023,12 @@ describe("prompt settings version write API", () => {
 			});
 			expect(
 				await Bun.file(
-					join(dir, "commit-system", "default", "003.md"),
+					join(dir, "review-explain-comment", "default", "003.md"),
 				).exists(),
 			).toBe(false);
 
 			const rollbackResponse = await routes(
-				promptRequest("/api/prompts/commit-system/rollback", {
+				promptRequest("/api/prompts/review-explain-comment/rollback", {
 					preset: "default",
 					rev: 2,
 				}),
@@ -5055,23 +5036,27 @@ describe("prompt settings version write API", () => {
 			expect(rollbackResponse.status).toBe(200);
 			expect(await rollbackResponse.json()).toEqual({ version: 3 });
 			expect(
-				await Bun.file(join(dir, "commit-system", "default", "003.md")).text(),
+				await Bun.file(
+					join(dir, "review-explain-comment", "default", "003.md"),
+				).text(),
 			).toBe(
 				`---\nagent: omp\nmodel: sonnet\neffort: high\n---\n${changedText}`,
 			);
 
 			const resetResponse = await routes(
-				promptRequest("/api/prompts/commit-system/reset", {
+				promptRequest("/api/prompts/review-explain-comment/reset", {
 					preset: "default",
 				}),
 			);
 			expect(resetResponse.status).toBe(200);
 			expect(await resetResponse.json()).toEqual({ version: 4 });
 			expect(
-				await Bun.file(join(dir, "commit-system", "default", "004.md")).text(),
-			).toBe(DEFAULT_PROMPTS["commit-system"]);
+				await Bun.file(
+					join(dir, "review-explain-comment", "default", "004.md"),
+				).text(),
+			).toBe(DEFAULT_PROMPTS["review-explain-comment"]);
 			const resetPrompt = await routes(
-				request(`/api/prompts/commit-system?t=${token}`),
+				request(`/api/prompts/review-explain-comment?t=${token}`),
 			);
 			expect(await resetPrompt.json()).toMatchObject({
 				agent: null,
@@ -5093,7 +5078,7 @@ describe("prompt settings version write API", () => {
 			});
 
 			const first = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: "Same prompt",
 				}),
@@ -5101,7 +5086,7 @@ describe("prompt settings version write API", () => {
 			expect(await first.json()).toEqual({ version: 2, saved: true });
 
 			const metadataChange = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: "Same prompt",
 					agent: "claude",
@@ -5113,7 +5098,7 @@ describe("prompt settings version write API", () => {
 			});
 
 			const latest = await routes(
-				request(`/api/prompts/commit-system?t=${token}`),
+				request(`/api/prompts/review-explain-comment?t=${token}`),
 			);
 			expect(await latest.json()).toMatchObject({
 				text: "Same prompt",
@@ -5128,7 +5113,7 @@ describe("prompt settings version write API", () => {
 	test("uses active preset when save omits preset", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "mole-review-prompt-active-"));
 		try {
-			const presetDir = join(dir, "commit-system", "terse");
+			const presetDir = join(dir, "review-explain-comment", "terse");
 			await mkdir(presetDir, { recursive: true });
 			await writeFile(join(presetDir, "001.md"), "Terse prompt\n", "utf8");
 			const routes = createReviewRoutes({
@@ -5137,12 +5122,12 @@ describe("prompt settings version write API", () => {
 				promptSourceDir: dir,
 				config: {
 					jira: { enabled: false },
-					prompts: { "commit-system": "terse" },
+					prompts: { "review-explain-comment": "terse" },
 				},
 			});
 
 			const response = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					text: "Updated terse prompt\n",
 				}),
 			);
@@ -5173,7 +5158,7 @@ describe("prompt settings version write API", () => {
 			);
 			expect(unknownSlot.status).toBe(404);
 			const invalidAgent = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: "x",
 					agent: "gpt",
@@ -5185,7 +5170,9 @@ describe("prompt settings version write API", () => {
 			});
 
 			const missingPreset = await routes(
-				promptRequest("/api/prompts/commit-system/rollback", { rev: 1 }),
+				promptRequest("/api/prompts/review-explain-comment/rollback", {
+					rev: 1,
+				}),
 			);
 			expect(missingPreset.status).toBe(400);
 			expect(await missingPreset.json()).toEqual({
@@ -5193,7 +5180,7 @@ describe("prompt settings version write API", () => {
 			});
 
 			const nonNumericRevision = await routes(
-				promptRequest("/api/prompts/commit-system/rollback", {
+				promptRequest("/api/prompts/review-explain-comment/rollback", {
 					preset: "default",
 					rev: "1",
 				}),
@@ -5204,7 +5191,7 @@ describe("prompt settings version write API", () => {
 			});
 
 			const unknownPreset = await routes(
-				promptRequest("/api/prompts/commit-system/rollback", {
+				promptRequest("/api/prompts/review-explain-comment/rollback", {
 					preset: "missing",
 					rev: 1,
 				}),
@@ -5215,7 +5202,7 @@ describe("prompt settings version write API", () => {
 			});
 
 			const resetWithoutPreset = await routes(
-				promptRequest("/api/prompts/commit-system/reset", {}),
+				promptRequest("/api/prompts/review-explain-comment/reset", {}),
 			);
 			expect(resetWithoutPreset.status).toBe(400);
 			expect(await resetWithoutPreset.json()).toEqual({
@@ -5235,7 +5222,7 @@ describe("prompt settings version write API", () => {
 			});
 
 			const saved = await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: "x",
 					agent: "codex",
@@ -5244,7 +5231,7 @@ describe("prompt settings version write API", () => {
 			expect(saved.status).toBeLessThan(300);
 
 			const active = await routes(
-				request(`/api/prompts/commit-system?t=${token}`),
+				request(`/api/prompts/review-explain-comment?t=${token}`),
 			);
 			expect(active.status).toBe(200);
 			expect((await active.json()).agent).toBe("codex");
@@ -5269,7 +5256,7 @@ describe("prompt settings preset API", () => {
 			});
 			const latestText = "Latest commit prompt\n";
 			await routes(
-				promptRequest("/api/prompts/commit-system", {
+				promptRequest("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: latestText,
 					agent: "omp",
@@ -5278,7 +5265,7 @@ describe("prompt settings preset API", () => {
 			);
 
 			const createResponse = await routes(
-				promptRequest("/api/prompts/commit-system/presets", {
+				promptRequest("/api/prompts/review-explain-comment/presets", {
 					name: "terse",
 				}),
 			);
@@ -5291,7 +5278,7 @@ describe("prompt settings preset API", () => {
 			);
 
 			const activeResponse = await routes(
-				request(`/api/prompts/commit-system?t=${token}`),
+				request(`/api/prompts/review-explain-comment?t=${token}`),
 			);
 			expect(activeResponse.status).toBe(200);
 			const active = (await activeResponse.json()) as {
@@ -5305,11 +5292,13 @@ describe("prompt settings preset API", () => {
 				model: "sonnet",
 			});
 			expect(
-				await Bun.file(join(dir, "commit-system", "terse", "001.md")).text(),
+				await Bun.file(
+					join(dir, "review-explain-comment", "terse", "001.md"),
+				).text(),
 			).toBe(`---\nagent: omp\nmodel: sonnet\n---\n${active.text}`);
 
 			const duplicateResponse = await routes(
-				promptRequest("/api/prompts/commit-system/presets", {
+				promptRequest("/api/prompts/review-explain-comment/presets", {
 					name: "terse",
 				}),
 			);
@@ -5319,7 +5308,7 @@ describe("prompt settings preset API", () => {
 			});
 
 			const invalidResponse = await routes(
-				promptRequest("/api/prompts/commit-system/presets", {
+				promptRequest("/api/prompts/review-explain-comment/presets", {
 					name: "Bad Name",
 				}),
 			);
@@ -5347,14 +5336,14 @@ describe("prompt settings preset API", () => {
 			});
 
 			const createResponse = await routes(
-				promptRequest("/api/prompts/commit-system/presets", {
+				promptRequest("/api/prompts/review-explain-comment/presets", {
 					name: "terse",
 				}),
 			);
 			expect(createResponse.status).toBe(200);
 
 			const activateResponse = await routes(
-				promptRequest("/api/prompts/commit-system/active", {
+				promptRequest("/api/prompts/review-explain-comment/active", {
 					preset: "terse",
 				}),
 			);
@@ -5362,26 +5351,28 @@ describe("prompt settings preset API", () => {
 			expect(await activateResponse.json()).toEqual({
 				activePreset: "terse",
 			});
-			expect(persisted).toEqual([{ prompts: { "commit-system": "terse" } }]);
+			expect(persisted).toEqual([
+				{ prompts: { "review-explain-comment": "terse" } },
+			]);
 
 			const missingResponse = await routes(
-				promptRequest("/api/prompts/commit-system/active", {
+				promptRequest("/api/prompts/review-explain-comment/active", {
 					preset: "nope",
 				}),
 			);
 			expect(missingResponse.status).toBe(400);
 			expect(await missingResponse.json()).toEqual({
-				error: "Prompt preset 'nope' not found for commit-system",
+				error: "Prompt preset 'nope' not found for review-explain-comment",
 			});
 
 			const invalidResponse = await routes(
-				promptRequest("/api/prompts/commit-system/active", {
+				promptRequest("/api/prompts/review-explain-comment/active", {
 					preset: "Bad Name",
 				}),
 			);
 			expect(invalidResponse.status).toBe(400);
 			expect(await invalidResponse.json()).toEqual({
-				error: "Prompt preset 'Bad Name' not found for commit-system",
+				error: "Prompt preset 'Bad Name' not found for review-explain-comment",
 			});
 		} finally {
 			await rm(dir, { recursive: true, force: true });
@@ -5402,14 +5393,14 @@ describe("prompt settings preset API", () => {
 			});
 
 			const createResponse = await routes(
-				promptRequest("/api/prompts/commit-system/presets", {
+				promptRequest("/api/prompts/review-explain-comment/presets", {
 					name: "terse",
 				}),
 			);
 			expect(createResponse.status).toBe(200);
 
 			const activateResponse = await routes(
-				promptRequest("/api/prompts/commit-system/active", {
+				promptRequest("/api/prompts/review-explain-comment/active", {
 					preset: "terse",
 				}),
 			);

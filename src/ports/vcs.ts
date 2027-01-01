@@ -1,6 +1,5 @@
 export interface WorktreeInfo {
 	path: string;
-	ref: string;
 }
 
 export interface FileDiff {
@@ -33,10 +32,6 @@ export interface LogQuery {
 	maxCount?: number;
 }
 
-export interface TouchAuthor {
-	author: string;
-	count: number;
-}
 export interface AddWorktreeInput {
 	repoRoot: string;
 	path: string;
@@ -44,24 +39,6 @@ export interface AddWorktreeInput {
 }
 
 export interface Vcs {
-	currentBranch(): Promise<string>;
-	defaultBranch(): Promise<string>;
-	hasStagedChanges(): Promise<boolean>;
-	stagedDiff(): Promise<FileDiff[]>;
-	commit(message: string): Promise<{ sha: string }>;
-	push(opts: { setUpstream: boolean; branch: string }): Promise<void>;
-	commitsAhead(base: string): Promise<CommitMeta[]>;
-	rangeDiff(base: string): Promise<FileDiff[]>;
-	mergeBaseDiff(base: string): Promise<FileDiff[]>;
-	hasUpstream(branch: string): Promise<boolean>;
-	isAheadOfUpstream(branch: string): Promise<boolean>;
-	changedFiles(base: string): Promise<string[]>;
-	touchAuthorsForFiles(
-		files: string[],
-		maxCount?: number,
-	): Promise<TouchAuthor[]>;
-	recentAuthors(maxCount?: number): Promise<string[]>;
-	repoRoot(): Promise<string>;
 	log(opts: LogQuery): Promise<CommitMeta[]>;
 	cloneRepo(remoteUrl: string, destination: string): Promise<void>;
 	fetchRef(repoRoot: string, remote: string, ref: string): Promise<void>;
@@ -81,7 +58,5 @@ export interface Vcs {
 		path: string,
 	): Promise<string | null>;
 	worktrees(repoRoot: string): Promise<WorktreeInfo[]>;
-	removeWorktree(path: string, repoRoot: string): Promise<void>;
 	forceRemoveWorktree(path: string, repoRoot: string): Promise<void>;
-	showWorktreeStatus(repoRoot: string, worktreePath: string): Promise<string>;
 }

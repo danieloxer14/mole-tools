@@ -209,18 +209,6 @@ describe("review effort selection", () => {
 
 	test("explicit agent with null fields does not inherit another agent defaults", () => {
 		const config = ConfigSchema.parse({
-			providers: {
-				ollama: {
-					provider: "ollama",
-					baseUrl: "http://localhost:11434",
-				},
-			},
-			models: {
-				commit: { provider: "ollama", name: "qwen3.6" },
-				mergeRequest: { provider: "ollama", name: "qwen3.6" },
-			},
-			jira: { enabled: false },
-			diff: { ignore: [] },
 			review: {
 				agent: "omp",
 				binary: "custom-omp",

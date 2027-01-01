@@ -55,18 +55,18 @@ export interface ReviewFreshnessInput {
 	state: ReviewState;
 	mr: Pick<ReviewMergeRequest, "headSha">;
 }
-export interface ReviewRevisionInput {
+interface ReviewRevisionInput {
 	vcs: Vcs;
 	repoRoot: string;
 	mr: Pick<ReviewMergeRequest, "headSha" | "targetBranch" | "diffRefs">;
 }
 
-export interface ReviewRevision {
+interface ReviewRevision {
 	mergeBaseSha: string;
 	diffRefs: ReviewDiffRefs;
 }
 
-export async function prepareReviewRevision(
+async function prepareReviewRevision(
 	input: ReviewRevisionInput,
 ): Promise<ReviewRevision> {
 	// GitLab's diff base is authoritative; local target branches may be stale.
@@ -117,7 +117,7 @@ export interface ReviewSyncInput {
 	previousDiff?: FileDiff[];
 }
 
-export interface ResolveRepoInput {
+interface ResolveRepoInput {
 	vcs: Vcs;
 	ref: MrRef;
 	cwd?: string;
@@ -183,9 +183,7 @@ function remoteMatches(ref: MrRef, remote: string | null): boolean {
 	return normalizeRemote(remote) === normalizeRemote(reviewRemoteUrl(ref));
 }
 
-export async function resolveReviewRepo(
-	input: ResolveRepoInput,
-): Promise<string> {
+async function resolveReviewRepo(input: ResolveRepoInput): Promise<string> {
 	const cwd = input.cwd ?? process.cwd();
 	const paths = input.paths ?? getReviewPaths(input.ref);
 	let cwdRemote: string | null = null;

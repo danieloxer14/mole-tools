@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatCommandHelp } from "../../src/features/help/format";
-import { reviewFeature } from "../../src/features/review";
 import { getReviewPaths } from "../../src/features/review/paths";
 import { createReviewRoutes } from "../../src/features/review/routes";
 import {
@@ -130,7 +128,6 @@ describe("review feature", () => {
 		try {
 			const paths = getReviewPaths(ref, join(dir, "config.json"));
 			const vcs = new FakeVcs({
-				repoRoot: "/workspace/repo",
 				remoteUrl: "git@gitlab.example.com:group/api.git",
 				mergeBase: "merge-base",
 				diffRange: [
@@ -192,7 +189,6 @@ describe("review feature", () => {
 		try {
 			const paths = getReviewPaths(ref, join(dir, "config.json"));
 			const vcs = new FakeVcs({
-				repoRoot: "/workspace/repo",
 				remoteUrl: "git@gitlab.example.com:group/api.git",
 				mergeBase: "merge-base",
 				diffRange: [],
@@ -240,7 +236,6 @@ describe("review feature", () => {
 			const store = new ReviewStore(paths);
 			await store.write(previous);
 			const vcs = new FakeVcs({
-				repoRoot: previous.repoRoot,
 				diffRange: [
 					{
 						path: "src/app.ts",
@@ -289,7 +284,6 @@ describe("review feature", () => {
 		try {
 			const paths = getReviewPaths(ref, join(dir, "config.json"));
 			const vcs = new FakeVcs({
-				repoRoot: "/workspace/other",
 				diffRange: [],
 			});
 			await setupReview({ vcs, ref, mr, cwd: "/workspace/other", paths });
@@ -316,7 +310,7 @@ describe("review feature", () => {
 					layerError: "Error: Unknown tool in --tools: list.",
 				}),
 			);
-			const vcs = new FakeVcs({ repoRoot: "/workspace/repo", diffRange: [] });
+			const vcs = new FakeVcs({ diffRange: [] });
 			const result = await setupReview({
 				vcs,
 				ref,
@@ -478,25 +472,5 @@ describe("review feature", () => {
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
-	});
-
-	test("help shows review URL as positional and review flags", () => {
-		const result = formatCommandHelp([reviewFeature], "review");
-		if (!result.ok) throw new Error("review help missing");
-		expect(result.text).toContain(
-			"mole-tools review <mr-url> [--mode code|plan] [--no-open] [--refresh]",
-		);
-		expect(result.text).not.toContain("--url");
-		expect(result.text).toContain("--mode <mode>");
-		expect(result.text).toContain(
-			"mole-tools review https://gitlab.com/acme/api/-/merge_requests/42",
-		);
-		expect(result.text).toContain(
-			"mole-tools review https://gitlab.com/acme/api/-/merge_requests/42 --mode plan",
-		);
-		expect(result.text).toContain(
-			"mole-tools review https://github.com/acme/api/pull/42",
-		);
-		expect(result.text).not.toContain("mole-tools review mole-tools review");
 	});
 });

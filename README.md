@@ -1,6 +1,6 @@
 # mole-tools
 
-Global CLI for common git/dev workflows. AI-powered commit messages and merge requests — running fast against your local Ollama or any configured provider.
+Interactive review of a GitLab merge request or a GitHub pull request, in a local web UI on your computer.
 
 ## Install
 
@@ -12,73 +12,31 @@ Installs the `mole-tools` binary to `/usr/local/bin` (macOS arm64 only).
 
 Run the same command again to update an existing installation.
 
+## Use
+
+```bash
+mole-tools review <mr-or-pr-url>     # see "Review" below for the options
+mole-tools --help                    # the commands
+mole-tools review --help             # the options of review
+mole-tools --version
+```
+
+Before the first review, set up a host CLI and an agent: see [Review-agent setup](#review-agent-setup).
+
 ---
 
-## Init
+## Configuration
 
-### Generation Prerequisites
-
-`commit` and `merge-request` use a model route from `models`, which defaults to
-local Ollama. Install and start Ollama, then pull the route's configured model:
-
-```bash
-brew install ollama                   # or download from https://ollama.com
-ollama pull gemma4:12b
-```
-
-The default Ollama URL is `http://localhost:11434`. Start the server before
-using generation features.
-
-`review` does **not** use `models` or Ollama. It uses its separately configured
-OMP, Claude, or Codex review agent; see [Review-agent setup](#review-agent-setup).
-
-### Bootstrap Configuration
-
-```bash
-mole-tools init
-```
-
-Writes a default config template to `~/.config/mole-tools/config.json`. If a config already exists you are prompted before overwriting. This command does not require any prior configuration — it is the entry point for first-time setup. A configuration-backed feature also creates the default template automatically when no config exists; `help` and `--version` bypass config loading.
+A `review` without a config file writes a default one to `~/.config/mole-tools/config.json`, and goes on.
 
 ### Configuration Reference
 
 Location: `~/.config/mole-tools/config.json`
 JSONC (JSON with `//` comments) is supported natively.
 
-#### Providers — Where AI Runs
-
-```jsonc
-{
-  "providers": {
-    "ollama": {
-      "baseUrl": "http://localhost:11434"
-    },
-    "pi": {
-      "binary": "pi",
-      "projectRoot": "../../optional/path"   // optional — defaults to current dir
-    }
-  }
-}
-```
-
-Each provider is given a key (e.g. `ollama`, `pi`) referenced later by model routes. Unknown fields are rejected at load time. The loader also normalizes supported legacy configurations during upgrade; see [Upgrading](#upgrading).
-
-#### Models — What Each Feature Uses
-
-```jsonc
-{
-  "models": {
-    "commit":       { "provider": "ollama", "name": "gemma4:12b" },
-    "mergeRequest": { "provider": "ollama", "name": "gemma4:12b" }
-  }
-}
-```
-
-Every route is **required** and must reference an existing provider key. If a route is missing, the tool fails at startup.
-
 #### Review — Agent and Model Selection
 
-Review-agent selection is independent of `models`. `review.model` is passed to the selected review agent (`omp --model <name>`, `claude --model <name>`, or `codex exec -m <name>`); it does not configure Ollama. Omit `review` to use the default Claude agent and binary; Claude reviews then pass `--model opus`, which Claude CLI resolves to its latest Opus alias. Effort remains at the CLI default unless configured.
+`review.model` is passed to the selected review agent (`omp --model <name>`, `claude --model <name>`, or `codex exec -m <name>`). Omit `review` to use the default Claude agent and binary; Claude reviews then pass `--model opus`, which Claude CLI resolves to its latest Opus alias. Effort remains at the CLI default unless configured.
 
 ```jsonc
 // OMP: choose a model visible to the selected OMP executable.
@@ -135,7 +93,7 @@ also be entered, or left blank to use Codex's configured default.
 
 Effort is optional. OMP accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, and `auto`; model discovery narrows the dropdown to supported values. Claude accepts `low`, `medium`, `high`, `xhigh`, and `max`. Codex accepts model-specific reasoning levels. Unset effort sends no effort option.
 
-Each prompt field overrides its corresponding General default independently when Agent is **Default**. An explicit prompt agent uses only that version's model and effort; blank values send no corresponding option except Claude's model, which defaults to `--model opus` (the latest Opus CLI alias). Explicit model values are forwarded unchanged, without borrowing another agent's global defaults. New chats, including Explain chats, persist the effective agent/model/effort at creation; later settings or prompt edits do not rebind them. Older prompt versions and bound chats without effort remain unset and continue without an effort option. An unbound legacy chat with existing transcript binds current global defaults at its next turn. Commit and merge-request prompts continue to use `models.*` routes and ignore review prompt metadata.
+Each prompt field overrides its corresponding General default independently when Agent is **Default**. An explicit prompt agent uses only that version's model and effort; blank values send no corresponding option except Claude's model, which defaults to `--model opus` (the latest Opus CLI alias). Explicit model values are forwarded unchanged, without borrowing another agent's global defaults. New chats, including Explain chats, persist the effective agent/model/effort at creation; later settings or prompt edits do not rebind them. Older prompt versions and bound chats without effort remain unset and continue without an effort option. An unbound legacy chat with existing transcript binds current global defaults at its next turn.
 
 Review chat turns use read-only inspection tools (`read`, `grep`, `glob`, `bash`) for OMP and Claude; Bash is limited by prompt policy to read-only commands. Codex review chats run in its `read-only` sandbox, with the review working directory marked `untrusted` to prevent project-local Codex configuration from granting reviewed code access to local MCP commands or broader workspace/network permissions. In all Codex turns, commands run inside the sandbox without approval, and requests to leave the sandbox are refused. Codex layer and comment-from-chat turns run in `workspace-write` with the review output directory added via `--add-dir`; the review worktree is writable to Codex in those turns, so prompt policy is the guard, as for OMP's `bash` tool. This write access is an intentional exception to the read-only review boundary, limited to those turns.
 One-pager generation persists Markdown returned by the agent through the host app: Claude and Codex write only within the temporary run directory, while OMP returns Markdown without file-write tools. For one-pager chat, Claude receives Read/Grep/Glob and Write/Edit scoped to the document directory; Codex uses a read-only profile with writes scoped to the document directory; OMP receives read/grep/glob without write tools and stays read-only. Codex one-pager generation and chat scoped-write turns deliberately use `--ignore-user-config --strict-config`: user `config.toml` settings, including provider and default model, are not loaded. The one-pager prompt version can select Codex agent/model/effort, but cannot configure provider. If you rely on a non-default Codex provider or other user-config settings, ensure scoped turns can run without user config.
@@ -159,12 +117,6 @@ Prompt versions can select an agent and model independently. A version whose age
   "diff": {
     "ignore": ["*.lock", "pnpm-lock.yaml", "bun.lockb", "package-lock.json", "*.snap"]
   },
-  "autoReviewer": { "username": "your-handle" },
-  "dynamicEnvRepos": ["org/repo"],
-  "dynamicEnvScript": "hack/local/dynamic-env.sh",
-  "worktreePrune": {
-    "baseDir": "~/repos"
-  },
   "review": {
     "agent": "claude",                       // "omp", "claude", or "codex"; default "claude"
     "binary": "claude",                     // optional binary override
@@ -172,54 +124,22 @@ Prompt versions can select an agent and model independently. A version whose age
     "layerTimeoutSeconds": 600,
     "largeFileLineThreshold": 800,
     "maxLayerPromptBytes": 100000
-  },
-  "reviewBabysitter": {
-    "intervalSeconds": 900,
-    "scheduleTimes": ["09:00", "12:00", "15:00"],
-    "assignees": ["review-owner"],
-    "aiReviewerUsername": "ai-reviewer",
-    "promptFile": "~/.config/mole-tools/prompts/review-babysitter.md",
-    "model": "review-model",
-    "webhookUrlEnv": "SLACK_WEBHOOK_URL",
-    "maxChangedLines": 250,
-    "maxChangedFiles": 10,
-    "denyPathsByProject": {
-      "group/repo": ["src/auth/**", "infra/**"]
-    }
   }
 }
 ```
 
 | Field | Purpose |
 |---|---|
-| `reviewBabysitter.intervalSeconds` | Seconds between completed scans; defaults to `900`, minimum `60`. Ignored when `scheduleTimes` is set. |
-| `reviewBabysitter.scheduleTimes` | Optional list of 24-hour `HH:MM` local times (e.g. `["09:00", "12:00", "15:00"]`); scans run only at these times instead of every `intervalSeconds`, and the first scan waits for the next one. |
-| `reviewBabysitter.assignees` | Required GitLab handles; every opened MR is retained when any assignee matches case-insensitively. |
-| `reviewBabysitter.aiReviewerUsername` | Non-system note author proving AI review completion after `ai-review` label is absent. |
-| `reviewBabysitter.promptFile` + `model` | Prompt file and required OMP model used for isolated, read-only risk assessment. |
-| `reviewBabysitter.webhookUrlEnv` | Environment-variable name containing one Slack incoming webhook URL; URL never belongs in config. |
-| `reviewBabysitter.maxChangedLines` / `maxChangedFiles` | Strict upper bounds (defaults `250` / `10`); equality is allowed. |
-| `reviewBabysitter.denyPathsByProject` | Exact GitLab project-path map. Every project needs an entry; `[]` explicitly allows no denied paths, while matching any glob blocks approval. |
-
-| Field | Purpose |
-|---|---|
-| `jira.enabled` + creds | Auto-fetches Jira issue details when a ticket key (e.g. `PROJ-123`) is found in the branch name. Used by both `commit` and `merge-request`. |
+| `jira.enabled` + creds | Layers read the Jira issue when a ticket key (e.g. `PROJ-123`) is in the source branch name or the title. |
 | `jira.branchPattern` | Regex to extract ticket keys. Default: `[A-Z]+-[0-9]+` |
-| `diff.ignore` | File globs excluded from diffs shown to the LLM before generating messages or MR descriptions. |
-| `autoReviewer.username` | Enables the "add auto-reviewer?" prompt during merge-request generation. |
-| `dynamicEnvRepos` + `dynamicEnvScript` | After creating an MR, repos listed here get an optional dynamic-environment handoff. |
-| `worktreePrune.baseDir` | Persisted default base directory scanned by `worktree-prune`. |
-| `review.agent` | Selects the independent review adapter (`omp`, `claude`, or `codex`); defaults to `claude`. |
+| `diff.ignore` | File globs whose changes the agent does not get. The review lists the files and shows their diff on request. |
+| `review.agent` | Selects the review adapter (`omp`, `claude`, or `codex`); defaults to `claude`. |
 | `review.binary` | Optional executable name/path. Defaults to selected agent name. |
 | `review.model` | Optional model name for the selected review agent, forwarded as `omp --model <name>`, `claude --model <name>`, or `codex exec -m <name>`. |
 | `review.effort` | Optional agent-specific effort; forwarded as OMP `--thinking`, Claude `--effort`, or Codex `-c model_reasoning_effort=<level>`. Unset keeps CLI default. |
 | `review.layerTimeoutSeconds` | Maximum seconds for one layer-guide run; default `600`. |
 | `review.largeFileLineThreshold` | Diff-line count above which a file starts collapsed; default `800`. |
 | `review.maxLayerPromptBytes` | Maximum UTF-8 bytes sent to one layer-guide run; default `100000`. |
-
-`reviewBabysitter` is optional for other commands, but the babysitter command
-rejects startup when its block is absent. Unknown nested keys and invalid limits
-are rejected while loading config.
 
 ### Prompts — Presets and Versions
 
@@ -234,8 +154,7 @@ Prompt presets and their version history live beside `config.json`:
             └── NNN.md
 ```
 
-The prompt slots are `commit-system`, `mr-code`, `mr-plan`,
-`review-layers-code`, `review-layers-plan`, `review-chat`,
+The prompt slots are `review-layers-code`, `review-layers-plan`, `review-chat`,
 `review-explain-comment`, `review-comment-from-chat`, `review-importance`,
 `review-file-summary`, `review-one-pager`, `review-one-pager-chat`, and `review-flows`. The one-pager slots appear in
 **Settings > Prompts** only when **Settings > Features > One pager** is on, and `review-flows` only when **Flows** is on.
@@ -253,9 +172,7 @@ Flows prompt only when **Flows** is on.
 General review defaults are in **General**. Saving a prompt creates a new
 version, **Roll back** copies an older version forward as a new latest version,
 and **Reset** writes the shipped default as a new version. This history is
-append-only: mole-tools never deletes prompt versions. The `commit-system`,
-`mr-code`, and `mr-plan` presets are selected in `config.json`'s `prompts` map;
-their text edits still live under `~/.config/mole-tools/prompts/`.
+append-only: mole-tools never deletes prompt versions.
 
 Updated shipped defaults replace eligible `default/001.md` files when v1 is
 the preset's only version. Hand-edited plain-text v1 files cannot be
@@ -268,16 +185,15 @@ apply updated layer prompts to cached layers.
 
 
 Existing flat prompt files migrate lazily, once on first access of their slot:
-`prompts/<slot>.md` becomes `<slot>/default/001.md`. The former
-`prompts/mr-system.md` migrates to `mr-code/default/001.md` only when
-`mr-code.md` is absent. Do not move these files manually; the first read
-preserves their text in the new layout. `mr-system` is no longer a prompt slot.
+`prompts/<slot>.md` becomes `<slot>/default/001.md`. Do not move these files
+manually; the first read preserves their text in the new layout.
 
 Activating a preset, changing review-agent settings, changing the color theme,
 or floating, docking, collapsing, or opening the agent panel persists the choice
 with `updateConfig`. That helper rewrites
 `config.json` and does not preserve comments, so keep important notes outside
-the generated config.
+the generated config. It keeps all settings, also those that mole-tools does not
+know.
 
 User-authored review skills are stored separately under
 `~/.config/mole-tools/skills/<name>/`:
@@ -309,13 +225,10 @@ Review default. For an explicitly selected Claude agent, blank Model uses
 `--model opus` (the latest Opus CLI alias) and blank Effort uses the Claude
 CLI default. Other explicitly selected agents use their CLI defaults for blank
 Model or Effort. Older versions without effort keep it unset. Review
-effort uses OMP `--thinking`, Claude `--effort`, or Codex `-c model_reasoning_effort=<level>` (available Codex levels vary by model); unset means no effort flag. Frontmatter is ignored by commit and MR prompts, which continue to use their `models.*` LLM routes.
+effort uses OMP `--thinking`, Claude `--effort`, or Codex `-c model_reasoning_effort=<level>` (available Codex levels vary by model); unset means no effort flag.
 
 | Slot | Used by | Customise for |
 |---|---|---|
-| `commit-system` | `commit` | Commit-message tone and repository conventions. |
-| `mr-code` | `merge-request` default `--mode code` | Code-change MR title, description format, and repository conventions. |
-| `mr-plan` | `merge-request --mode plan` | Implementation-plan purpose, scope, and decisions. |
 | `review-layers-code` | `review` default `--mode code` | Ordered end-to-end runtime boundaries and test coverage for code review. |
 | `review-layers-plan` | `review` default `--mode plan` | Architecture decisions, deliverable completeness, and acceptance-criteria testability for plan review. |
 | `review-chat` | Review UI chat | Chat-review behavior and response format. |
@@ -334,71 +247,16 @@ relax those constraints.
 
 #### Upgrading
 
-Legacy flat prompt files migrate automatically on first access as described
-above. Configs written by earlier versions that contain unsupported fields
-must still be migrated to the current `providers`/`models` shape before
-startup; otherwise startup fails with `Invalid config at <path>`.
-
-
----
-
-## Features
-
-Every feature supports the `help` command:
-
-```bash
-mole-tools help                     # list all commands with short descriptions
-mole-tools help <command>           # detailed help for a specific command (usage, options, notes)
-```
-
-### `commit` — Generate Commit Messages
-
-Generates a Conventional Commits message from your staged git changes and runs the commit.
-
-```bash
-mole-tools commit                           # interactive: review → accept / edit / reject → push?
-mole-tools commit --context "short note"    # extra inline guidance for the LLM
-mole-tools commit --auto                    # non-interactive local commit, no prompts, no push
-```
-
-| Option | Description |
-|---|---|
-| `--context <text>` | Invocation-scoped guidance sent to the LLM alongside the diff. Does not change your stored prompts. |
-| `--auto` | Skips all interactive prompts and never pushes. Useful in scripts or CI. |
-
-**How it works.** Fetches staged diff → optionally fetches Jira issue details from branch name → sends everything (diff + context + active prompt preset) to the configured model → formats the message → you accept / edit / reject → committed locally → optional push. If your branch name matches the configured Jira pattern, issue title and description are included in the generation prompt automatically.
-
-**Configuration.** Uses the `commit` model route from `config.json`. The active
-`commit-system` prompt preset supplies the system prompt; set it in the
-`prompts` map. Settings **Prompts** manages the seven standard review prompt
-slots and `review-one-pager` plus `review-one-pager-chat` only when **Settings >
-Features > One pager** is on; it does not change commit prompt configuration.
-
+mole-tools is a review tool only. The other commands and their settings are gone:
+`providers`, `models`, `dynamicEnvRepos`, `dynamicEnvScript`, `autoReviewer`,
+`worktreePrune`, `reviewBabysitter`, and the prompts of `commit` and
+`merge-request`. An old config file still works: mole-tools ignores these
+settings and does not remove them. Saved prompt files stay on disk. Legacy flat
+prompt files migrate automatically on first access as described above.
 
 ---
 
-### `merge-request` — Generate Merge Requests (GitLab) and Pull Requests (GitHub)
-
-Creates a merge-request or pull-request candidate from the current branch, commits any staged changes first (reusing `commit` under the hood), then pushes and opens it on the detected host.
-
-The host is detected from the `origin` remote: `github.com` uses `gh`; any other or unreadable origin uses `glab`. GitHub Enterprise origins are treated as GitLab for `merge-request`.
-
-```bash
-mole-tools merge-request                              # code-description flow (default)
-mole-tools merge-request --mode plan                  # implementation-plan description
-mole-tools merge-request --context "migration risk"   # extra inline guidance
-```
-
-| Option | Description |
-|---|---|
-| `--mode <code|plan>` | Description prompt mode. Defaults to `code`; `plan` frames an implementation plan by purpose, scope, and decisions. |
-| `--context <text>` | Extra guidance for both the commit-phase and MR-description generation. |
-
-**How it works.** Detects the host from `origin` → preflight host connection → if staged changes exist, commits them first → pushes branch → collects diff against default branch → fetches Jira issue if present → generates title + description → interactive reviewer selection (with optional auto-reviewer from config) → draft toggle → confirm and create. For repos listed in `dynamicEnvRepos`, an optional dynamic-environment handoff script is offered after creation.
-**Configuration.** Uses the `mergeRequest` model route. The active `mr-code` or `mr-plan` prompt preset supplies the description prompt; set it in `config.json`'s `prompts` map, since the overlay manages the five review slots. Requires authenticated `gh` for GitHub origins or `glab` for GitLab origins.
-
-
----
+## Review
 
 ### `review` — Interactive GitLab Merge-Request and GitHub Pull-Request Review
 
@@ -465,7 +323,7 @@ alias), while blank Effort uses the Claude CLI default. Other explicit prompt
 agents use their CLI defaults for blank Model or Effort. New chats,
 including Explain chats, bind agent/model/effort once; existing bindings do not
 change when settings change. Legacy prompt versions and chats without effort
-keep it unset. Commit and MR prompts remain on their `models.*` routes.
+keep it unset.
 
 The **General** tab shows the installed version as small grey text at the bottom-left. Each `mole-tools review` launch silently checks GitHub's public `releases.json` catalog in the background; the browser reads the result from token-protected `GET /api/version`. When a newer version is available, the review header shows **Update X.Y.Z available**, and its release notes open automatically once per version. Close the dialog and select the header button to reopen it manually. A failed catalog fetch is silent: no update button or release notes appear.
 
@@ -737,147 +595,18 @@ tools; Codex chat uses a `read-only` sandbox. Codex layer and comment-from-chat
 turns run in `workspace-write`, so the review worktree is also writable; prompt
 policy is the guard against editing code under review. The worktree persists
 for restart and is not auto-removed when the CLI exits; clean deliberately with
-`mole-tools worktree-prune` after checking path and any local work.
+`git worktree remove` after checking path and any local work.
 
 **Configuration.** `review.agent` selects `claude` (default), `omp`, or `codex`; `review.binary` selects a non-default executable, `review.model` selects the model, and optional `review.effort` selects agent-specific effort. General and per-prompt controls, catalog sources, and Claude entitlement limits are described in [the interactive review spec](specs/review/interactive-review.md) and [ADR 0005](docs/adr/0005-review-agent-port.md). Layer output and chat state persist per MR below `~/.config/mole-tools/reviews/`. Requires authenticated `glab` (GitLab) or `gh` (GitHub) for the review URL's host, plus the selected agent binary on `PATH`.
 
 #### GitHub limitations
 
-- `review-babysitter` remains GitLab-only.
-- GitHub Enterprise origins are not detected as GitHub for `merge-request`;
-  they use `glab` as GitLab.
 - GitHub description images are not proxied; private images may not render.
 - Threads show at most 100 comments each.
 - Unapprove dismisses your approving review and may require repository
   permission. Errors are shown.
 - LEFT-side comments on renamed files may be rejected by GitHub; the draft is
   marked failed.
-
-### `review-babysitter` — Periodic Safe Merge-Request Approval
-
-Runs a serial monitor over every opened GitLab merge request visible to
-authenticated `glab`, retaining requests assigned to one of the configured
-handles. It starts one scan immediately, then waits until that scan finishes
-before sleeping for `reviewBabysitter.intervalSeconds` (default `900` seconds,
-minimum `60`). When `reviewBabysitter.scheduleTimes` lists 24-hour `HH:MM`
-local times instead, scans run only at those times: the first scan waits for
-the next configured time rather than starting immediately, and
-`intervalSeconds` is ignored. `SIGINT` or `SIGTERM` finishes the active
-request and report, then stops without starting another scan.
-
-```bash
-export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/…'
-mole-tools review-babysitter
-```
-
-Startup requires `reviewBabysitter`, authenticated `glab`, an available OMP
-binary/model, and the environment variable named by `webhookUrlEnv`. The
-webhook URL is never written to config or reports. Each scan sends one Slack
-message with a summary header plus one readable two-line entry per checked
-merge request; notifier failure is logged and does not stop later scans. No
-matching requests produce a zero-count summary and `ℹ️ No matching open MRs.`.
-
-AI review lifecycle is label-driven: a missing completion note queues exactly
-one additive `ai-review` label; a present label reports that review is in
-progress; completion requires the label to be absent and a non-system note from
-`aiReviewerUsername`. A healthy MR blocked only by a merge dependency also
-queues this review before the dependency merges; it never gets assessed or
-approved while dependency-blocked. Standalone global MR notes (`individual_note`)
-do not count as open threads; only unresolved threaded discussions with
-non-system notes block approval. Draft requests, conflicts, unsafe mergeability,
-failed/pending/manual/unknown pipelines,
-unreadable diffs, renamed or copied files, configured change/file limits,
-missing deny-list entries, or denied paths block approval. An MR with no
-configured pipeline is not treated as a failing or pending pipeline. Limits
-default to `250` changed lines and
-`10` files, and equality is allowed. Every project needs an exact
-`denyPathsByProject` entry; use `[]` to explicitly deny no paths.
-`diff.ignore` does not weaken these checks. If authenticated auto-approver
-approval already exists, or GitLab reports `approvals_left: 0`, diff,
-deny-list, and AI gates are skipped; merge blockers and remaining approval
-requirements are still reported.
-
-Risk assessment runs OMP with the configured prompt/model in a transient
-detached MR-head worktree, without write tools. Only an exact final
-`VERDICT: LOW — <reason>` permits the current authenticated GitLab user to
-approve. Medium/high, malformed, unavailable, timeout, or GitLab approval
-failures never claim approval. When approval succeeds but additional required
-approvals remain, the report states how many remain. Report entries use
-first-match precedence:
-
-```text
-*PR Babysitter — Scan summary*
-Checked: <count> PRs | Approved: <count> | Blocked: <count> | Waiting: <count>
-
-<url|title> — @<assignee>[, @<assignee>...]
-<emoji> <friendly instruction>
-```
-
-Global rows are mutually exclusive. Per-MR rows are evaluated in numbered
-order; only the first matching row is rendered.
-
-| Priority | First matching input MR state | Result line |
-|---:|---|---|
-| Global | No matching MRs | `ℹ️ No matching open MRs.` |
-| Global | Global GitLab discovery failure | `❌ GitLab scan failed: <safe error>. Check GitLab access.` |
-| 1 | Draft | `⏭️ This MR is draft. Mark it ready when work is ready.` |
-| 2 | Merge conflict | `⛔ GitLab reports merge conflicts. Resolve them.` |
-| 3 | GitLab reports unresolved discussions | `💬 GitLab reports unresolved discussions. Resolve open discussions.` |
-| 4a | `merge_request_blocked` with successful or unconfigured pipeline | `🏷️ AI review requested.`, `⏳ AI review is in progress.`, or `⛔ Blocked by a merge dependency.` depending on label and completion note |
-| 4b | Unsafe or unknown merge status, or dependency block with non-healthy pipeline | `⛔ GitLab reports unresolved mergeability status.` |
-| 5 | CI failed | `❌ Head pipeline is failing. Fix failing jobs.` |
-| 6 | CI pending, running, manual, or unknown | `⏳ Head pipeline is not successful yet.` |
-| 7 | No configured-AI note and no `ai-review` label | `🏷️ AI review requested.` |
-| 8 | `ai-review` label present | `⏳ AI review is in progress.` |
-| 9 | Unresolved non-system threaded discussion | `💬 Open discussion needs resolution.` |
-| 10 | Author is authenticated approver | `⏭️ Authenticated approver is MR author.` |
-| 11 | Existing approval state | `⏳ <count> required approvals remain before merge.` or `✅ Required approvals are satisfied; no auto-approval needed.` |
-| 12a | Binary/unknown diff stats, malformed path, or unreadable diff | `⚠️ Not eligible for auto-approval: diff cannot be safely evaluated.` |
-| 12b | File that git reports as renamed or copied, with or without edits | `⚠️ Not eligible for auto-approval: this MR has a renamed or copied file: <old path> → <new path>.` |
-| 13 | Total changes exceed limit | `⚠️ Not eligible for auto-approval: total changes exceed <maxChangedLines>.` |
-| 14 | File count exceeds limit | `⚠️ Not eligible for auto-approval: changed files exceed <maxChangedFiles>.` |
-| 15 | No deny-list entry for project | `⚠️ Not eligible for auto-approval: no deny-list config exists for this project.` |
-| 16 | Changed path matches deny glob | `⚠️ Not eligible for auto-approval: changed path <path> matches denied glob <glob>.` |
-| 17 | OMP verdict `MEDIUM` or `HIGH` | `⚠️ Not eligible for auto-approval: AI assessed <risk> risk: <safe reason>.` |
-| 18 | OMP timeout, error, or invalid verdict | `⚠️ Not eligible for auto-approval: AI assessment is inconclusive.` |
-| 19 | GitLab approval rejected or head changed | `❌ Approval was not applied.` |
-| 20 | GitLab approval succeeds | `✅ Auto-approved after low-risk AI assessment.` If more approvals remain, the line states the count. |
-| Error | Exception while obtaining next required input | `❌ Check could not complete: <safe error>.` |
-
-The babysitter does not post review comments, add a “requires review” label,
-remove labels, change assignees, rerun CI, merge requests, retry prompts or
-approvals, or replace the interactive one-MR `review` surface. It does not
-provide project/group filters, Slack Bot OAuth, arbitrary channel routing, or
-literal webhook secrets.
-
----
-### `worktree-prune` — Clean Up Stale Git Worktrees
-
-Scans a directory tree for Git repositories, identifies extra (non-primary) worktrees, and lets you remove them interactively. Failed removals are summarised and can be force-deleted.
-
-```bash
-mole-tools worktree-prune                           # uses config or prompts for base dir
-mole-tools worktree-prune --baseDir ~/my-repos      # explicit scan root
-```
-
-| Option | Description |
-|---|---|
-| `--baseDir <path>` | Override the scanned directory. Resolution order: flag → `worktreePrune.baseDir` in config → interactive prompt (persisted on first use). |
-
-**How it works.** Discovers all Git repos under base directory → lists extra worktrees per repo → interactive multi-select to choose which ones to prune → normal removal attempted → failures get an LLM-generated summary of potential loss → force-delete offered per item.
-
----
-
-### `help` — Built-in Help (All Commands)
-
-```bash
-mole-tools help                      # list all commands
-mole-tools help commit               # detailed usage, options, examples, notes for a command
-```
-
-Every feature exposes its CLI options with descriptions and examples directly through this system. Run it whenever you need a quick reference.
-
----
 
 ## Development
 
@@ -900,7 +629,7 @@ Produces `mole-tools` — a standalone compiled binary with no external `node_mo
 ### Running from Source
 
 ```bash
-bun run dev <command> [args...]       # e.g. bun run dev commit, bun run dev help
+bun run dev review <url>              # any arguments of mole-tools
 ```
 
 Runs the CLI directly against TypeScript sources without building.
@@ -964,9 +693,9 @@ Publishing does not mutate `releases.json` or `package.json`, commit, or push `H
 
 | Path | Description |
 |---|---|
-| `src/index.tsx` | CLI entry point — command registration, config loading, Ink UI bootstrap |
-| `src/core/` | Context, error handling, feature interface |
-| `src/features/` | One directory per surviving feature (commit, merge-request, worktree-prune, init, review) |
-| `src/adapters/` | Config loader, prompt loader, provider adapters, VCS/host implementations |
+| `src/index.tsx` | CLI entry point — the `review` command, config loading, Ink UI bootstrap |
+| `src/core/` | Context, error handling, logger |
+| `src/features/review/` | The review: setup, server, agent runs and web UI |
+| `src/adapters/` | Config loader, prompt loader, agent, Jira, Git and Git host adapters |
 | `src/features/review/ui/components/SettingsPanel.tsx` | Review Settings dialog (General, Prompts, Skills, Appearance, and Features) for global defaults, review prompt presets and versions, catalog-backed agent/model/effort choices, feature flags, and color theme |
 | `specs/` | Design docs and architecture notes |

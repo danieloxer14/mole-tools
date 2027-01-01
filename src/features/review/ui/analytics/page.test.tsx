@@ -336,9 +336,7 @@ test("the full page sends what the user did, and nothing while the feature is of
 		const approvalState = () => ({
 			approved: host.approved,
 			currentUser: "sam",
-			approvalsLeft: null,
 			approvedBy: [],
-			rules: [],
 		});
 		const flags = new FeatureFlagStore(join(dir, "features.json"));
 		const routes = createReviewRoutes({

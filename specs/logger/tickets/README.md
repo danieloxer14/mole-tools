@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 01 | Safe structured logger core | None | Provide an in-memory, testable singleton API with safe event serialization. |
 | 02 | Durable per-run JSONL log sink | 01 | Persist logger events safely to isolated files and flush at shutdown. |
-| 03 | Initialize logger for normal CLI commands | 02 | Create and close one logger run around normal commands while preserving help behavior. |
+| 03 | Initialize logger for a review | 02 | Create and close one logger run around a review. |
 
 ## Cross-ticket risks
 

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { PortError } from "../../core/errors";
 import { DEFAULT_PROMPTS } from "./defaults";
 import {
-	activePreset,
 	listPresets,
 	listVersions,
 	loadPrompt,
@@ -39,12 +38,14 @@ afterEach(async () => {
 describe("prompt store", () => {
 	test("seeds default/001.md on first read", async () => {
 		const root = await promptsDir();
-		const prompt = await loadPrompt("commit-system", { dir: root });
+		const prompt = await loadPrompt("review-explain-comment", { dir: root });
 
-		expect(prompt).toBe(DEFAULT_PROMPTS["commit-system"].trim());
+		expect(prompt).toBe(DEFAULT_PROMPTS["review-explain-comment"].trim());
 		expect(
-			await Bun.file(join(root, "commit-system", "default", "001.md")).text(),
-		).toBe(DEFAULT_PROMPTS["commit-system"]);
+			await Bun.file(
+				join(root, "review-explain-comment", "default", "001.md"),
+			).text(),
+		).toBe(DEFAULT_PROMPTS["review-explain-comment"]);
 	});
 	test("seeds layer defaults without BDD output instructions", async () => {
 		const root = await promptsDir();
@@ -124,15 +125,15 @@ describe("prompt store", () => {
 		const root = await promptsDir();
 		await writeVersion(
 			root,
-			"commit-system",
+			"review-explain-comment",
 			"default",
 			"001.md",
 			"Old default",
 		);
 
-		const prompt = await readPrompt("commit-system", { dir: root });
+		const prompt = await readPrompt("review-explain-comment", { dir: root });
 
-		expect(prompt.text).toBe(DEFAULT_PROMPTS["commit-system"]);
+		expect(prompt.text).toBe(DEFAULT_PROMPTS["review-explain-comment"]);
 		expect(prompt.version).toBe(1);
 		expect(prompt.agent).toBeNull();
 		expect(prompt.model).toBeNull();
@@ -141,28 +142,28 @@ describe("prompt store", () => {
 
 	test("seeds shipped default before appending an edited version", async () => {
 		const root = await promptsDir();
-		const version = await savePrompt("commit-system", {
+		const version = await savePrompt("review-explain-comment", {
 			preset: "default",
 			text: "Edited prompt",
 			dir: root,
 		});
 
 		expect(version).toBe(2);
-		expect(await listVersions("commit-system", "default", root)).toEqual([
-			1, 2,
-		]);
+		expect(
+			await listVersions("review-explain-comment", "default", root),
+		).toEqual([1, 2]);
 		expect(
 			(
-				await readPrompt("commit-system", {
+				await readPrompt("review-explain-comment", {
 					preset: "default",
 					version: 1,
 					dir: root,
 				})
 			).text,
-		).toBe(DEFAULT_PROMPTS["commit-system"]);
+		).toBe(DEFAULT_PROMPTS["review-explain-comment"]);
 		expect(
 			(
-				await readPrompt("commit-system", {
+				await readPrompt("review-explain-comment", {
 					preset: "default",
 					version: 2,
 					dir: root,
@@ -326,41 +327,22 @@ describe("prompt store", () => {
 	test("migrates a flat slot file into default/001.md", async () => {
 		const root = await promptsDir();
 		const text = "Legacy commit prompt\n";
-		await Bun.write(join(root, "commit-system.md"), text);
+		await Bun.write(join(root, "review-explain-comment.md"), text);
 
-		expect(await loadPrompt("commit-system", { dir: root })).toBe(text.trim());
-		expect(
-			await Bun.file(join(root, "commit-system", "default", "001.md")).text(),
-		).toBe(text);
-	});
-
-	test("migrates mr-system.md into mr-code when mr-code.md is absent", async () => {
-		const root = await promptsDir();
-		const text = "Legacy MR code prompt\n";
-		await Bun.write(join(root, "mr-system.md"), text);
-
-		expect(await loadPrompt("mr-code", { dir: root })).toBe(text.trim());
-		expect(
-			await Bun.file(join(root, "mr-code", "default", "001.md")).text(),
-		).toBe(text);
-	});
-	test("prefers mr-code.md when both legacy flat files exist", async () => {
-		const root = await promptsDir();
-		await Bun.write(join(root, "mr-code.md"), "Current code prompt\n");
-		await Bun.write(join(root, "mr-system.md"), "Legacy code prompt\n");
-
-		expect(await loadPrompt("mr-code", { dir: root })).toBe(
-			"Current code prompt",
+		expect(await loadPrompt("review-explain-comment", { dir: root })).toBe(
+			text.trim(),
 		);
 		expect(
-			await Bun.file(join(root, "mr-code", "default", "001.md")).text(),
-		).toBe("Current code prompt\n");
+			await Bun.file(
+				join(root, "review-explain-comment", "default", "001.md"),
+			).text(),
+		).toBe(text);
 	});
 
 	test("rejects invalid preset names", async () => {
 		const root = await promptsDir();
 		await expect(
-			savePrompt("commit-system", {
+			savePrompt("review-explain-comment", {
 				preset: "Bad Name",
 				text: "invalid",
 				dir: root,
@@ -371,16 +353,18 @@ describe("prompt store", () => {
 	test("throws PortError for a missing preset", async () => {
 		const root = await promptsDir();
 		await expect(
-			readPrompt("commit-system", { preset: "custom", dir: root }),
+			readPrompt("review-explain-comment", { preset: "custom", dir: root }),
 		).rejects.toThrow(PortError);
 		await expect(
-			readPrompt("commit-system", { preset: "custom", dir: root }),
-		).rejects.toThrow("Prompt preset 'custom' not found for commit-system");
+			readPrompt("review-explain-comment", { preset: "custom", dir: root }),
+		).rejects.toThrow(
+			"Prompt preset 'custom' not found for review-explain-comment",
+		);
 	});
 	test("throws PortError for a missing version", async () => {
 		const root = await promptsDir();
 		await expect(
-			readPrompt("commit-system", { version: 2, dir: root }),
+			readPrompt("review-explain-comment", { version: 2, dir: root }),
 		).rejects.toThrow(PortError);
 	});
 
@@ -410,9 +394,6 @@ describe("prompt store", () => {
 
 	test("defines a default for every prompt name", () => {
 		expect(Object.keys(DEFAULT_PROMPTS).sort()).toEqual([
-			"commit-system",
-			"mr-code",
-			"mr-plan",
 			"review-chat",
 			"review-comment-from-chat",
 			"review-explain-comment",
@@ -428,19 +409,5 @@ describe("prompt store", () => {
 			expect(typeof value).toBe("string");
 			expect(value.trim().length).toBeGreaterThan(0);
 		}
-	});
-});
-
-describe("activePreset", () => {
-	test("returns the configured preset for a slot", () => {
-		expect(
-			activePreset({ prompts: { "commit-system": "terse" } }, "commit-system"),
-		).toBe("terse");
-	});
-
-	test("falls back to default when config, map, or slot is absent", () => {
-		expect(activePreset(undefined, "commit-system")).toBe("default");
-		expect(activePreset({}, "commit-system")).toBe("default");
-		expect(activePreset({ prompts: {} }, "commit-system")).toBe("default");
 	});
 });

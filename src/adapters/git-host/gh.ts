@@ -2,13 +2,10 @@ import { PortError } from "../../core/errors";
 import { logger } from "../../core/logger";
 import type {
 	CreateDiscussionInput,
-	CreateMrInput,
 	DiscussionPosition,
 	GitHost,
 	HostDiscussion,
-	HostMember,
 	HostNote,
-	HostUser,
 	MrApprovalState,
 	MrDetail,
 } from "../../ports/git-host";
@@ -19,13 +16,10 @@ import {
 	GhIssueCommentPagesSchema,
 	GhIssueCommentSchema,
 	GhPullRequestSchema,
-	GhPullRequestUrlListSchema,
 	GhReviewCommentSchema,
 	GhReviewPagesSchema,
 	GhReviewThreadPagesSchema,
-	GhTeamSchema,
 	GhUserSchema,
-	GhUserSearchSchema,
 } from "./gh-schemas";
 
 const REVIEW_THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
@@ -113,17 +107,15 @@ function parseJson(text: string, operation: string): unknown {
 	}
 }
 
-type GhSchema<T> = {
-	safeParse(value: unknown):
-		| { success: true; data: T }
-		| {
-				success: false;
-				error: { issues: { message: string; path?: readonly unknown[] }[] };
-		  };
-};
-
 function parsePayload<T>(
-	schema: GhSchema<T>,
+	schema: {
+		safeParse(value: unknown):
+			| { success: true; data: T }
+			| {
+					success: false;
+					error: { issues: { message: string; path?: readonly unknown[] }[] };
+			  };
+	},
 	value: unknown,
 	operation: string,
 ): T {
@@ -145,10 +137,6 @@ function ghApiError(result: GhExecResult, operation: string): PortError {
 		result.stderr,
 		result.exitCode,
 	);
-}
-
-function compact(value: string): string {
-	return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 type GhDecisiveReviewState = "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED";
@@ -175,241 +163,28 @@ function noteFromComment(comment: {
 }
 
 export class GhAdapter implements GitHost {
-	readonly host: string;
-	private readonly execFn: GhExec;
+	constructor(private readonly execFn: GhExec = defaultGhExec) {}
 
-	constructor(options: { host?: string; exec?: GhExec } = {}) {
-		this.host = options.host ?? "github.com";
-		this.execFn = options.exec ?? defaultGhExec;
-	}
-
-	private async lookup<T>(
-		args: string[],
-		schema: GhSchema<T>,
-		operation: string,
-	): Promise<T | null> {
-		let result: GhExecResult;
+	private async currentLogin(host: string): Promise<string | null> {
+		const operation = "current user";
+		let exitCode: number | null = null;
 		try {
-			result = await this.execFn(args);
-		} catch (error) {
-			logger.warn("gh.lookup.failed", {
-				operation,
-				exitCode: null,
-				error: errorMessage(error),
-			});
-			return null;
-		}
-
-		if (result.exitCode !== 0 || !result.stdout.trim()) {
-			logger.warn("gh.lookup.failed", {
-				operation,
-				exitCode: result.exitCode,
-				error: result.stderr.trim() || "empty response",
-			});
-			return null;
-		}
-
-		try {
+			const result = await this.execFn(["api", "--hostname", host, "user"]);
+			exitCode = result.exitCode;
+			if (exitCode !== 0) throw ghApiError(result, operation);
 			return parsePayload(
-				schema,
+				GhUserSchema,
 				parseJson(result.stdout, operation),
 				operation,
-			);
+			).login;
 		} catch (error) {
 			logger.warn("gh.lookup.failed", {
 				operation,
-				exitCode: result.exitCode,
+				exitCode,
 				error: errorMessage(error),
 			});
 			return null;
 		}
-	}
-
-	async preflight(): Promise<void> {
-		let result: GhExecResult;
-		try {
-			result = await this.execFn(["--version"]);
-		} catch (error) {
-			const stderr = errorMessage(error);
-			throw new PortError("gh is not installed", stderr, 1);
-		}
-
-		if (result.exitCode !== 0) {
-			throw new PortError(
-				result.stderr.trim() || "gh is not installed",
-				result.stderr,
-				result.exitCode,
-			);
-		}
-
-		try {
-			result = await this.execFn(["auth", "status", "--hostname", this.host]);
-		} catch (error) {
-			const stderr = errorMessage(error);
-			throw new PortError(
-				stderr.trim() || `gh is not authenticated for ${this.host}`,
-				stderr,
-				1,
-			);
-		}
-
-		if (result.exitCode !== 0) {
-			throw new PortError(
-				result.stderr.trim() || `gh is not authenticated for ${this.host}`,
-				result.stderr,
-				result.exitCode,
-			);
-		}
-	}
-
-	async currentUser(): Promise<HostUser | null> {
-		const user = await this.lookup(
-			["api", "--hostname", this.host, "user"],
-			GhUserSchema,
-			"current user",
-		);
-		if (!user) {
-			return null;
-		}
-
-		return {
-			id: String(user.id),
-			handle: user.login,
-			displayName: user.name ?? user.login,
-		};
-	}
-
-	async findOpenMr(sourceBranch: string): Promise<{ url: string } | null> {
-		const pullRequests = await this.lookup(
-			[
-				"pr",
-				"list",
-				"--head",
-				sourceBranch,
-				"--state",
-				"open",
-				"--json",
-				"url",
-				"--limit",
-				"1",
-			],
-			GhPullRequestUrlListSchema,
-			"pull request lookup",
-		);
-		const url = pullRequests?.[0]?.url;
-		return url ? { url } : null;
-	}
-
-	async resolveHandle(handle: string): Promise<HostMember | null> {
-		try {
-			return handle.includes("/")
-				? await this.lookupTeam(handle)
-				: await this.lookupUser(handle);
-		} catch (error) {
-			logger.warn("gh.resolve-handle.failed", {
-				operation: "handle resolution",
-				exitCode: null,
-				error: errorMessage(error),
-			});
-			return null;
-		}
-	}
-
-	private async lookupTeam(handle: string): Promise<HostMember | null> {
-		const slash = handle.indexOf("/");
-		const org = handle.slice(0, slash);
-		const team = handle.slice(slash + 1);
-		const group = await this.lookup(
-			[
-				"api",
-				"--hostname",
-				this.host,
-				`orgs/${encodeURIComponent(org)}/teams/${encodeURIComponent(team)}`,
-			],
-			GhTeamSchema,
-			"team lookup",
-		);
-		if (!group) {
-			return null;
-		}
-
-		return {
-			id: String(group.id),
-			handle,
-			displayName: group.name,
-			kind: "group",
-		};
-	}
-
-	private async lookupUser(handle: string): Promise<HostMember | null> {
-		const user = await this.lookup(
-			["api", "--hostname", this.host, `users/${encodeURIComponent(handle)}`],
-			GhUserSchema,
-			"user lookup",
-		);
-		if (user) {
-			return this.mapUser(user);
-		}
-
-		return this.searchUsers(handle);
-	}
-
-	private async searchUsers(handle: string): Promise<HostMember | null> {
-		const search = await this.lookup(
-			[
-				"api",
-				"--hostname",
-				this.host,
-				`search/users?q=${encodeURIComponent(`${handle} in:name type:user`)}&per_page=5`,
-			],
-			GhUserSearchSchema,
-			"user search",
-		);
-		if (!search) {
-			logger.warn("gh.resolve-user.no-match", { handle });
-			return null;
-		}
-
-		for (const candidate of search.items.slice(0, 5)) {
-			const user = await this.lookup(
-				[
-					"api",
-					"--hostname",
-					this.host,
-					`users/${encodeURIComponent(candidate.login)}`,
-				],
-				GhUserSchema,
-				"user lookup",
-			);
-			if (!user) {
-				continue;
-			}
-
-			if (
-				compact(user.login) === compact(handle) ||
-				(user.name !== null &&
-					user.name !== undefined &&
-					compact(user.name) === compact(handle))
-			) {
-				return this.mapUser(user);
-			}
-		}
-
-		logger.warn("gh.resolve-user.no-match", { handle });
-		return null;
-	}
-
-	private mapUser(user: {
-		id: number;
-		login: string;
-		name?: string | null;
-	}): HostMember {
-		return {
-			id: String(user.id),
-			handle: user.login,
-			displayName: user.name ?? user.login,
-			kind: "user",
-		};
 	}
 
 	async listDiscussions(ref: MrRef): Promise<HostDiscussion[]> {
@@ -560,47 +335,6 @@ export class GhAdapter implements GitHost {
 			.map(({ discussion }) => discussion);
 	}
 
-	async createMr(input: CreateMrInput): Promise<{ url: string }> {
-		const args = [
-			"pr",
-			"create",
-			"--head",
-			input.sourceBranch,
-			"--title",
-			input.title,
-			"--body",
-			input.description,
-		];
-
-		if (input.assignee !== undefined) {
-			args.push("--assignee", input.assignee);
-		}
-
-		for (const reviewer of input.reviewers) {
-			args.push("--reviewer", reviewer);
-		}
-
-		if (input.draft) {
-			args.push("--draft");
-		}
-
-		const result = await this.execFn(args);
-
-		if (result.exitCode !== 0) {
-			throw ghApiError(result, "gh pr create");
-		}
-
-		const url = result.stdout.match(/https?:\/\/\S+/)?.[0];
-		if (!url) {
-			throw new PortError(
-				"Pull request created but no URL found in output",
-				result.stdout,
-			);
-		}
-
-		return { url };
-	}
-
 	async fetchMr(ref: MrRef): Promise<MrDetail> {
 		const repo = githubRepoPath(ref);
 		const pullResult = await this.execFn([
@@ -709,12 +443,7 @@ export class GhAdapter implements GitHost {
 			}
 		}
 
-		const user = await this.lookup(
-			["api", "--hostname", ref.host, "user"],
-			GhUserSchema,
-			"current user",
-		);
-		return { latestByUser, currentUser: user?.login ?? null };
+		return { latestByUser, currentUser: await this.currentLogin(ref.host) };
 	}
 
 	async fetchApprovalState(ref: MrRef): Promise<MrApprovalState> {
@@ -732,9 +461,7 @@ export class GhAdapter implements GitHost {
 					(login) => login.toLowerCase() === currentUser.toLowerCase(),
 				),
 			currentUser,
-			approvalsLeft: null,
 			approvedBy,
-			rules: [],
 		};
 	}
 
