@@ -33,9 +33,9 @@ describe("config schema", () => {
 
 		const configured = ConfigSchema.parse({
 			...baseConfig,
-			prompts: { "commit-system": "terse" },
+			prompts: { "review-chat": "terse" },
 		});
-		expect(configured.prompts).toEqual({ "commit-system": "terse" });
+		expect(configured.prompts).toEqual({ "review-chat": "terse" });
 	});
 	test("accepts appearance color themes and defaults", () => {
 		expect(
@@ -78,7 +78,7 @@ describe("config schema", () => {
 	test("rejects a bad preset name of a known prompt slot", () => {
 		const result = ConfigSchema.safeParse({
 			...baseConfig,
-			prompts: { "commit-system": "../other" },
+			prompts: { "review-chat": "../other" },
 		});
 
 		expect(result.success).toBe(false);

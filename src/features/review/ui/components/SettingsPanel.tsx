@@ -47,7 +47,6 @@ export const VISIBLE_SLOTS: readonly PromptName[] = [
 /** Slots whose text joins another slot's run, so they have no agent, model, or effort of their own. */
 const SHARED_RUN_SLOTS: readonly PromptName[] = ["review-file-summary"];
 export const SLOT_LABELS: Record<PromptName, string> = {
-	"commit-system": "Commit message",
 	"review-layers-code": "Review layers (code)",
 	"review-layers-plan": "Review layers (plan)",
 	"review-chat": "Review chat",
@@ -60,8 +59,6 @@ export const SLOT_LABELS: Record<PromptName, string> = {
 	"review-flows": "Flows",
 };
 export const SLOT_DESCRIPTIONS: Record<PromptName, string> = {
-	"commit-system":
-		"System prompt for generating commit messages (`mole-tools commit`).",
 	"review-layers-code":
 		"System prompt the review agent uses to build layered review guides from the code diff.",
 	"review-layers-plan":

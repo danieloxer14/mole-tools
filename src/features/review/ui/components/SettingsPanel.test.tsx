@@ -23,9 +23,9 @@ import { Dialog, DialogContent } from "./ui/dialog";
 const initialSettings: SettingsSnapshot = {
 	slots: PROMPT_NAMES.map((slot) => ({
 		slot,
-		activePreset: slot === "commit-system" ? "terse" : "default",
+		activePreset: slot === "review-explain-comment" ? "terse" : "default",
 		presets:
-			slot === "commit-system"
+			slot === "review-explain-comment"
 				? [
 						{ name: "default", latest: 1 },
 						{ name: "terse", latest: 3 },

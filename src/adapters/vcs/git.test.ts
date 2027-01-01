@@ -40,30 +40,7 @@ function scriptedExec(
 }
 
 describe("GitAdapter", () => {
-	test("currentBranch trims the parsed branch name", async () => {
-		const calls: string[][] = [];
-		const git = new GitAdapter(
-			scriptedExec({ "rev-parse --abbrev-ref HEAD": ok("main\n") }, calls),
-		);
-		expect(await git.currentBranch()).toBe("main");
-		expect(calls[0]).toEqual(["rev-parse", "--abbrev-ref", "HEAD"]);
-	});
-
-	test("hasStagedChanges is true when git diff --quiet exits 1", async () => {
-		const git = new GitAdapter(
-			scriptedExec({ "diff --staged --quiet": fail("", 1) }, []),
-		);
-		expect(await git.hasStagedChanges()).toBe(true);
-	});
-
-	test("hasStagedChanges is false when git diff --quiet exits 0", async () => {
-		const git = new GitAdapter(
-			scriptedExec({ "diff --staged --quiet": ok("") }, []),
-		);
-		expect(await git.hasStagedChanges()).toBe(false);
-	});
-
-	test("stagedDiff combines numstat and patch text per file", async () => {
+	test("diffRange combines numstat and patch text per file", async () => {
 		const patch = [
 			"diff --git a/src/a.ts b/src/a.ts",
 			"index 111..222 100644",
@@ -77,88 +54,18 @@ describe("GitAdapter", () => {
 		const git = new GitAdapter(
 			scriptedExec(
 				{
-					"diff --staged --numstat -z": ok("1\t1\tsrc/a.ts\0"),
-					"diff --staged": ok(patch),
+					"diff base-sha head-sha --numstat -z": ok("1\t1\tsrc/a.ts\0"),
+					"diff base-sha head-sha": ok(patch),
 				},
 				[],
 			),
 		);
-		const diffs = await git.stagedDiff();
+		const diffs = await git.diffRange("/repo", "base-sha", "head-sha");
 		expect(diffs).toHaveLength(1);
 		expect(diffs[0]?.path).toBe("src/a.ts");
 		expect(diffs[0]?.insertions).toBe(1);
 		expect(diffs[0]?.deletions).toBe(1);
 		expect(diffs[0]?.patch).toContain("+new");
-	});
-
-	test("commit pipes the message via stdin and returns the new sha", async () => {
-		const calls: string[][] = [];
-		const inputs: (string | undefined)[] = [];
-		const exec: GitExec = async (args, input) => {
-			calls.push(args);
-			inputs.push(input);
-			if (args[0] === "commit") return ok("");
-			if (args.join(" ") === "rev-parse HEAD") return ok("abc123\n");
-			throw new Error(`unscripted: ${args.join(" ")}`);
-		};
-		const git = new GitAdapter(exec);
-		const result = await git.commit("feat: add thing");
-		expect(result).toEqual({ sha: "abc123" });
-		expect(calls[0]).toEqual(["commit", "--file", "-"]);
-		expect(inputs[0]).toBe("feat: add thing");
-	});
-
-	test("push sets upstream when requested", async () => {
-		const calls: string[][] = [];
-		const git = new GitAdapter(
-			scriptedExec({ "push -u origin feature/x": ok("") }, calls),
-		);
-		await git.push({ setUpstream: true, branch: "feature/x" });
-		expect(calls[0]).toEqual(["push", "-u", "origin", "feature/x"]);
-	});
-
-	test("push without upstream runs a plain push", async () => {
-		const calls: string[][] = [];
-		const git = new GitAdapter(scriptedExec({ push: ok("") }, calls));
-		await git.push({ setUpstream: false, branch: "feature/x" });
-		expect(calls[0]).toEqual(["push"]);
-	});
-
-	test("push without upstream auto-retries with -u origin when git reports no upstream branch", async () => {
-		const calls: string[][] = [];
-		const git = new GitAdapter(
-			scriptedExec(
-				{
-					push: fail(
-						"fatal: The current branch feature/x has no upstream branch.",
-					),
-					"push -u origin feature/x": ok(""),
-				},
-				calls,
-			),
-		);
-		await git.push({ setUpstream: false, branch: "feature/x" });
-		expect(calls).toEqual([["push"], ["push", "-u", "origin", "feature/x"]]);
-	});
-
-	test("push surfaces git stderr verbatim via PortError on rejection", async () => {
-		const git = new GitAdapter(
-			scriptedExec(
-				{ push: fail("! [rejected] main -> main (fetch first)") },
-				[],
-			),
-		);
-		await expect(
-			git.push({ setUpstream: false, branch: "main" }),
-		).rejects.toThrow(PortError);
-		try {
-			await git.push({ setUpstream: false, branch: "main" });
-		} catch (e) {
-			expect(e).toBeInstanceOf(PortError);
-			expect((e as PortError).stderr).toBe(
-				"! [rejected] main -> main (fetch first)",
-			);
-		}
 	});
 
 	test("diffRange preserves existing git commands without options", async () => {
@@ -248,7 +155,7 @@ describe("GitAdapter", () => {
 			"",
 		].join("\n");
 		const calls: string[][] = [];
-		const exec: GitExec = async (args, _input, _cwd) => {
+		const exec: GitExec = async (args) => {
 			calls.push(args);
 			if (args[0] === "worktree") return ok(porcelain);
 			throw new Error(`unscripted: ${args.join(" ")}`);
@@ -269,7 +176,7 @@ describe("GitAdapter", () => {
 			"detached",
 			"",
 		].join("\n");
-		const exec: GitExec = async (args, _input) => {
+		const exec: GitExec = async (args) => {
 			if (args[0] === "worktree") return ok(porcelain);
 			throw new Error("unscripted");
 		};
@@ -290,7 +197,7 @@ describe("GitAdapter", () => {
 			"symbolic refs/heads/feature/x",
 			"",
 		].join("\n");
-		const exec: GitExec = async (args, _input) => {
+		const exec: GitExec = async (args) => {
 			if (args[0] === "worktree") return ok(porcelain);
 			throw new Error("unscripted");
 		};

@@ -136,29 +136,6 @@ describe("GitAdapter renames (real git subprocess)", () => {
 });
 
 describe("GitAdapter (real git subprocess)", () => {
-	test("stages, commits, and reads back a real repo", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "mole-tools-git-"));
-		const originalCwd = process.cwd();
-		try {
-			await run(["git", "init", "-q"], dir);
-			await run(["git", "config", "user.email", "test@test.com"], dir);
-			await run(["git", "config", "user.name", "Test"], dir);
-			await Bun.write(join(dir, "a.txt"), "hello\n");
-			await run(["git", "add", "a.txt"], dir);
-
-			process.chdir(dir);
-			const git = new GitAdapter();
-
-			expect(await git.hasStagedChanges()).toBe(true);
-			const { sha } = await git.commit("feat: add a.txt");
-			expect(sha).toMatch(/^[0-9a-f]{40}$/);
-			expect(await git.hasStagedChanges()).toBe(false);
-			expect(await git.currentBranch()).toMatch(/master|main/);
-		} finally {
-			process.chdir(originalCwd);
-			await rm(dir, { recursive: true, force: true });
-		}
-	});
 	test("ignoreWhitespace hides whitespace-only files but keeps substantive changes", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "mole-tools-git-"));
 		try {

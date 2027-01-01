@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 export const PROMPT_NAMES = [
-	"commit-system",
 	"review-layers-code",
 	"review-layers-plan",
 	"review-chat",
@@ -23,8 +22,6 @@ export const PresetNameSchema = z
 	.regex(PRESET_NAME_PATTERN, "Invalid preset name");
 
 export const DEFAULT_PROMPTS: Record<PromptName, string> = {
-	"commit-system":
-		"Write a concise Conventional Commits message, for the following staged diff.\nDescribe the changes made and the goal of the commit, but always consider the code diff as the source of truth, only use work item descriptions as context.\n\nPlace the ticket key in the parentheses after the commit type, for example bug(AST-123): or feat(AST-123):\nThe allowed types are feat, fix, chore, docs, style, refactor, perf, test, build, ci, revert.\nDo not fabricate a key if there isn't one to use, just leave it empty.\n\nReply with only the commit message.\nIt should take the form of a title and an optional body, with line break between them. The title should be no more than 72 characters, and the body should be no more than 100 characters per line.\n\nUse the actual diff as the source of context for deriving the commit message.\nThe ticket description is only there to provide additional context, it is **not** an indication of what has changed in the commit.\nDo not just repeat or fabricate a message that is not verifiable from the code that has changed.\n",
 	"review-layers-code": `Create ordered review layers that explain this feature end to end, from entry point through each runtime boundary to the final response or outcome.
 
 Infer scope from the user request, current changes, relevant call sites, and tests. Follow actual execution flow rather than directory structure. For UI features, trace UI → hooks/state → queries → BFF → backend → database. For APIs or agents, trace request surface/body → middleware/auth → handlers → application logic → integrations → database/task lifecycle. Include deployment or registration layers when relevant.

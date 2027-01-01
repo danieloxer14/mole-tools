@@ -8,13 +8,8 @@ import type {
 	WorktreeInfo,
 } from "../../src/ports/vcs";
 export interface FakeVcsOptions {
-	branch?: string;
 	repoRoot?: string;
 	remoteUrl?: string | null;
-	staged?: boolean;
-	diff?: FileDiff[];
-	commitError?: Error;
-	pushError?: Error;
 	cloneError?: Error;
 	fetchError?: Error;
 	mergeBaseError?: Error;
@@ -29,8 +24,6 @@ export interface FakeVcsOptions {
 }
 
 export class FakeVcs implements Vcs {
-	committedMessages: string[] = [];
-	pushCalls: { setUpstream: boolean; branch: string }[] = [];
 	forceWorktreeCalls: { path: string; repoRoot: string }[] = [];
 	cloneCalls: { remoteUrl: string; destination: string }[] = [];
 	fetchRefCalls: { repoRoot: string; remote: string; ref: string }[] = [];
@@ -46,29 +39,6 @@ export class FakeVcs implements Vcs {
 	logCalls: LogQuery[] = [];
 
 	constructor(private readonly opts: FakeVcsOptions = {}) {}
-
-	async currentBranch(): Promise<string> {
-		return this.opts.branch ?? "feature/x";
-	}
-
-	async hasStagedChanges(): Promise<boolean> {
-		return this.opts.staged ?? true;
-	}
-
-	async stagedDiff(): Promise<FileDiff[]> {
-		return this.opts.diff ?? [];
-	}
-
-	async commit(message: string): Promise<{ sha: string }> {
-		if (this.opts.commitError) throw this.opts.commitError;
-		this.committedMessages.push(message);
-		return { sha: "fakesha" };
-	}
-
-	async push(opts: { setUpstream: boolean; branch: string }): Promise<void> {
-		if (this.opts.pushError) throw this.opts.pushError;
-		this.pushCalls.push(opts);
-	}
 
 	async cloneRepo(remoteUrl: string, destination: string): Promise<void> {
 		this.cloneCalls.push({ remoteUrl, destination });

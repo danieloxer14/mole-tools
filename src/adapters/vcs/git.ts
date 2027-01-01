@@ -15,27 +15,17 @@ export interface GitExecResult {
 	exitCode: number;
 }
 
-export type GitExec = (
-	args: string[],
-	input?: string,
-	cwd?: string,
-) => Promise<GitExecResult>;
+export type GitExec = (args: string[], cwd?: string) => Promise<GitExecResult>;
 
 async function defaultExec(
 	args: string[],
-	input?: string,
 	cwd?: string,
 ): Promise<GitExecResult> {
 	const proc = Bun.spawn(["git", "-c", "core.quotePath=false", ...args], {
-		stdin: input !== undefined ? "pipe" : undefined,
 		stdout: "pipe",
 		stderr: "pipe",
 		cwd,
 	});
-	if (input !== undefined && proc.stdin && typeof proc.stdin !== "number") {
-		proc.stdin.write(input);
-		proc.stdin.end();
-	}
 	const [stdout, stderr, exitCode] = await Promise.all([
 		new Response(proc.stdout).text(),
 		new Response(proc.stderr).text(),
@@ -142,22 +132,8 @@ export function parseWorktreePorcelain(
 export class GitAdapter implements Vcs {
 	constructor(private readonly execFn: GitExec = defaultExec) {}
 
-	private async exec(args: string[], input?: string): Promise<GitExecResult> {
-		const result = await this.execFn(args, input);
-		return result;
-	}
-
-	private async execIn(
-		args: string[],
-		cwd: string,
-		input?: string,
-	): Promise<GitExecResult> {
-		const result = await this.execFn(args, input, cwd);
-		return result;
-	}
-
-	private async run(args: string[], input?: string): Promise<string> {
-		const result = await this.exec(args, input);
+	private async run(args: string[], cwd?: string): Promise<string> {
+		const result = await this.execFn(args, cwd);
 		if (result.exitCode !== 0) {
 			throw new PortError(
 				result.stderr.trim() || `git ${args.join(" ")} failed`,
@@ -166,34 +142,6 @@ export class GitAdapter implements Vcs {
 			);
 		}
 		return result.stdout;
-	}
-	private async runIn(
-		args: string[],
-		cwd: string,
-		input?: string,
-	): Promise<string> {
-		const result = await this.execIn(args, cwd, input);
-		if (result.exitCode !== 0) {
-			throw new PortError(
-				result.stderr.trim() || `git ${args.join(" ")} failed`,
-				result.stderr,
-				result.exitCode,
-			);
-		}
-		return result.stdout;
-	}
-
-	async currentBranch(): Promise<string> {
-		return (await this.run(["rev-parse", "--abbrev-ref", "HEAD"])).trim();
-	}
-
-	async hasStagedChanges(): Promise<boolean> {
-		const result = await this.exec(["diff", "--staged", "--quiet"]);
-		return result.exitCode === 1;
-	}
-
-	async stagedDiff(): Promise<FileDiff[]> {
-		return this.diffBetween(["--staged"]);
 	}
 
 	async cloneRepo(remoteUrl: string, destination: string): Promise<void> {
@@ -201,15 +149,15 @@ export class GitAdapter implements Vcs {
 	}
 
 	async fetchRef(repoRoot: string, remote: string, ref: string): Promise<void> {
-		await this.runIn(["fetch", remote, ref], repoRoot);
+		await this.run(["fetch", remote, ref], repoRoot);
 	}
 
 	async mergeBase(repoRoot: string, a: string, b: string): Promise<string> {
-		return (await this.runIn(["merge-base", a, b], repoRoot)).trim();
+		return (await this.run(["merge-base", a, b], repoRoot)).trim();
 	}
 
 	async addWorktree(input: AddWorktreeInput): Promise<void> {
-		await this.runIn(
+		await this.run(
 			["worktree", "add", "--detach", input.path, input.sha],
 			input.repoRoot,
 		);
@@ -221,11 +169,21 @@ export class GitAdapter implements Vcs {
 		to: string,
 		options?: DiffOptions,
 	): Promise<FileDiff[]> {
-		return this.diffBetweenIn([from, to], repoRoot, options);
+		const diffArgs = [
+			"diff",
+			from,
+			to,
+			...(options?.ignoreWhitespace === true ? ["--ignore-all-space"] : []),
+		];
+		const [numstat, patch] = await Promise.all([
+			this.run([...diffArgs, "--numstat", "-z"], repoRoot),
+			this.run(diffArgs, repoRoot),
+		]);
+		return toFileDiffs(numstat, patch);
 	}
 
 	async remoteUrl(repoRoot: string, remote: string): Promise<string | null> {
-		const result = await this.execIn(["remote", "get-url", remote], repoRoot);
+		const result = await this.execFn(["remote", "get-url", remote], repoRoot);
 		if (result.exitCode !== 0) return null;
 		const url = result.stdout.trim();
 		return url.length > 0 ? url : null;
@@ -236,70 +194,20 @@ export class GitAdapter implements Vcs {
 		revision: string,
 		path: string,
 	): Promise<string | null> {
-		const result = await this.execIn(["show", `${revision}:${path}`], repoRoot);
+		const result = await this.execFn(["show", `${revision}:${path}`], repoRoot);
 		return result.exitCode === 0 ? result.stdout : null;
-	}
-
-	private async diffBetween(range: string[]): Promise<FileDiff[]> {
-		const [numstat, patch] = await Promise.all([
-			this.run(["diff", ...range, "--numstat", "-z"]),
-			this.run(["diff", ...range]),
-		]);
-		return toFileDiffs(numstat, patch);
-	}
-	private async diffBetweenIn(
-		range: string[],
-		cwd: string,
-		options?: DiffOptions,
-	): Promise<FileDiff[]> {
-		const diffArgs = [
-			"diff",
-			...range,
-			...(options?.ignoreWhitespace === true ? ["--ignore-all-space"] : []),
-		];
-		const [numstat, patch] = await Promise.all([
-			this.runIn([...diffArgs, "--numstat", "-z"], cwd),
-			this.runIn(diffArgs, cwd),
-		]);
-		return toFileDiffs(numstat, patch);
-	}
-
-	async commit(message: string): Promise<{ sha: string }> {
-		await this.run(["commit", "--file", "-"], message);
-		const sha = (await this.run(["rev-parse", "HEAD"])).trim();
-		return { sha };
-	}
-
-	async push(opts: { setUpstream: boolean; branch: string }): Promise<void> {
-		if (opts.setUpstream) {
-			await this.run(["push", "-u", "origin", opts.branch]);
-			return;
-		}
-		const result = await this.exec(["push"]);
-		if (result.exitCode === 0) return;
-		if (/has no upstream branch/i.test(result.stderr)) {
-			await this.run(["push", "-u", "origin", opts.branch]);
-			return;
-		}
-		throw new PortError(
-			result.stderr.trim() || "git push failed",
-			result.stderr,
-			result.exitCode,
-		);
 	}
 
 	async log(opts: LogQuery): Promise<CommitMeta[]> {
 		const args = ["log", `--pretty=format:%H${SEP}%s${SEP}%an${SEP}%aI`];
 		if (opts.maxCount) args.push(`-n${opts.maxCount}`);
 		if (opts.base) args.push(`${opts.base}..${opts.head ?? "HEAD"}`);
-		const out = opts.cwd
-			? await this.runIn(args, opts.cwd)
-			: await this.run(args);
+		const out = await this.run(args, opts.cwd);
 		return parseCommitLog(out);
 	}
 
 	async worktrees(repoRoot: string): Promise<WorktreeInfo[]> {
-		const result = await this.execIn(
+		const result = await this.execFn(
 			["worktree", "list", "--porcelain"],
 			repoRoot,
 		);
@@ -308,7 +216,7 @@ export class GitAdapter implements Vcs {
 	}
 
 	async forceRemoveWorktree(path: string, repoRoot: string): Promise<void> {
-		const result = await this.execIn(
+		const result = await this.execFn(
 			["worktree", "remove", "--force", path],
 			repoRoot,
 		);

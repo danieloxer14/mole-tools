@@ -39,11 +39,6 @@ export interface AddWorktreeInput {
 }
 
 export interface Vcs {
-	currentBranch(): Promise<string>;
-	hasStagedChanges(): Promise<boolean>;
-	stagedDiff(): Promise<FileDiff[]>;
-	commit(message: string): Promise<{ sha: string }>;
-	push(opts: { setUpstream: boolean; branch: string }): Promise<void>;
 	log(opts: LogQuery): Promise<CommitMeta[]>;
 	cloneRepo(remoteUrl: string, destination: string): Promise<void>;
 	fetchRef(repoRoot: string, remote: string, ref: string): Promise<void>;

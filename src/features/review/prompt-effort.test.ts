@@ -73,7 +73,7 @@ describe("prompt effort version lifecycle", () => {
 				config: { review: { agent: "claude" } },
 			});
 			const original = await routes(
-				savePrompt("/api/prompts/commit-system", {
+				savePrompt("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: "Keep this prompt body",
 					agent: "claude",
@@ -85,7 +85,7 @@ describe("prompt effort version lifecycle", () => {
 			expect(await original.json()).toEqual({ version: 2, saved: true });
 
 			const effortOnlyChange = await routes(
-				savePrompt("/api/prompts/commit-system", {
+				savePrompt("/api/prompts/review-explain-comment", {
 					preset: "default",
 					text: "Keep this prompt body",
 					agent: "claude",
@@ -98,7 +98,9 @@ describe("prompt effort version lifecycle", () => {
 				version: 3,
 				saved: true,
 			});
-			const current = await routes(getPrompt("/api/prompts/commit-system"));
+			const current = await routes(
+				getPrompt("/api/prompts/review-explain-comment"),
+			);
 			expect(await current.json()).toMatchObject({
 				text: "Keep this prompt body",
 				agent: "claude",
@@ -108,13 +110,13 @@ describe("prompt effort version lifecycle", () => {
 			});
 
 			const copied = await routes(
-				savePrompt("/api/prompts/commit-system/presets", {
+				savePrompt("/api/prompts/review-explain-comment/presets", {
 					name: "snapshot",
 				}),
 			);
 			expect(copied.status).toBe(200);
 			const copiedPrompt = await routes(
-				getPrompt("/api/prompts/commit-system?preset=snapshot"),
+				getPrompt("/api/prompts/review-explain-comment?preset=snapshot"),
 			);
 			expect(await copiedPrompt.json()).toMatchObject({
 				agent: "claude",
@@ -123,24 +125,28 @@ describe("prompt effort version lifecycle", () => {
 			});
 
 			const rollback = await routes(
-				savePrompt("/api/prompts/commit-system/rollback", {
+				savePrompt("/api/prompts/review-explain-comment/rollback", {
 					preset: "default",
 					rev: 2,
 				}),
 			);
 			expect(await rollback.json()).toEqual({ version: 4 });
-			const rolledBack = await routes(getPrompt("/api/prompts/commit-system"));
+			const rolledBack = await routes(
+				getPrompt("/api/prompts/review-explain-comment"),
+			);
 			expect(await rolledBack.json()).toMatchObject({ effort: "high" });
 
 			const reset = await routes(
-				savePrompt("/api/prompts/commit-system/reset", {
+				savePrompt("/api/prompts/review-explain-comment/reset", {
 					preset: "default",
 				}),
 			);
 			expect(await reset.json()).toEqual({ version: 5 });
-			const resetPrompt = await routes(getPrompt("/api/prompts/commit-system"));
+			const resetPrompt = await routes(
+				getPrompt("/api/prompts/review-explain-comment"),
+			);
 			expect(await resetPrompt.json()).toMatchObject({
-				text: DEFAULT_PROMPTS["commit-system"],
+				text: DEFAULT_PROMPTS["review-explain-comment"],
 				agent: null,
 				model: null,
 				effort: null,
@@ -166,7 +172,7 @@ describe("prompt effort version lifecycle", () => {
 			];
 			for (const metadata of cases) {
 				const response = await routes(
-					savePrompt("/api/prompts/commit-system", {
+					savePrompt("/api/prompts/review-explain-comment", {
 						preset: "default",
 						text: "Invalid metadata",
 						...metadata,
@@ -175,14 +181,16 @@ describe("prompt effort version lifecycle", () => {
 				expect(response.status).toBe(400);
 			}
 
-			const latest = await routes(getPrompt("/api/prompts/commit-system"));
+			const latest = await routes(
+				getPrompt("/api/prompts/review-explain-comment"),
+			);
 			expect(await latest.json()).toMatchObject({
 				effort: null,
 				versions: [1],
 			});
 			expect(
 				await Bun.file(
-					join(dir, "commit-system", "default", "002.md"),
+					join(dir, "review-explain-comment", "default", "002.md"),
 				).exists(),
 			).toBe(false);
 		} finally {

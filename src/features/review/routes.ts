@@ -1054,7 +1054,6 @@ export function createReviewRoutes(
 				effort: AgentEffort;
 			}> = [];
 			for (const slot of PROMPT_NAMES) {
-				if (!slot.startsWith("review-")) continue;
 				const prompt = await readPrompt(slot, {
 					preset: presetFor(slot),
 					dir: promptDirOption(),
