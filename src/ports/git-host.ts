@@ -28,19 +28,10 @@ export interface MrDetail {
 	state: string;
 }
 
-export interface HostApprovalRule {
-	name: string;
-	approvalsRequired: number;
-	approvalsLeft: number;
-	approvedBy: string[];
-}
-
 export interface MrApprovalState {
 	approved: boolean;
 	currentUser: string | null;
-	approvalsLeft: number | null;
 	approvedBy: string[];
-	rules: HostApprovalRule[];
 }
 
 export interface HostNote {

@@ -60,9 +60,7 @@ export class FakeGitHost implements GitHost {
 			(await this.options.fetchApprovalState?.(ref)) ?? {
 				approved: false,
 				currentUser: null,
-				approvalsLeft: null,
 				approvedBy: [],
-				rules: [],
 			}
 		);
 	}

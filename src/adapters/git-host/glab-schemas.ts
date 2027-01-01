@@ -39,21 +39,10 @@ const GitLabApprovalIdentitySchema = z.union([
 	z.object({ user: GitLabAuthorSchema }).passthrough(),
 ]);
 
-export const GitLabApprovalRuleSchema = z
-	.object({
-		name: NonEmptyString,
-		approvals_required: z.number().int().nonnegative(),
-		approvals_left: z.number().int().nonnegative().optional(),
-		approved_by: z.array(GitLabApprovalIdentitySchema),
-	})
-	.passthrough();
-
 export const GitLabApprovalStateSchema = z
 	.object({
 		user_has_approved: z.boolean().optional().default(false),
-		approvals_left: z.number().int().nonnegative().nullable().optional(),
 		approved_by: z.array(GitLabApprovalIdentitySchema),
-		rules: z.array(GitLabApprovalRuleSchema).optional(),
 	})
 	.passthrough();
 

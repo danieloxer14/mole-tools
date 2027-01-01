@@ -304,25 +304,10 @@ export class GlabAdapter implements GitHost {
 			approvedBy.some((identity) =>
 				currentIdentities.has(identity.toLowerCase()),
 			);
-		const rules = (payload.rules ?? []).map((rule) => {
-			const ruleApprovedBy = rule.approved_by.map((entry) =>
-				mapApprovalIdentity(entry, "approval"),
-			);
-			return {
-				name: rule.name,
-				approvalsRequired: rule.approvals_required,
-				approvalsLeft:
-					rule.approvals_left ??
-					Math.max(0, rule.approvals_required - ruleApprovedBy.length),
-				approvedBy: ruleApprovedBy,
-			};
-		});
 		return {
 			approved,
 			currentUser: currentUser?.handle || null,
-			approvalsLeft: payload.approvals_left ?? null,
 			approvedBy,
-			rules,
 		};
 	}
 

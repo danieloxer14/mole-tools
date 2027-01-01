@@ -23,9 +23,7 @@ afterEach(async () => {
 const approval = (approved: boolean): MrApprovalState => ({
 	approved,
 	currentUser: "sam",
-	approvalsLeft: null,
 	approvedBy: approved ? ["sam"] : [],
-	rules: [],
 });
 const SCORES = {
 	version: 1,

@@ -250,9 +250,7 @@ describe("concurrent draft route and mounted UI smoke", () => {
 						fetchApprovalState: async () => ({
 							approved: false,
 							currentUser: "reviewer",
-							approvalsLeft: 1,
 							approvedBy: [],
-							rules: [],
 						}),
 					},
 				});

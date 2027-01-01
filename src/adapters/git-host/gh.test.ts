@@ -248,9 +248,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.fetchApprovalState(ref)).resolves.toEqual({
 				approved: false,
 				currentUser: "OCTOCAT",
-				approvalsLeft: null,
 				approvedBy: ["reviewer"],
-				rules: [],
 			});
 			expect(calls.map(({ args }) => args)).toEqual([reviewsArgs, userArgs]);
 		});
@@ -275,9 +273,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.fetchApprovalState(ref)).resolves.toEqual({
 				approved: false,
 				currentUser: "octocat",
-				approvalsLeft: null,
 				approvedBy: [],
-				rules: [],
 			});
 			expect(calls.map(({ args }) => args)).toEqual([reviewsArgs, userArgs]);
 		});
@@ -293,9 +289,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.fetchApprovalState(ref)).resolves.toEqual({
 				approved: true,
 				currentUser: "octocat",
-				approvalsLeft: null,
 				approvedBy: ["OctoCat"],
-				rules: [],
 			});
 		});
 
@@ -310,9 +304,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.fetchApprovalState(ref)).resolves.toEqual({
 				approved: false,
 				currentUser: null,
-				approvalsLeft: null,
 				approvedBy: ["OctoCat"],
-				rules: [],
 			});
 			expect(calls.map(({ args }) => args)).toEqual([reviewsArgs, userArgs]);
 		});
@@ -335,9 +327,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.approveMr(ref)).resolves.toEqual({
 				approved: false,
 				currentUser: null,
-				approvalsLeft: null,
 				approvedBy: ["octocat"],
-				rules: [],
 			});
 			expect(calls.map(({ args }) => args)).toEqual([
 				pullArgs,
@@ -366,9 +356,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.approveMr(ref)).resolves.toEqual({
 				approved: true,
 				currentUser: "octocat",
-				approvalsLeft: null,
 				approvedBy: ["octocat"],
-				rules: [],
 			});
 			expect(calls.map(({ args }) => args)).toEqual([
 				pullArgs,
@@ -414,9 +402,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.unapproveMr(ref)).resolves.toEqual({
 				approved: false,
 				currentUser: "octocat",
-				approvalsLeft: null,
 				approvedBy: [],
-				rules: [],
 			});
 			expect(calls.map(({ args }) => args)).toEqual([
 				reviewsArgs,
@@ -463,9 +449,7 @@ describe("GhAdapter", () => {
 			await expect(adapter.unapproveMr(ref)).resolves.toEqual({
 				approved: false,
 				currentUser: null,
-				approvalsLeft: null,
 				approvedBy: ["octocat"],
-				rules: [],
 			});
 			expect(calls.map(({ args }) => args)).toEqual([
 				reviewsArgs,

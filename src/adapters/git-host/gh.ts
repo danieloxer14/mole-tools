@@ -494,9 +494,7 @@ export class GhAdapter implements GitHost {
 					(login) => login.toLowerCase() === currentUser.toLowerCase(),
 				),
 			currentUser,
-			approvalsLeft: null,
 			approvedBy,
-			rules: [],
 		};
 	}
 

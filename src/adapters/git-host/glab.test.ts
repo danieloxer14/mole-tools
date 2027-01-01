@@ -679,16 +679,7 @@ describe("GlabAdapter", () => {
 			await expect(glab.fetchApprovalState(ref)).resolves.toEqual({
 				approved: true,
 				currentUser: "alice",
-				approvalsLeft: 1,
 				approvedBy: ["alice"],
-				rules: [
-					{
-						name: "Maintainers",
-						approvalsRequired: 2,
-						approvalsLeft: 1,
-						approvedBy: ["Alice"],
-					},
-				],
 			});
 		});
 
@@ -747,7 +738,6 @@ describe("GlabAdapter", () => {
 
 			await expect(glab.approveMr(ref)).resolves.toMatchObject({
 				approved: true,
-				approvalsLeft: 0,
 			});
 			expect(calls).toEqual([
 				["api", "--hostname", ref.host, mrPath],
@@ -784,7 +774,6 @@ describe("GlabAdapter", () => {
 
 			await expect(glab.unapproveMr(ref)).resolves.toMatchObject({
 				approved: false,
-				approvalsLeft: 2,
 				approvedBy: [],
 			});
 		});

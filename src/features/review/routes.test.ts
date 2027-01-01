@@ -1202,9 +1202,7 @@ describe("review routes", () => {
 		const approval = {
 			approved: true,
 			currentUser: "alice",
-			approvalsLeft: 0,
 			approvedBy: ["alice"],
-			rules: [],
 		};
 		let receivedRef: unknown;
 		const routes = createReviewRoutes({
@@ -1233,16 +1231,12 @@ describe("review routes", () => {
 		const approved = {
 			approved: true,
 			currentUser: "alice",
-			approvalsLeft: 0,
 			approvedBy: ["alice"],
-			rules: [],
 		};
 		const unapproved = {
 			approved: false,
 			currentUser: "alice",
-			approvalsLeft: 1,
 			approvedBy: [],
-			rules: [],
 		};
 		const routes = createReviewRoutes({
 			token,
@@ -2511,9 +2505,7 @@ describe("review routes", () => {
 					return {
 						approved: false,
 						currentUser: null,
-						approvalsLeft: null,
 						approvedBy: [],
-						rules: [],
 					};
 				},
 			},
