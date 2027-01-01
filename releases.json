@@ -1,5 +1,19 @@
 [
 	{
+		"version": "1.0.0",
+		"description": "mole-tools is now only a review tool: the review command stays, and all other commands are gone. The removed commands are commit, merge-request, worktree-prune, review-babysitter, init and help. mole-tools --help still shows the usage. If you need a removed command, stay on 0.15.0 and do not update. mole-tools never updates itself. Ollama, Pi and Slack are not used any more. Only the removed commands used them.",
+		"features": [],
+		"improvements": [
+			"Old config files still work. mole-tools ignores the settings of the removed commands and leaves them in the file.",
+			"Saving in Settings now keeps settings in the config file that mole-tools does not know. Before, it deleted them.",
+			"review --help now explains what --mode, --no-open and --refresh do."
+		],
+		"fixes": [
+			"You can approve and unapprove when GitLab sends approval rules in a form that mole-tools does not know. Before, the Approve button did not work."
+		]
+	},
+
+	{
 		"version": "0.15.0",
 		"description": "Adds GitHub support, makes changes easier to read, and brings three features that you can turn on: Flows, Grouped flows and Analytics.",
 		"features": [
