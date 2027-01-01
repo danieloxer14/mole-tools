@@ -591,7 +591,7 @@ unknown slot in the config is kept and ignored.
 | Analysis | Links and members | A small repo in a temporary folder. One test starts the real second process, and one stops it at each limit. |
 | Store and routes | Each route, the flag, `409`, two marks at one time, a broken file | `createReviewRoutes` with a temporary folder, like the one pager |
 | View | Each feature of cards, lines, preview, graph and keys | `happy-dom`, with one invented result with 12 steps |
-| Compiled app | `__flows-code` in the real binary, with no network | A check of slice 5 and of the release |
+| Compiled app | Each file of the page, and `__flows-code` in the real binary | `scripts/check-build.ts`, in each build and so in each release |
 | Browser | 1280 and 1728 pixels, both themes, panel docked, floating and hidden, inline and side by side | By hand and with a script, on an invented PR and on a private saved result |
 
 **The test for the dark layer** (P5.2) is a table: each source of a preview, times each way to

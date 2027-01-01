@@ -11,6 +11,7 @@ interface Scenario {
 	existingTag?: string;
 	existingRelease?: string;
 	noLicence?: boolean;
+	brokenBuild?: boolean;
 	notes?: string;
 }
 
@@ -54,7 +55,9 @@ async function runRelease(
 		{
 			name: "release-test",
 			version: "1.2.3",
-			scripts: { build: "echo built-artifact > mole-tools" },
+			scripts: {
+				build: `echo built-artifact > mole-tools${scenario.brokenBuild ? " && exit 1" : ""}`,
+			},
 		},
 		null,
 		2,
@@ -180,6 +183,15 @@ describe("release publish script", () => {
 
 		expect(result.exitCode).not.toBe(0);
 		expect(result.stderr).toContain("Licence is missing");
+		expect(result.commands).not.toContain("git tag -a");
+		expect(result.commands).not.toContain("gh release create");
+	});
+
+	test("refuses to publish an app that the build found broken", async () => {
+		const result = await runRelease({ brokenBuild: true });
+
+		expect(result.exitCode).not.toBe(0);
+		expect(result.stderr).toContain("run build failed.");
 		expect(result.commands).not.toContain("git tag -a");
 		expect(result.commands).not.toContain("gh release create");
 	});
