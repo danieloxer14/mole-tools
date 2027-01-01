@@ -343,7 +343,7 @@ test("a PR with no flow says why, and leads to Code", async () => {
 	await untilText("Create flows");
 	press("Create flows");
 	await untilText("This PR has no flows.");
-	await untilText("Remove: one step has all of it");
+	await untilText("One step has all of it:Remove");
 	expect(text()).toContain("There are no links from the code");
 	expect(text()).not.toContain("arrows");
 	press("Open Code");

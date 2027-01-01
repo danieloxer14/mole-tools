@@ -145,7 +145,7 @@ test("with no flow, the view opens on the list when the scores are ready", () =>
 		{ importance: { ...SCORES, status: "running", files: [] } },
 	);
 	expect(text()).toContain("This PR has no flows.");
-	expect(text()).toContain("Print: too many links were not found");
+	expect(text()).toContain("Too many links were not found:Print");
 	expect(text()).toContain("The importance scores are not ready yet.");
 	// There is no step, so the keys mark nothing.
 	page.key("n");

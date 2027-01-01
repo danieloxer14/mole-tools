@@ -484,23 +484,31 @@ function ImportantSteps({
 	);
 }
 
-/** What the PR changes and no flow shows, with the reason. */
+/** What the PR changes and no flow shows, below its reason. */
 export function LeftOutFlows({ flows }: { flows: readonly LeftOutFlow[] }) {
-	return flows.map(({ name, reason }, index) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: Two flows can have one name, and the list never changes.
-		<p key={index}>
-			{name}: {LEFT_OUT_WORDS[reason]}
-		</p>
+	const reasons = [...new Set(flows.map(({ reason }) => reason))];
+	return reasons.map((reason) => (
+		<div key={reason} className="text-left">
+			<p className="font-medium">{LEFT_OUT_WORDS[reason]}:</p>
+			<ul className="list-disc pl-4">
+				{flows
+					.filter((flow) => flow.reason === reason)
+					.map(({ name }, index) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: Two flows can have one name, and the list never changes.
+						<li key={index}>{name}</li>
+					))}
+			</ul>
+		</div>
 	));
 }
 
 const LEFT_OUT_WORDS: Record<LeftOutFlow["reason"], string> = {
-	gaps: "too many links were not found",
-	"one-step": "one step has all of it",
-	same: "another flow has the same stops",
-	failed: "the AI gave no answer",
-	limit: "there is no room for one more flow",
-	"not-found": "the AI could not say which flow shows it",
+	gaps: "Too many links were not found",
+	"one-step": "One step has all of it",
+	same: "Another flow has the same stops",
+	failed: "The AI gave no answer",
+	limit: "There is no room for one more flow",
+	"not-found": "The AI could not say which flow shows it",
 };
 
 type Arrow = Pick<StopView, "way"> & {
