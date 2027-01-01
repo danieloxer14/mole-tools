@@ -11,6 +11,7 @@ import {
 	parseFileDiffs,
 } from "../../shared/diff-parse";
 import { selectDiffLines } from "../../shared/diff-selection";
+import { importanceRevisionKey } from "../../shared/importance-revision-key";
 import type { MrRef } from "../../shared/mr-url";
 import { keepScores } from "./flows/store";
 import { getReviewPaths, type ReviewPaths } from "./paths";
@@ -142,6 +143,8 @@ export interface ReviewSetupResult {
 	/** Unfiltered local diff retained for explicit expansion in the UI. */
 	fullDiff: FileDiff[];
 	paths: ReviewPaths;
+	/** The old head, when the review moved to another revision. */
+	syncedFrom?: string;
 }
 
 export function reviewRemoteUrl(ref: MrRef): string {
@@ -448,8 +451,23 @@ export async function syncReview(
 	const state = input.store
 		? await input.store.mutate((current) => apply(current ?? input.state))
 		: apply(input.state);
-	return { state, diff, fullDiff, paths };
+	return {
+		state,
+		diff,
+		fullDiff,
+		paths,
+		...syncedFrom(input.state, state),
+	};
 }
+
+const syncedFrom = (
+	before: ReviewState | null,
+	{ revision }: ReviewState,
+): Pick<ReviewSetupResult, "syncedFrom"> =>
+	before &&
+	importanceRevisionKey(before.revision) !== importanceRevisionKey(revision)
+		? { syncedFrom: before.revision.headSha }
+		: {};
 
 export async function setupReview(
 	input: ReviewSetupInput,
@@ -604,7 +622,7 @@ export async function setupReview(
 	});
 
 	await store.write(state);
-	return { state, diff, fullDiff, paths };
+	return { state, diff, fullDiff, paths, ...syncedFrom(previous, state) };
 }
 
 export const setupReviewWorktree = setupReview;

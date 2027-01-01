@@ -70,6 +70,10 @@ export class FlowsStore {
 		return runDir;
 	}
 
+	hasSaved(): Promise<boolean> {
+		return Bun.file(join(this.dir, "flows.json")).exists();
+	}
+
 	read(): Promise<SavedFlows | null> {
 		return this.inOrder(() => this.readNow());
 	}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { logger } from "../../../core/logger";
 import type { ReviewAgent } from "../../../ports/review-agent";
+import { ignoreMatcher } from "../../../shared/diff";
 import type { ParsedFileDiff } from "../../../shared/diff-parse";
 import { importanceRevisionKey } from "../../../shared/importance-revision-key";
 import type { AgentSelection } from "../agent-selection";
@@ -9,7 +10,7 @@ import type { ReviewState } from "../state";
 import { createCall } from "./build/call";
 import { expectedCalls } from "./build/input";
 import type { ReadBase } from "./build/texts";
-import { type BuildPlan, FlowsJob } from "./job";
+import { type BuildEnd, type BuildPlan, FlowsJob } from "./job";
 import { createQueue } from "./queue";
 import type {
 	Analysis,
@@ -58,9 +59,31 @@ export interface FlowsRouteOptions {
 		signal: AbortSignal;
 	}) => Promise<Analysis>;
 	timeoutSeconds: number;
+	/** After a mark of the user is saved. A rebuild that keeps marks is not one. */
+	onMarked: (marked: FlowsMarked) => void;
+	onBuildEnd: (
+		end: BuildEnd & { agent: AgentSelection; isFirst: boolean },
+	) => void;
+}
+
+/** The flows of the page, saved or still in the making. */
+export interface ShownFlows
+	extends Pick<FlowsContent, "steps" | "flows" | "viewed"> {
+	buildId: string;
+	revision: FlowsFile["revision"];
+	diff: readonly ParsedFileDiff[];
+}
+
+export interface FlowsMarked {
+	flows: ShownFlows;
+	/** The marks of the steps before this one. */
+	before: FlowsContent["viewed"];
+	/** The viewed files of the review. */
+	files: { before: readonly string[]; after: readonly string[] };
 }
 
 export interface FlowsRoute {
+	read: () => Promise<ShownFlows | null>;
 	/** Null when the path is not of Flows. */
 	handle: (request: Request, url: URL) => Promise<Response | null>;
 	stop: (failure?: BuildFailure) => void;
@@ -84,8 +107,7 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 	/** A mark and its files change together, so the last mark decides about a file. */
 	const inOrder = createQueue();
 	const job = new FlowsJob();
-	const globs = options.ignore.map((glob) => new Bun.Glob(glob));
-	const isIgnored = (path: string) => globs.some((glob) => glob.match(path));
+	const isIgnored = ignoreMatcher(options.ignore);
 
 	async function snapshot(): Promise<FlowsSnapshot> {
 		const [saved, { revision, viewedFiles }, { prompt }] = await Promise.all([
@@ -172,23 +194,31 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 	}
 
 	/** Gives the viewed files of the review after a change of these steps. */
-	const changeFiles = (
+	async function changeFiles(
 		file: FlowsContent & Pick<FlowsFile, "revision">,
 		diff: readonly ParsedFileDiff[],
 		stepIds: readonly string[],
-	) =>
-		options.changeViewedFiles(({ viewedFiles, revision }) =>
-			// Old flows say nothing about the files of a newer revision.
-			isSameRevision(file.revision, revision)
-				? viewedFilesAfter(viewedFiles, file, diff, stepIds)
-				: viewedFiles,
+	): Promise<FlowsMarked["files"] & { after: string[] }> {
+		let before: readonly string[] = [];
+		const after = await options.changeViewedFiles(
+			({ viewedFiles, revision }) => {
+				before = viewedFiles;
+				// Old flows say nothing about the files of a newer revision.
+				return isSameRevision(file.revision, revision)
+					? viewedFilesAfter(viewedFiles, file, diff, stepIds)
+					: viewedFiles;
+			},
 		);
+		return { before, after };
+	}
 
 	async function planBuild(state: ReviewState): Promise<BuildPlan> {
 		const { prompt, selection, agent } = await options.choosePrompt();
 		const { headSha, mergeBaseSha } = state.revision;
 		const { title, description } = state.mr;
+		const isFirst = !(await store.hasSaved());
 		return {
+			onEnd: (end) => options.onBuildEnd({ ...end, agent: selection, isFirst }),
 			about: {
 				revision: { headSha, mergeBaseSha },
 				prompt: { preset: prompt.preset, version: prompt.version },
@@ -251,7 +281,9 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 		if (!body.success) return errorResponse("Invalid viewed request", 400);
 		const { buildId, stepIds, viewed } = body.data;
 		const now = new Date().toISOString();
+		let before: FlowsContent["viewed"] = {};
 		const change = (old: FlowsContent["viewed"]) => {
+			before = old;
 			const next = { ...old };
 			for (const id of stepIds)
 				if (viewed) next[id] ??= now;
@@ -265,14 +297,27 @@ export function createFlowsRoute(options: FlowsRouteOptions): FlowsRoute {
 				job.changeViewed(buildId, change);
 			if (!marked) return errorResponse("The flows changed", 409);
 			const { file, diff } = marked;
+			const files = await changeFiles(file, diff, stepIds);
+			options.onMarked({ flows: { ...file, buildId, diff }, before, files });
 			return Response.json({
 				viewed: file.viewed,
-				viewedFiles: await changeFiles(file, diff, stepIds),
+				viewedFiles: files.after,
 			} satisfies FlowsViewedResponse);
 		});
 	}
 
+	/** The saved flows, or else what the running build has. The page has the same rule. */
+	async function read(): Promise<ShownFlows | null> {
+		const saved = await store.read();
+		if (saved) return { ...saved.file, diff: saved.diff };
+		const { build, diff, revision } = job;
+		return build?.status === "running" && build.content && diff && revision
+			? { ...build.content, buildId: build.buildId, revision, diff }
+			: null;
+	}
+
 	return {
+		read,
 		stop: (failure) => job.stop(failure),
 		async handle(request, { pathname }) {
 			if (pathname !== "/api/flows" && !pathname.startsWith("/api/flows/"))

@@ -1,3 +1,4 @@
+import type { Recorder } from "./analytics/recorder";
 import {
 	createReviewRoutes,
 	type ReviewRouteHandler,
@@ -26,11 +27,13 @@ export class ReviewServer {
 	private readonly routes: ReviewRouteHandler;
 	private readonly shutdown = new AbortController();
 	private server: ReturnType<typeof Bun.serve> | null = null;
+	private readonly analytics: Recorder | undefined;
 
 	constructor(options: ReviewServerOptions = {}) {
 		this.hostname = options.hostname ?? "127.0.0.1";
 		this.requestedPort = options.port ?? 0;
 		this.token = options.token ?? crypto.randomUUID();
+		this.analytics = options.analytics;
 		this.routes = createReviewRoutes({
 			...options,
 			token: this.token,
@@ -78,10 +81,10 @@ export class ReviewServer {
 
 	async stop(): Promise<void> {
 		this.shutdown.abort();
-		if (!this.server) return;
 		const server = this.server;
 		this.server = null;
-		await server.stop(true);
+		await server?.stop(true);
+		await this.analytics?.close();
 	}
 }
 

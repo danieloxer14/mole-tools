@@ -305,6 +305,8 @@ test("the last of two marks at one time decides about their file", async () => {
 		choosePrompt: () => Promise.reject(new Error("not used")),
 		analyse: async () => ({ status: "none", reason: "failed" }),
 		timeoutSeconds: 10,
+		onMarked: () => {},
+		onBuildEnd: () => {},
 	});
 	const url = new URL("http://127.0.0.1/api/flows/viewed");
 	await Promise.all(

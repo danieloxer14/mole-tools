@@ -152,6 +152,8 @@ export interface ChatTurnOptions {
 	currentFile?: string | null;
 	signal?: AbortSignal;
 	onEvent?: (event: AgentEvent) => void | Promise<void>;
+	/** Directly before the message is saved, with the transcript until then. */
+	onStart?: (transcript: readonly ChatEntry[]) => void;
 }
 
 export interface ChatTurnResult {
@@ -506,6 +508,7 @@ export async function runChatTurn(
 
 	await mkdir(paths.promptDir, { recursive: true });
 	await Bun.write(paths.promptPath, prompt);
+	options.onStart?.(transcript);
 	await options.store.appendChat(options.chatId, {
 		role: "user",
 		text: message,
